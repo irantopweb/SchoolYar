@@ -1,0 +1,43 @@
+@model List<UserListRow>
+@{
+    ViewData["Title"] = "کاربران";
+    ViewData["PageDescription"] = "مدیریت حساب‌های کاربری و تخصیص نقش در مدرسه";
+    var search = ViewData["Search"] as string;
+}
+<div class="card-sy p-3 mb-3">
+    <form method="get" class="row g-2">
+        <div class="col-md-5">
+            <input type="search" name="search" value="@search" class="form-control form-control-sm" placeholder="نام کاربری یا نام…" />
+        </div>
+        <div class="col-md-2">
+            <button type="submit" class="btn btn-sm btn-primary w-100"><i class="bi bi-search"></i> جستجو</button>
+        </div>
+    </form>
+</div>
+<div class="card-sy">
+    <div class="table-responsive">
+        <table class="table-sy">
+            <thead><tr><th>نام کاربری</th><th>نام</th><th>ایمیل</th><th>نقش‌ها</th><th>وضعیت</th><th>عملیات</th></tr></thead>
+            <tbody>
+            @foreach (var u in Model)
+            {
+                <tr>
+                    <td><span class="bdi-ltr">@u.UserName</span></td>
+                    <td>@u.FullName</td>
+                    <td><span class="bdi-ltr">@(u.Email ?? "—")</span></td>
+                    <td>@(string.IsNullOrEmpty(u.Roles) ? "—" : u.Roles)</td>
+                    <td><span class="status-badge @(u.IsActive ? "status-active" : "status-danger")">@(u.IsActive ? "فعال" : "غیرفعال")</span></td>
+                    <td class="actions-cell">
+                        <form method="post" asp-action="ToggleActive" asp-route-id="@u.Id" class="d-inline">
+                            @Html.AntiForgeryToken()
+                            <button type="submit" class="btn btn-sm btn-outline-@(u.IsActive ? "danger" : "success")">
+                                @(u.IsActive ? "غیرفعال‌سازی" : "فعال‌سازی")
+                            </button>
+                        </form>
+                    </td>
+                </tr>
+            }
+            </tbody>
+        </table>
+    </div>
+</div>

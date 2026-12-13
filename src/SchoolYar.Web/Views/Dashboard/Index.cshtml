@@ -1,0 +1,117 @@
+@model DashboardViewModel
+@{
+    ViewData["Title"] = "داشبورد";
+    ViewData["PageDescription"] = "نمای کلی وضعیت مدرسه و اقدامات موردنیاز شما";
+}
+<div class="row g-3 mb-3">
+    <div class="col-6 col-lg-3">
+        <div class="card-sy stat-card">
+            <div class="stat-icon"><i class="bi bi-mortarboard"></i></div>
+            <div>
+                <div class="stat-value">@Model.StudentCount.ToString("#,0")</div>
+                <div class="stat-label">دانش‌آموز مشغول به تحصیل</div>
+            </div>
+        </div>
+    </div>
+    <div class="col-6 col-lg-3">
+        <div class="card-sy stat-card">
+            <div class="stat-icon"><i class="bi bi-door-open"></i></div>
+            <div>
+                <div class="stat-value">@Model.ClassroomCount.ToString("#,0")</div>
+                <div class="stat-label">کلاس فعال</div>
+            </div>
+        </div>
+    </div>
+    <div class="col-6 col-lg-3">
+        <div class="card-sy stat-card">
+            <div class="stat-icon"><i class="bi bi-clipboard-check"></i></div>
+            <div>
+                <div class="stat-value">@Model.PendingAdmissionCount.ToString("#,0")</div>
+                <div class="stat-label">درخواست پذیرش در جریان</div>
+            </div>
+        </div>
+    </div>
+    <div class="col-6 col-lg-3">
+        <div class="card-sy stat-card">
+            <div class="stat-icon"><i class="bi bi-envelope"></i></div>
+            <div>
+                <div class="stat-value">@Model.UnreadMessageCount.ToString("#,0")</div>
+                <div class="stat-label">پیام خوانده‌نشده</div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="row g-3">
+    <div class="col-lg-5">
+        <div class="card-sy p-3 h-100">
+            <h6 class="mb-3"><i class="bi bi-list-task"></i> اقدامات موردنیاز من</h6>
+            @if (Model.MyActions.Count == 0)
+            {
+                <div class="empty-state">
+                    <i class="bi bi-check2-circle"></i>
+                    در حال حاضر اقدام معوقی ندارید. آفرین!
+                </div>
+            }
+            else
+            {
+                @foreach (var action in Model.MyActions)
+                {
+                    <a class="action-item" href="@action.Url">
+                        <span class="priority-dot priority-@action.Priority"></span>
+                        <span class="flex-grow-1">
+                            <span class="d-block">@action.Title</span>
+                            <span class="d-block text-muted small">@action.Description</span>
+                        </span>
+                        <i class="bi bi-chevron-left"></i>
+                    </a>
+                }
+            }
+        </div>
+    </div>
+    <div class="col-lg-7">
+        <div class="card-sy p-3 h-100">
+            <h6 class="mb-3"><i class="bi bi-bar-chart"></i> توزیع دانش‌آموزان در کلاس‌ها</h6>
+            @if (Model.StudentsByGrade.Count == 0)
+            {
+                <div class="empty-state"><i class="bi bi-bar-chart"></i> داده‌ای برای نمودار وجود ندارد.</div>
+            }
+            else
+            {
+                <canvas id="studentsByGradeChart" height="110"></canvas>
+            }
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+    <script src="~/lib/chartjs/chart.umd.js"></script>
+    <script>
+        (function () {
+            const canvas = document.getElementById('studentsByGradeChart');
+            if (!canvas) return;
+            const data = @Html.Raw(System.Text.Json.JsonSerializer.Serialize(Model.StudentsByGrade));
+            const isDark = document.documentElement.getAttribute('data-bs-theme') === 'dark';
+            new Chart(canvas, {
+                type: 'bar',
+                data: {
+                    labels: data.map(d => d.Label),
+                    datasets: [{
+                        label: 'تعداد دانش‌آموز',
+                        data: data.map(d => d.Value),
+                        backgroundColor: '#2e86de',
+                        borderRadius: 6,
+                    }],
+                },
+                options: {
+                    responsive: true,
+                    plugins: { legend: { display: false } },
+                    scales: {
+                        y: { beginAtZero: true, ticks: { color: isDark ? '#9fb0c3' : '#5a6a7e' } },
+                        x: { ticks: { color: isDark ? '#9fb0c3' : '#5a6a7e' } },
+                    },
+                },
+            });
+        })();
+    </script>
+}

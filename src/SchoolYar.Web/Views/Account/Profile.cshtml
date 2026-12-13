@@ -1,0 +1,85 @@
+@model ProfileViewModel
+@{
+    ViewData["Title"] = "پروفایل من";
+    ViewData["PageDescription"] = "اطلاعات شخصی، رمز عبور و تنظیمات تم";
+}
+<div class="row g-3">
+    <div class="col-lg-7">
+        <div class="card-sy p-4">
+            <h5 class="mb-3"><i class="bi bi-person"></i> اطلاعات پروفایل</h5>
+            <form method="post" asp-action="Profile" data-dirty-guard>
+                @Html.AntiForgeryToken()
+                <div asp-validation-summary="ModelOnly" class="alert alert-danger small"></div>
+                <div class="row g-3">
+                    <div class="col-md-6">
+                        <label asp-for="FirstName" class="form-label">نام<span class="required-star">*</span></label>
+                        <input asp-for="FirstName" class="form-control" />
+                        <span asp-validation-for="FirstName" class="text-danger small"></span>
+                    </div>
+                    <div class="col-md-6">
+                        <label asp-for="LastName" class="form-label">نام خانوادگی<span class="required-star">*</span></label>
+                        <input asp-for="LastName" class="form-control" />
+                        <span asp-validation-for="LastName" class="text-danger small"></span>
+                    </div>
+                    <div class="col-md-6">
+                        <label asp-for="Email" class="form-label">ایمیل</label>
+                        <input asp-for="Email" class="form-control" />
+                        <span asp-validation-for="Email" class="text-danger small"></span>
+                    </div>
+                    <div class="col-md-6">
+                        <label asp-for="PhoneNumber" class="form-label">شماره همراه</label>
+                        <input asp-for="PhoneNumber" class="form-control bdi-ltr" />
+                        <span asp-validation-for="PhoneNumber" class="text-danger small"></span>
+                    </div>
+                    <div class="col-12">
+                        <div class="form-text">نام کاربری: <span class="bdi-ltr">@Model.UserName</span></div>
+                    </div>
+                </div>
+                <button type="submit" class="btn btn-primary mt-3"><i class="bi bi-check-lg"></i> ذخیره تغییرات</button>
+            </form>
+        </div>
+    </div>
+    <div class="col-lg-5">
+        <div class="card-sy p-4 mb-3">
+            <h5 class="mb-3"><i class="bi bi-key"></i> تغییر رمز عبور</h5>
+            <a href="/Account/ChangePassword" class="btn btn-outline-primary w-100">تغییر رمز عبور</a>
+        </div>
+        <div class="card-sy p-4">
+            <h5 class="mb-3"><i class="bi bi-palette"></i> نقش‌های فعال</h5>
+            <p class="text-muted small">برای کاربران چندنقش، با انتخاب نقش فعال، منو و داشبورد متناسب با آن نقش نمایش داده می‌شود.</p>
+            <div id="roleList" class="text-muted small">بارگذاری…</div>
+        </div>
+    </div>
+</div>
+@section Scripts {
+    <partial name="_ValidationScriptsPartial" />
+    <script>
+        (function () {
+            fetch('/Account/MyRoles').then(r => r.json()).then(data => {
+                const list = document.getElementById('roleList');
+                list.innerHTML = '';
+                (data.roles || []).forEach(r => {
+                    const form = document.createElement('form');
+                    form.method = 'post';
+                    form.action = '/Account/SwitchRole';
+                    form.className = 'mb-2';
+                    const token = document.querySelector('input[name="__RequestVerificationToken"]');
+                    if (token) {
+                        const hidden = document.createElement('input');
+                        hidden.type = 'hidden'; hidden.name = '__RequestVerificationToken'; hidden.value = token.value;
+                        form.appendChild(hidden);
+                    }
+                    const id = document.createElement('input');
+                    id.type = 'hidden'; id.name = 'userSchoolRoleId'; id.value = r.id;
+                    form.appendChild(id);
+                    const btn = document.createElement('button');
+                    btn.type = 'submit';
+                    btn.className = 'btn btn-sm w-100 text-start ' + (r.isActive ? 'btn-primary' : 'btn-outline-secondary');
+                    btn.textContent = r.roleFa + (r.isActive ? ' (نقش فعال)' : '');
+                    form.appendChild(btn);
+                    list.appendChild(form);
+                });
+            }).catch(() => { document.getElementById('roleList').textContent = 'خطا در بارگذاری نقش‌ها.'; });
+        })();
+    </script>
+}

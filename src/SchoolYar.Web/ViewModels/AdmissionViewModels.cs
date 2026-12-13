@@ -1,0 +1,72 @@
+using System.ComponentModel.DataAnnotations;
+using Microsoft.AspNetCore.Mvc.Rendering;
+using SchoolYar.Domain.Entities;
+
+namespace SchoolYar.Web.ViewModels;
+
+public class AdmissionListRow
+{
+    public Guid Id { get; set; }
+    public string FullName { get; set; } = string.Empty;
+    public string GuardianName { get; set; } = string.Empty;
+    public string GuardianMobile { get; set; } = string.Empty;
+    public int DesiredGrade { get; set; }
+    public string StatusFa { get; set; } = string.Empty;
+    public string StatusKey { get; set; } = string.Empty;
+    public string CreatedAtJalali { get; set; } = string.Empty;
+}
+
+public class AdmissionFormViewModel
+{
+    [Required(ErrorMessage = "نام متقاضی الزامی است.")]
+    [Display(Name = "نام")]
+    public string ApplicantFirstName { get; set; } = string.Empty;
+
+    [Required(ErrorMessage = "نام خانوادگی الزامی است.")]
+    [Display(Name = "نام خانوادگی")]
+    public string ApplicantLastName { get; set; } = string.Empty;
+
+    [RegularExpression(@"^\d{10}$", ErrorMessage = "کد ملی باید ۱۰ رقم باشد.")]
+    [Display(Name = "کد ملی")]
+    public string? NationalId { get; set; }
+
+    [Required(ErrorMessage = "تاریخ تولد الزامی است.")]
+    [Display(Name = "تاریخ تولد (شمسی)")]
+    public string BirthDateJalali { get; set; } = string.Empty;
+
+    [Display(Name = "جنسیت")]
+    public Gender Gender { get; set; }
+
+    [Display(Name = "نسبت با متقاضی")]
+    public GuardianRelationship GuardianRelationship { get; set; } = GuardianRelationship.Father;
+
+    [Required(ErrorMessage = "نام سرپرست الزامی است.")]
+    [Display(Name = "نام سرپرست")]
+    public string GuardianFullName { get; set; } = string.Empty;
+
+    [Required(ErrorMessage = "موبایل سرپرست الزامی است.")]
+    [RegularExpression(@"^09\d{9}$", ErrorMessage = "شماره همراه معتبر نیست. مثال: 09121234567")]
+    [Display(Name = "موبایل سرپرست")]
+    public string GuardianMobile { get; set; } = string.Empty;
+
+    [Range(1, 12, ErrorMessage = "پایه باید بین ۱ تا ۱۲ باشد.")]
+    [Display(Name = "پایه تحصیلی درخواستی")]
+    public int DesiredGrade { get; set; } = 7;
+
+    [Display(Name = "سال تحصیلی")]
+    public Guid? AcademicYearId { get; set; }
+
+    [Display(Name = "یادداشت")]
+    [StringLength(1000)]
+    public string? Notes { get; set; }
+
+    public List<SelectListItem> YearOptions { get; set; } = [];
+}
+
+public class AdmissionDetailViewModel
+{
+    public required AdmissionRequest Request { get; init; }
+    public required List<AuditLog> AuditHistory { get; init; }
+    public required List<SelectListItem> AllowedTransitions { get; init; }
+    public required List<SelectListItem> ClassroomOptions { get; init; }
+}

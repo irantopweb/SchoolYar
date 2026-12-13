@@ -1,0 +1,152 @@
+@model StudentDetailViewModel
+@using SchoolYar.Domain.Entities
+@using SchoolYar.Domain.Services
+@using SchoolYar.Web.Security
+@using SchoolYar.Domain.Security
+@inject SchoolYar.Infrastructure.Services.IPermissionEvaluator PermEval
+@{
+    var s = Model.Student;
+    ViewData["Title"] = $"دانش‌آموز: {s.FirstName} {s.LastName}";
+    ViewData["PageDescription"] = "پرونده تحصیلی، والدین و تاریخچه تغییرات";
+    var userId = User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value;
+    var activeRole = User.FindFirst("active_role")?.Value;
+    var perms = Guid.TryParse(userId, out var pid) ? await PermEval.GetEffectivePermissionsAsync(pid, activeRole) : new HashSet<string>();
+    bool Can(string p) => perms.Contains("*") || perms.Contains(p);
+}
+
+<div class="row g-3">
+    <div class="col-lg-4">
+        <div class="card-sy p-4 text-center">
+            <div class="mb-3" style="font-size:3rem;color:var(--sy-brand)">
+                <i class="bi bi-person-circle"></i>
+            </div>
+            <h5>@s.FirstName @s.LastName</h5>
+            <div class="text-muted small mb-2">پرونده <span class="file-number">@s.FileNumber</span></div>
+            <span class="status-badge @(s.Status == StudentStatus.Active ? "status-active" : s.Status == StudentStatus.Pending ? "status-pending" : "status-info")">
+                @SchoolYar.Web.Controllers.StudentsController.StatusFa(s.Status)
+            </span>
+            <hr />
+            <dl class="row small mb-0 text-start">
+                <dt class="col-5 text-muted">کد ملی</dt>
+                <dd class="col-7"><span class="bdi-ltr">@(s.NationalId ?? "—")</span></dd>
+                <dt class="col-5 text-muted">تاریخ تولد</dt>
+                <dd class="col-7">@PersianDateHelper.ToJalaliString(s.BirthDate)</dd>
+                <dt class="col-5 text-muted">جنسیت</dt>
+                <dd class="col-7">@(s.Gender == Gender.Male ? "پسر" : "دختر")</dd>
+                <dt class="col-5 text-muted">کلاس</dt>
+                <dd class="col-7">@(s.Classroom?.Name ?? "—")</dd>
+                <dt class="col-5 text-muted">سال تحصیلی</dt>
+                <dd class="col-7">@(s.AcademicYear?.Title ?? "—")</dd>
+                <dt class="col-5 text-muted">محل تولد</dt>
+                <dd class="col-7">@(s.BirthPlace ?? "—")</dd>
+            </dl>
+            @if (!string.IsNullOrWhiteSpace(s.Address))
+            {
+                <div class="text-start small mt-2"><span class="text-muted">آدرس:</span> @s.Address</div>
+            }
+        </div>
+
+        <div class="card-sy p-3 mt-3">
+            <h6><i class="bi bi-gear"></i> عملیات</h6>
+            <div class="d-flex flex-column gap-2">
+                @if (Can(Permissions.StudentEdit))
+                {
+                    <a asp-action="Edit" asp-route-id="@s.Id" class="btn btn-sm btn-outline-primary">
+                        <i class="bi bi-pencil"></i> ویرایش پرونده
+                    </a>
+                }
+                @if (Can(Permissions.StudentDelete))
+                {
+                    <button type="button" class="btn btn-sm btn-outline-danger" data-bs-toggle="modal" data-bs-target="#deactivateModal">
+                        <i class="bi bi-person-x"></i> غیرفعال‌سازی
+                    </button>
+                }
+                <a asp-action="Index" class="btn btn-sm btn-link"><i class="bi bi-arrow-right"></i> بازگشت به فهرست</a>
+            </div>
+        </div>
+    </div>
+
+    <div class="col-lg-8">
+        <ul class="nav nav-tabs mb-0" id="detailTabs" role="tablist">
+            <li class="nav-item" role="presentation">
+                <button class="nav-link active" data-bs-toggle="tab" data-bs-target="#tab-guardians" type="button">
+                    والدین و سرپرستان <span class="badge text-bg-secondary">@Model.Guardians.Count</span>
+                </button>
+            </li>
+            <li class="nav-item" role="presentation">
+                <button class="nav-link" data-bs-toggle="tab" data-bs-target="#tab-history" type="button">
+                    تاریخچه تغییرات <span class="badge text-bg-secondary">@Model.AuditHistory.Count</span>
+                </button>
+            </li>
+        </ul>
+        <div class="tab-content card-sy p-3" style="border-top:0;border-start-end-radius:0;border-end-end-radius:var(--sy-radius)">
+            <div class="tab-pane fade show active" id="tab-guardians" role="tabpanel">
+                @if (Model.Guardians.Count == 0)
+                {
+                    <div class="empty-state"><i class="bi bi-person-hearts"></i> والدینی به این دانش‌آموز متصل نیست.</div>
+                }
+                else
+                {
+                    <table class="table-sy">
+                        <thead><tr><th>نام</th><th>نسبت</th><th>موبایل</th><th>شغل</th><th>سرپرست اصلی</th></tr></thead>
+                        <tbody>
+                        @foreach (var (g, rel, isPrimary) in Model.Guardians)
+                        {
+                            <tr>
+                                <td>@g.FirstName @g.LastName</td>
+                                <td>@(rel switch { GuardianRelationship.Father => "پدر", GuardianRelationship.Mother => "مادر", _ => "سایر" })</td>
+                                <td><span class="bdi-ltr">@g.Mobile</span></td>
+                                <td>@(g.Occupation ?? "—")</td>
+                                <td>@(isPrimary ? "بله" : "خیر")</td>
+                            </tr>
+                        }
+                        </tbody>
+                    </table>
+                }
+            </div>
+            <div class="tab-pane fade" id="tab-history" role="tabpanel">
+                @if (Model.AuditHistory.Count == 0)
+                {
+                    <div class="empty-state"><i class="bi bi-clock-history"></i> تاریخی برای این پرونده ثبت نشده است.</div>
+                }
+                else
+                {
+                    <ul class="timeline">
+                        @foreach (var h in Model.AuditHistory)
+                        {
+                            <li class="timeline-item">
+                                <div class="timeline-time">@PersianDateHelper.ToJalaliDateTimeString(h.OccurredAt) — @h.UserName</div>
+                                <div>@(h.SummaryFa ?? h.Action.ToString())</div>
+                            </li>
+                        }
+                    </ul>
+                }
+            </div>
+        </div>
+    </div>
+</div>
+
+@if (Can(Permissions.StudentDelete))
+{
+    <!-- مودال تأیید دومرحله‌ای برای حذف منطقی (بند 09.08) -->
+    <div class="modal fade" id="deactivateModal" tabindex="-1">
+        <div class="modal-dialog modal-dialog-centered">
+            <form class="modal-content" method="post" asp-action="Deactivate" asp-route-id="@s.Id">
+                @Html.AntiForgeryToken()
+                <div class="modal-header">
+                    <h5 class="modal-title">غیرفعال‌سازی دانش‌آموز</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                </div>
+                <div class="modal-body">
+                    <p>با غیرفعال‌سازی، پرونده <strong>@s.FirstName @s.LastName</strong> از فهرست‌ها حذف منطقی می‌شود (قابل بازیابی توسط مدیر).</p>
+                    <label class="form-label">برای تأیید، عبارت «تأیید» را وارد کنید:</label>
+                    <input type="text" name="confirmation" class="form-control" required pattern="تأیید" />
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-link" data-bs-dismiss="modal">انصراف</button>
+                    <button type="submit" class="btn btn-danger">غیرفعال‌سازی</button>
+                </div>
+            </form>
+        </div>
+    </div>
+}

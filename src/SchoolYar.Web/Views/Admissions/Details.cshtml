@@ -1,0 +1,118 @@
+@model AdmissionDetailViewModel
+@using SchoolYar.Domain.Entities
+@using SchoolYar.Domain.Services
+@{
+    var a = Model.Request;
+    ViewData["Title"] = $"درخواست پذیرش: {a.ApplicantFirstName} {a.ApplicantLastName}";
+    ViewData["PageDescription"] = "مدیریت گردش کار درخواست و مشاهده تاریخچه";
+}
+<div class="row g-3">
+    <div class="col-lg-4">
+        <div class="card-sy p-4">
+            <div class="d-flex justify-content-between align-items-center mb-3">
+                <h5 class="mb-0">@a.ApplicantFirstName @a.ApplicantLastName</h5>
+                <span class="status-badge @(a.Status switch {
+                    AdmissionStatus.Enrolled => "status-active",
+                    AdmissionStatus.Rejected => "status-danger",
+                    AdmissionStatus.Draft => "status-info",
+                    _ => "status-pending" })">@AdmissionWorkflow.ToFa(a.Status)</span>
+            </div>
+            <dl class="row small mb-0">
+                <dt class="col-5 text-muted">کد ملی</dt><dd class="col-7"><span class="bdi-ltr">@(a.NationalId ?? "—")</span></dd>
+                <dt class="col-5 text-muted">تاریخ تولد</dt><dd class="col-7">@PersianDateHelper.ToJalaliString(a.BirthDate)</dd>
+                <dt class="col-5 text-muted">جنسیت</dt><dd class="col-7">@(a.Gender == Gender.Male ? "پسر" : "دختر")</dd>
+                <dt class="col-5 text-muted">پایه درخواستی</dt><dd class="col-7">@a.DesiredGrade</dd>
+                <dt class="col-5 text-muted">سال تحصیلی</dt><dd class="col-7">@a.AcademicYear?.Title</dd>
+                <dt class="col-5 text-muted">سرپرست</dt><dd class="col-7">@a.GuardianFullName</dd>
+                <dt class="col-5 text-muted">موبایل</dt><dd class="col-7"><span class="bdi-ltr">@a.GuardianMobile</span></dd>
+                @if (!string.IsNullOrWhiteSpace(a.Notes))
+                {
+                    <dt class="col-5 text-muted">یادداشت</dt><dd class="col-7">@a.Notes</dd>
+                }
+                @if (!string.IsNullOrWhiteSpace(a.RejectionReason))
+                {
+                    <dt class="col-5 text-muted">دلیل رد</dt><dd class="col-7 text-danger">@a.RejectionReason</dd>
+                }
+                @if (a.AssignedClassroom is not null)
+                {
+                    <dt class="col-5 text-muted">کلاس تعیین‌شده</dt><dd class="col-7">@a.AssignedClassroom.Name</dd>
+                }
+            </dl>
+            <hr />
+            <a asp-action="Index" class="btn btn-sm btn-link"><i class="bi bi-arrow-right"></i> بازگشت به فهرست</a>
+        </div>
+    </div>
+    <div class="col-lg-8">
+        @if (Model.AllowedTransitions.Count > 0)
+        {
+            <div class="card-sy p-4 mb-3">
+                <h6 class="mb-3"><i class="bi bi-signpost-split"></i> اقدام بعدی گردش کار</h6>
+                <form method="post" asp-action="Transition" asp-route-id="@a.Id" class="row g-2 align-items-end">
+                    @Html.AntiForgeryToken()
+                    <div class="col-md-4">
+                        <label class="form-label small">گذار به وضعیت</label>
+                        <select name="to" class="form-select form-select-sm" id="transitionSelect">
+                            @foreach (var t in Model.AllowedTransitions)
+                            {
+                                <option value="@t.Value">@t.Text</option>
+                            }
+                        </select>
+                    </div>
+                    <div class="col-md-4 @(a.Status == AdmissionStatus.Approved ? "" : "d-none")" id="classroomField">
+                        <label class="form-label small">تعیین کلاس (برای ثبت‌نام نهایی)</label>
+                        <select name="classroomId" class="form-select form-select-sm">
+                            <option value="">— انتخاب کنید —</option>
+                            @foreach (var c in Model.ClassroomOptions)
+                            {
+                                <option value="@c.Value">@c.Text</option>
+                            }
+                        </select>
+                    </div>
+                    <div class="col-md-4 @(a.Status == AdmissionStatus.DocumentsVerified || a.Status == AdmissionStatus.Submitted || a.Status == AdmissionStatus.Draft || a.Status == AdmissionStatus.UnderReview ? "" : "d-none")" id="reasonField">
+                        <label class="form-label small">دلیل رد (فقط در صورت رد)</label>
+                        <input type="text" name="rejectionReason" class="form-control form-control-sm" />
+                    </div>
+                    <div class="col-12 mt-2">
+                        <button type="submit" class="btn btn-primary btn-sm"><i class="bi bi-check2"></i> اعمال تغییر وضعیت</button>
+                        <span class="form-hint ms-2">با هر گذار، رویداد در تاریخچه ثبت و به مدیر مدرسه اعلان ارسال می‌شود.</span>
+                    </div>
+                </form>
+            </div>
+        }
+        <div class="card-sy p-4">
+            <h6 class="mb-3"><i class="bi bi-clock-history"></i> تاریخچه گردش کار</h6>
+            @if (Model.AuditHistory.Count == 0)
+            {
+                <div class="empty-state"><i class="bi bi-clock-history"></i>رویدادی ثبت نشده است.</div>
+            }
+            else
+            {
+                <ul class="timeline">
+                    @foreach (var h in Model.AuditHistory)
+                    {
+                        <li class="timeline-item">
+                            <div class="timeline-time">@PersianDateHelper.ToJalaliDateTimeString(h.OccurredAt) — @h.UserName</div>
+                            <div>@(h.SummaryFa ?? h.Action.ToString())</div>
+                        </li>
+                    }
+                </ul>
+            }
+        </div>
+    </div>
+</div>
+@section Scripts {
+    <script>
+        (function () {
+            const sel = document.getElementById('transitionSelect');
+            if (!sel) return;
+            const sync = () => {
+                const v = sel.value;
+                document.getElementById('classroomField')?.classList.toggle('d-none', v !== 'Enrolled');
+                const showReason = ['Draft','Submitted','UnderReview','DocumentsVerified'].includes(v);
+                document.getElementById('reasonField')?.classList.toggle('d-none', !showReason);
+            };
+            sel.addEventListener('change', sync);
+            sync();
+        })();
+    </script>
+}

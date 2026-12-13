@@ -1,0 +1,56 @@
+@using SchoolYar.Web.ViewModels
+@{
+    var baseUrl = ViewData["PagerBaseUrl"] as string ?? "/";
+    var q = ViewData["Query"] as ListQueryParameters ?? new ListQueryParameters();
+    var routeValues = q.ToRouteValues();
+    var total = (int?)ViewData["TotalCount"] ?? 0;
+    var currentPage = (int?)ViewData["Page"] ?? 1;
+    var pageSize = (int?)ViewData["PageSize"] ?? 25;
+    var totalPages = pageSize <= 0 ? 1 : (int)Math.Ceiling(total / (double)pageSize);
+
+    string PageUrl(int p)
+    {
+        var rv = new Dictionary<string, string?>(routeValues) { ["page"] = p.ToString() };
+        var qs = string.Join("&", rv.Where(x => !string.IsNullOrEmpty(x.Value))
+            .Select(x => $"{Uri.EscapeDataString(x.Key)}={Uri.EscapeDataString(x.Value!)}"));
+        return baseUrl + (qs.Length > 0 ? "?" + qs : "");
+    }
+}
+@if (totalPages > 1 || total > 0)
+{
+    <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mt-3">
+        <div class="text-muted small">
+            <i class="bi bi-list-ol"></i>
+            @total رکورد — صفحه @currentPage از @Math.Max(1, totalPages)
+        </div>
+        <div class="d-flex align-items-center gap-2">
+            <form method="get" action="@baseUrl" class="d-flex align-items gap-2">
+                @foreach (var kv in routeValues.Where(x => x.Key != "pageSize" && x.Value != null))
+                {
+                    <input type="hidden" name="@kv.Key" value="@kv.Value" />
+                }
+                <label class="form-label mb-0 small text-muted" for="pageSizeSelect">در هر صفحه:</label>
+                <select name="pageSize" id="pageSizeSelect" class="form-select form-select-sm" style="width:auto" onchange="this.form.submit()">
+                    @foreach (var size in PagedListViewModel<object>.AllowedPageSizes)
+                    {
+                        <option value="@size" selected="@(size == pageSize)">@size</option>
+                    }
+                </select>
+            </form>
+            <nav class="pager-sy" aria-label="صفحه‌بندی">
+                @if (currentPage > 1)
+                {
+                    <a class="page-btn" href="@PageUrl(currentPage - 1)" aria-label="صفحه قبل"><i class="bi bi-chevron-right"></i></a>
+                }
+                @for (var p = Math.Max(1, currentPage - 3); p <= Math.Min(totalPages, currentPage + 3); p++)
+                {
+                    <a class="page-btn @(p == currentPage ? "active" : "")" href="@PageUrl(p)">@p</a>
+                }
+                @if (currentPage < totalPages)
+                {
+                    <a class="page-btn" href="@PageUrl(currentPage + 1)" aria-label="صفحه بعد"><i class="bi bi-chevron-left"></i></a>
+                }
+            </nav>
+        </div>
+    </div>
+}

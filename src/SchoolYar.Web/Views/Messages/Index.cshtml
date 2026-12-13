@@ -1,0 +1,58 @@
+@model PagedListViewModel<MessageListRow>
+@{
+    ViewData["Title"] = "صندوق پیام";
+    ViewData["PageDescription"] = "پیام‌های سیستمی، وظایف و اطلاع‌رسانی‌ها";
+    var unreadOnly = (bool)(ViewData["UnreadOnly"] ?? false);
+}
+<div class="card-sy p-3 mb-3 d-flex flex-wrap gap-2 align-items-center">
+    <a href="@Url.Action("Index", new { unreadOnly = false })" class="btn btn-sm @(unreadOnly ? "btn-outline-primary" : "btn-primary")">همه پیام‌ها</a>
+    <a href="@Url.Action("Index", new { unreadOnly = true })" class="btn btn-sm @(unreadOnly ? "btn-primary" : "btn-outline-primary")">خوانده‌نشده‌ها</a>
+    <div class="ms-auto">
+        <form method="post" asp-action="MarkAllRead" class="d-inline">
+            @Html.AntiForgeryToken()
+            <button type="submit" class="btn btn-sm btn-outline-secondary"><i class="bi bi-check2-all"></i>خوانده‌کردن همه</button>
+        </form>
+    </div>
+</div>
+<div class="card-sy">
+    @if (Model.Items.Count == 0)
+    {
+        <div class="empty-state"><i class="bi bi-envelope-open"></i>پیامی وجود ندارد.</div>
+    }
+    else
+    {
+        @foreach (var m in Model.Items)
+        {
+            <div class="border-bottom p-3 @(m.IsRead ? "" : "bg-body-tertiary")">
+                <div class="d-flex align-items-start gap-2">
+                    <span class="status-badge @(m.TypeFa switch { "وظیفه" => "status-pending", "امنیتی" => "status-danger", _ => "status-info" })">@m.TypeFa</span>
+                    <div class="flex-grow-1">
+                        <div class="d-flex align-items-center gap-2">
+                            <strong>@m.Title</strong>
+                            @if (!m.IsRead)
+                            {
+                                <span class="badge rounded-pill bg-danger">جدید</span>
+                            }
+                        </div>
+                        <div class="text-muted small mt-1">@m.Body</div>
+                        <div class="timeline-time mt-1">@m.CreatedAtJalali</div>
+                    </div>
+                    <div class="d-flex flex-column gap-1">
+                        @if (!string.IsNullOrEmpty(m.LinkUrl))
+                        {
+                            <a href="@m.LinkUrl" class="btn btn-sm btn-outline-primary"><i class="bi bi-box-arrow-up-left"></i> مشاهده رکورد</a>
+                        }
+                        @if (!m.IsRead)
+                        {
+                            <form method="post" asp-action="MarkRead" asp-route-id="@m.Id">
+                                @Html.AntiForgeryToken()
+                                <button type="submit" class="btn btn-sm btn-link"><i class="bi bi-check2"></i>خوانده‌شدن</button>
+                            </form>
+                        }
+                    </div>
+                </div>
+            </div>
+        }
+        <div class="p-3"><partial name="_Pager" /></div>
+    }
+</div>

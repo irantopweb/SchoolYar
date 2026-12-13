@@ -1,0 +1,23 @@
+## Build output
+bin/
+obj/
+
+## secrets (بند 04.13: هیچ Secret در Repo نیست)
+## نکته: appsettings.Development.json فقط شامل Connection String بدون Secret
+## (Windows Authentication) است و عمداً در Repo می‌ماند تا راه‌اندازی Develop بازتولیدپذیر باشد.
+appsettings.Local.json
+*.pfx
+*.p12
+.env
+
+## IDE
+.vs/
+.idea/
+*.user
+
+## logs
+*.log
+logs/
+
+## uploads (فایل‌های بارگذاری‌شده خارج از کنترل نسخه)
+wwwroot/uploads/

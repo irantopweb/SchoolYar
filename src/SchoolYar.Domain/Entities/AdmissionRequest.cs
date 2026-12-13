@@ -1,0 +1,105 @@
+using SchoolYar.Domain.Common;
+
+namespace SchoolYar.Domain.Entities;
+
+/// <summary>وضعیت‌های چرخه عمر درخواست پذیرش (ثبت‌نام).</summary>
+public enum AdmissionStatus
+{
+    Draft = 0,
+    Submitted = 1,
+    UnderReview = 2,
+    DocumentsVerified = 3,
+    Approved = 4,
+    Enrolled = 5,
+    Rejected = 6,
+}
+
+/// <summary>
+/// درخواست پذیرش/ثبت‌نام دانش‌آموز با گردش کار وضعیت.
+/// گذارهای مجاز در <see cref="AdmissionWorkflow"/> تعریف شده‌اند.
+/// </summary>
+public class AdmissionRequest : AuditableEntity, ISchoolScoped
+{
+    public Guid SchoolId { get; set; }
+    public Guid AcademicYearId { get; set; }
+    public AcademicYear AcademicYear { get; set; } = null!;
+
+    public string ApplicantFirstName { get; set; } = string.Empty;
+    public string ApplicantLastName { get; set; } = string.Empty;
+    public string? NationalId { get; set; }
+    public DateTime BirthDate { get; set; }
+    public Gender Gender { get; set; }
+    public GuardianRelationship GuardianRelationship { get; set; } = GuardianRelationship.Father;
+    public string GuardianFullName { get; set; } = string.Empty;
+    public string GuardianMobile { get; set; } = string.Empty;
+    public int DesiredGrade { get; set; }
+    public string? Notes { get; set; }
+
+    public AdmissionStatus Status { get; set; } = AdmissionStatus.Draft;
+    public DateTime? StatusChangedAt { get; set; }
+    public Guid? StatusChangedBy { get; set; }
+    /// <summary>کلاس پیشنهادی/تعیین‌شده هنگام ثبت‌نام نهایی.</summary>
+    public Guid? AssignedClassroomId { get; set; }
+    public Classroom? AssignedClassroom { get; set; }
+    /// <summary>دانش‌آموز ایجادشده پس از ثبت‌نام نهایی.</summary>
+    public Guid? StudentId { get; set; }
+    public string? RejectionReason { get; set; }
+}
+
+/// <summary>
+/// ماشین حالت گردش کار پذیرش؛ قواعد گذار خالص و قابل تست هستند.
+/// </summary>
+public static class AdmissionWorkflow
+{
+    private static readonly Dictionary<AdmissionStatus, AdmissionStatus[]> Allowed = new()
+    {
+        [AdmissionStatus.Draft] = new[] { AdmissionStatus.Submitted, AdmissionStatus.Rejected },
+        [AdmissionStatus.Submitted] = new[] { AdmissionStatus.UnderReview, AdmissionStatus.Rejected },
+        [AdmissionStatus.UnderReview] = new[] { AdmissionStatus.DocumentsVerified, AdmissionStatus.Rejected },
+        [AdmissionStatus.DocumentsVerified] = new[] { AdmissionStatus.Approved, AdmissionStatus.Rejected },
+        [AdmissionStatus.Approved] = new[] { AdmissionStatus.Enrolled },
+        [AdmissionStatus.Enrolled] = Array.Empty<AdmissionStatus>(),
+        [AdmissionStatus.Rejected] = Array.Empty<AdmissionStatus>(),
+    };
+
+    public static bool CanTransition(AdmissionStatus from, AdmissionStatus to)
+        => Allowed.TryGetValue(from, out var targets) && targets.Contains(to);
+
+    public static IReadOnlyCollection<AdmissionStatus> AllowedTargets(AdmissionStatus from)
+        => Allowed.TryGetValue(from, out var targets) ? targets : Array.Empty<AdmissionStatus>();
+
+    /// <summary>
+    /// بررسی شرایط لازم هر گذار؛ خطاهای کسب‌وکاری فارسی برمی‌گرداند.
+    /// </summary>
+    public static IReadOnlyList<string> ValidateTransition(AdmissionRequest request, AdmissionStatus to, Guid? actingClassroomId)
+    {
+        var errors = new List<string>();
+        if (!CanTransition(request.Status, to))
+            errors.Add($"گذار از وضعیت «{ToFa(request.Status)}» به «{ToFa(to)}» مجاز نیست.");
+
+        if (to == AdmissionStatus.Enrolled)
+        {
+            if (actingClassroomId is null || actingClassroomId == Guid.Empty)
+                errors.Add("برای ثبت‌نام نهایی، کلاس باید تعیین شود.");
+            if (string.IsNullOrWhiteSpace(request.NationalId) && request.BirthDate == default)
+                errors.Add("اطلاعات هویتی متقاضی کامل نیست.");
+        }
+
+        if (to == AdmissionStatus.Rejected && string.IsNullOrWhiteSpace(request.RejectionReason))
+            errors.Add("برای رد درخواست، ذکر دلیل الزامی است.");
+
+        return errors;
+    }
+
+    public static string ToFa(AdmissionStatus status) => status switch
+    {
+        AdmissionStatus.Draft => "پیش‌نویس",
+        AdmissionStatus.Submitted => "ارسال‌شده",
+        AdmissionStatus.UnderReview => "در حال بررسی",
+        AdmissionStatus.DocumentsVerified => "مدارک تأییدشده",
+        AdmissionStatus.Approved => "پذیرفته‌شده",
+        AdmissionStatus.Enrolled => "ثبت‌نام نهایی",
+        AdmissionStatus.Rejected => "رد شده",
+        _ => status.ToString(),
+    };
+}

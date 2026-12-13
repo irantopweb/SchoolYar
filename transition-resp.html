@@ -1,0 +1,202 @@
+﻿<!DOCTYPE html>
+<html lang="fa" dir="rtl" data-bs-theme="light">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>&#x62F;&#x631;&#x62E;&#x648;&#x627;&#x633;&#x62A; &#x67E;&#x630;&#x6CC;&#x631;&#x634;: &#x646;&#x6CC;&#x644;&#x648;&#x641;&#x631; &#x634;&#x631;&#x6CC;&#x641;&#x6CC; | مدرسه‌یار</title>
+    <link rel="icon" href="/favicon.ico" />
+    <link rel="stylesheet" href="/lib/vazirmatn/css/vazirmatn.css" />
+    <link rel="stylesheet" href="/lib/bootstrap/css/bootstrap.rtl.min.css" />
+    <link rel="stylesheet" href="/lib/bootstrap-icons/css/bootstrap-icons.min.css" />
+    <link rel="stylesheet" href="/lib/persian-datepicker/css/persian-datepicker.min.css" />
+    <link rel="stylesheet" href="/css/site.css?v=9pxamdFcc1NQFkX_bhy6klrIbtMqxFBcs5zcuKBKn4Q" />
+    
+</head>
+<body>
+    <div class="app-shell">
+        <aside class="app-sidebar" id="appSidebar" aria-label="منوی اصلی">
+            <div class="sidebar-brand">
+                <i class="bi bi-mortarboard-fill brand-icon"></i>
+                <span class="brand-text">مدرسه‌یار</span>
+            </div>
+            <div class="sidebar-search">
+                <input type="search" id="menuSearch" class="form-control form-control-sm" placeholder="جستجوی منو…" autocomplete="off" aria-label="جستجوی منو" />
+            </div>
+            <nav class="sidebar-nav" id="sidebarNav">
+                <a href="/" class="nav-item nav-link-sy" data-key="داشبورد خانه">
+                    <i class="bi bi-speedometer2"></i><span>داشبورد</span>
+                </a>
+                    <div class="nav-group">
+                        <button class="nav-group-toggle" type="button" aria-expanded="false">
+                            <i class="bi bi-people"></i><span>دانش‌آموزان و پذیرش</span><i class="bi bi-chevron-down group-arrow"></i>
+                        </button>
+                        <div class="nav-group-body">
+                            <a href="/Students" class="nav-subitem" data-key="دانش‌آموزان پرونده"><i class="bi bi-mortarboard"></i><span>دانش‌آموزان</span></a>
+                            <a href="/Admissions" class="nav-subitem" data-key="پذیرش ثبت‌نام"><i class="bi bi-clipboard-check"></i><span>پذیرش و ثبت‌نام</span></a>
+                            <a href="/Guardians" class="nav-subitem" data-key="والدین اولیا سرپرست"><i class="bi bi-person-hearts"></i><span>والدین</span></a>
+                        </div>
+                    </div>
+                    <div class="nav-group">
+                        <button class="nav-group-toggle" type="button" aria-expanded="false">
+                            <i class="bi bi-diagram-3"></i><span>امور آموزشی</span><i class="bi bi-chevron-down group-arrow"></i>
+                        </button>
+                        <div class="nav-group-body">
+                            <a href="/Classrooms" class="nav-subitem" data-key="کلاس‌ها پایه‌ها"><i class="bi bi-door-open"></i><span>کلاس‌ها</span></a>
+                            <a href="/AcademicYears" class="nav-subitem" data-key="سال تحصیلی"><i class="bi bi-calendar3"></i><span>سال‌های تحصیلی</span></a>
+                        </div>
+                    </div>
+                    <a href="/Staff" class="nav-item" data-key="کارکنان معلمان پرسنل"><i class="bi bi-briefcase"></i><span>کارکنان</span></a>
+                <a href="/Messages" class="nav-item" data-key="صندوق پیام اعلان">
+                    <i class="bi bi-envelope"></i><span>صندوق پیام</span>
+                </a>
+                    <a href="/Users" class="nav-item" data-key="کاربران حساب‌ها نقش‌ها"><i class="bi bi-person-badge"></i><span>کاربران</span></a>
+                    <a href="/Audit" class="nav-item" data-key="تاریخچه ممیزی رویدادها"><i class="bi bi-clock-history"></i><span>تاریخچه تغییرات</span></a>
+                    <a href="/Errors" class="nav-item" data-key="خطاها پنل فنی"><i class="bi bi-bug"></i><span>پنل خطاها</span></a>
+            </nav>
+        </aside>
+
+        <div class="app-main">
+            <header class="app-header">
+                <button class="btn btn-link sidebar-toggle d-lg-none" type="button" id="sidebarToggle" aria-label="باز و بسته کردن منو">
+                    <i class="bi bi-list fs-4"></i>
+                </button>
+                <nav aria-label="مسیر" class="d-none d-sm-block">
+                    <ol class="breadcrumb mb-0 small">
+                        <li class="breadcrumb-item"><a href="/">خانه</a></li>
+                        <li class="breadcrumb-item active" aria-current="page">&#x62F;&#x631;&#x62E;&#x648;&#x627;&#x633;&#x62A; &#x67E;&#x630;&#x6CC;&#x631;&#x634;: &#x646;&#x6CC;&#x644;&#x648;&#x641;&#x631; &#x634;&#x631;&#x6CC;&#x641;&#x6CC;</li>
+                    </ol>
+                </nav>
+                <div class="header-spacer"></div>
+                <a href="/Messages" class="btn btn-link header-icon-btn position-relative" title="صندوق پیام" aria-label="صندوق پیام">
+                    <i class="bi bi-envelope"></i>
+                </a>
+                <button class="btn btn-link header-icon-btn" type="button" id="themeToggle" title="تغییر تم" aria-label="تغییر تم روشن و تاریک">
+                    <i class="bi bi-moon-stars"></i>
+                </button>
+                <div class="dropdown">
+                    <button class="btn btn-link user-menu-btn dropdown-toggle" data-bs-toggle="dropdown" type="button" aria-expanded="false">
+                        <i class="bi bi-person-circle fs-5"></i>
+                        <span class="d-none d-md-inline">&#x645;&#x647;&#x62F;&#x6CC; &#x645;&#x62D;&#x645;&#x62F;&#x6CC;</span>
+                            <span class="badge text-bg-light role-badge d-none d-lg-inline">&#x645;&#x62F;&#x6CC;&#x631; &#x645;&#x62F;&#x631;&#x633;&#x647;</span>
+                    </button>
+                    <ul class="dropdown-menu dropdown-menu-start">
+                        <li><a class="dropdown-item" href="/Account/Profile"><i class="bi bi-person"></i> پروفایل من</a></li>
+                        <li><a class="dropdown-item" href="/Account/ChangePassword"><i class="bi bi-key"></i> تغییر رمز عبور</a></li>
+                        <li><hr class="dropdown-divider" /></li>
+                        <li>
+                            <form method="post" action="/Account/Logout">
+                                
+                                <button type="submit" class="dropdown-item text-danger"><i class="bi bi-box-arrow-right"></i> خروج از سامانه</button>
+                            <input name="__RequestVerificationToken" type="hidden" value="CfDJ8OLr-Cyy-qNCqW4UdBaPQd_LO8WXcODJHYwvhVv1HJSDJO53TMLEGNMSJ1rIqIeS2qrRKgLYi9QmqZABn4feR9645ld7gicZkAziNFIB62zeRTHrdbnz55jHoaAQS1neSzSo2HAlNLhERKZr5yBZrAF0vT4k0_wo8SE52bBU61nb9k2-S1witfLIoti9-qgSvA" /></form>
+                        </li>
+                    </ul>
+                </div>
+            </header>
+
+            <div class="page-info-bar" id="pageInfoBar">
+                <div class="page-info-text">
+                    <strong>&#x62F;&#x631;&#x62E;&#x648;&#x627;&#x633;&#x62A; &#x67E;&#x630;&#x6CC;&#x631;&#x634;: &#x646;&#x6CC;&#x644;&#x648;&#x641;&#x631; &#x634;&#x631;&#x6CC;&#x641;&#x6CC;</strong>
+                        <span class="page-info-desc">&#x645;&#x62F;&#x6CC;&#x631;&#x6CC;&#x62A; &#x6AF;&#x631;&#x62F;&#x634; &#x6A9;&#x627;&#x631; &#x62F;&#x631;&#x62E;&#x648;&#x627;&#x633;&#x62A; &#x648; &#x645;&#x634;&#x627;&#x647;&#x62F;&#x647; &#x62A;&#x627;&#x631;&#x6CC;&#x62E;&#x686;&#x647;</span>
+                </div>
+                <button type="button" class="btn-close btn-close-sm page-info-close" aria-label="بستن نوار توضیح"></button>
+            </div>
+
+            <main class="app-content">
+                    <div class="alert alert-danger alert-dismissible fade show" role="alert">
+                        <i class="bi bi-exclamation-triangle-fill"></i> &#x6AF;&#x630;&#x627;&#x631; &#x627;&#x632; &#x648;&#x636;&#x639;&#x6CC;&#x62A; &#xAB;&#x62F;&#x631; &#x62D;&#x627;&#x644; &#x628;&#x631;&#x631;&#x633;&#x6CC;&#xBB; &#x628;&#x647; &#xAB;&#x627;&#x631;&#x633;&#x627;&#x644;&#x200C;&#x634;&#x62F;&#x647;&#xBB; &#x645;&#x62C;&#x627;&#x632; &#x646;&#x6CC;&#x633;&#x62A;.
+                        <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="بستن"></button>
+                    </div>
+                <div class="row g-3">
+    <div class="col-lg-4">
+        <div class="card-sy p-4">
+            <div class="d-flex justify-content-between align-items-center mb-3">
+                <h5 class="mb-0">&#x646;&#x6CC;&#x644;&#x648;&#x641;&#x631; &#x634;&#x631;&#x6CC;&#x641;&#x6CC;</h5>
+                <span class="status-badge status-pending">&#x62F;&#x631; &#x62D;&#x627;&#x644; &#x628;&#x631;&#x631;&#x633;&#x6CC;</span>
+            </div>
+            <dl class="row small mb-0">
+                <dt class="col-5 text-muted">کد ملی</dt><dd class="col-7"><span class="bdi-ltr">4075221235</span></dd>
+                <dt class="col-5 text-muted">تاریخ تولد</dt><dd class="col-7">1391/02/21</dd>
+                <dt class="col-5 text-muted">جنسیت</dt><dd class="col-7">&#x67E;&#x633;&#x631;</dd>
+                <dt class="col-5 text-muted">پایه درخواستی</dt><dd class="col-7">8</dd>
+                <dt class="col-5 text-muted">سال تحصیلی</dt><dd class="col-7">&#x6F1;&#x6F4;&#x6F0;&#x6F4;-&#x6F1;&#x6F4;&#x6F0;&#x6F5;</dd>
+                <dt class="col-5 text-muted">سرپرست</dt><dd class="col-7">&#x648;&#x627;&#x644;&#x62F; &#x646;&#x6CC;&#x644;&#x648;&#x641;&#x631; &#x634;&#x631;&#x6CC;&#x641;&#x6CC;</dd>
+                <dt class="col-5 text-muted">موبایل</dt><dd class="col-7"><span class="bdi-ltr">09121110003</span></dd>
+            </dl>
+            <hr />
+            <a class="btn btn-sm btn-link" href="/Admissions"><i class="bi bi-arrow-right"></i> بازگشت به فهرست</a>
+        </div>
+    </div>
+    <div class="col-lg-8">
+            <div class="card-sy p-4 mb-3">
+                <h6 class="mb-3"><i class="bi bi-signpost-split"></i> اقدام بعدی گردش کار</h6>
+                <form method="post" class="row g-2 align-items-end" action="/Admissions/Transition/7ef70f0b-57d9-45dd-8e3d-7dc4056a80e0">
+                    
+                    <div class="col-md-4">
+                        <label class="form-label small">گذار به وضعیت</label>
+                        <select name="to" class="form-select form-select-sm" id="transitionSelect">
+                                <option value="DocumentsVerified">&#x645;&#x62F;&#x627;&#x631;&#x6A9; &#x62A;&#x623;&#x6CC;&#x6CC;&#x62F;&#x634;&#x62F;&#x647;</option>
+                                <option value="Rejected">&#x631;&#x62F; &#x634;&#x62F;&#x647;</option>
+                        </select>
+                    </div>
+                    <div class="col-md-4 d-none" id="classroomField">
+                        <label class="form-label small">تعیین کلاس (برای ثبت‌نام نهایی)</label>
+                        <select name="classroomId" class="form-select form-select-sm">
+                            <option value="">— انتخاب کنید —</option>
+                                <option value="0BAFE359-9F26-48D2-B582-1306304E1775">&#x647;&#x641;&#x62A;&#x645; &#x627;&#x644;&#x641;</option>
+                                <option value="ED6125FD-EB66-4480-8363-FDF76F95DE53">&#x647;&#x641;&#x62A;&#x645; &#x628;</option>
+                                <option value="5CB1F409-ACE1-4115-9EF2-9B325835B9A6">&#x647;&#x634;&#x62A;&#x645; &#x627;&#x644;&#x641;</option>
+                                <option value="387202DB-8728-4315-8C92-7E49D41A6658">&#x647;&#x634;&#x62A;&#x645; &#x628;</option>
+                                <option value="81C68575-F11C-45EB-8DF2-A352F525B4F8">&#x646;&#x647;&#x645; &#x627;&#x644;&#x641;</option>
+                                <option value="A580504F-58A6-4FE8-A78D-6B902A12BA6E">&#x646;&#x647;&#x645; &#x628;</option>
+                        </select>
+                    </div>
+                    <div class="col-md-4 " id="reasonField">
+                        <label class="form-label small">دلیل رد (فقط در صورت رد)</label>
+                        <input type="text" name="rejectionReason" class="form-control form-control-sm" />
+                    </div>
+                    <div class="col-12 mt-2">
+                        <button type="submit" class="btn btn-primary btn-sm"><i class="bi bi-check2"></i> اعمال تغییر وضعیت</button>
+                        <span class="form-hint ms-2">با هر گذار، رویداد در تاریخچه ثبت و به مدیر مدرسه اعلان ارسال می‌شود.</span>
+                    </div>
+                <input name="__RequestVerificationToken" type="hidden" value="CfDJ8OLr-Cyy-qNCqW4UdBaPQd_LO8WXcODJHYwvhVv1HJSDJO53TMLEGNMSJ1rIqIeS2qrRKgLYi9QmqZABn4feR9645ld7gicZkAziNFIB62zeRTHrdbnz55jHoaAQS1neSzSo2HAlNLhERKZr5yBZrAF0vT4k0_wo8SE52bBU61nb9k2-S1witfLIoti9-qgSvA" /></form>
+            </div>
+        <div class="card-sy p-4">
+            <h6 class="mb-3"><i class="bi bi-clock-history"></i> تاریخچه گردش کار</h6>
+                <div class="empty-state"><i class="bi bi-clock-history"></i>رویدادی ثبت نشده است.</div>
+        </div>
+    </div>
+</div>
+
+            </main>
+
+            <footer class="app-footer">
+                <span>مدرسه‌یار — سامانه جامع مدیریت هوشمند مدارس</span>
+                <span class="text-muted small">نسخه 0.1.0</span>
+            </footer>
+        </div>
+    </div>
+    <div class="sidebar-backdrop" id="sidebarBackdrop"></div>
+
+<script src="/lib/jquery/dist/jquery.min.js"></script>
+<script src="/lib/bootstrap/js/bootstrap.bundle.min.js"></script>
+<script src="/lib/persian-datepicker/js/persian-date.min.js"></script>
+<script src="/lib/persian-datepicker/js/persian-datepicker.min.js"></script>
+<script src="/js/site.js?v=0SJlhYa1t_jH1wUmzUF9usQx6sgB4X5BtTwFzB2bQME"></script>
+
+    <script>
+        (function () {
+            const sel = document.getElementById('transitionSelect');
+            if (!sel) return;
+            const sync = () => {
+                const v = sel.value;
+                document.getElementById('classroomField')?.classList.toggle('d-none', v !== 'Enrolled');
+                const showReason = ['Draft','Submitted','UnderReview','DocumentsVerified'].includes(v);
+                document.getElementById('reasonField')?.classList.toggle('d-none', !showReason);
+            };
+            sel.addEventListener('change', sync);
+            sync();
+        })();
+    </script>
+
+</body>
+</html>

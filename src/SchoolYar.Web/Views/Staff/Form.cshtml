@@ -1,0 +1,46 @@
+@model StaffFormViewModel
+@{
+    ViewData["Title"] = "ثبت کارمند جدید";
+    ViewData["PageDescription"] = "اطلاعات پرسنلی کارکنان و معلمان";
+}
+<div class="row"><div class="col-lg-6"><div class="card-sy p-4">
+    <form method="post" asp-action="Create" data-dirty-guard>
+        @Html.AntiForgeryToken()
+        <div asp-validation-summary="ModelOnly" class="alert alert-danger small"></div>
+        <div class="row g-3">
+            <div class="col-md-6">
+                <label asp-for="FirstName" class="form-label">نام<span class="required-star">*</span></label>
+                <input asp-for="FirstName" class="form-control" />
+                <span asp-validation-for="FirstName" class="text-danger small"></span>
+            </div>
+            <div class="col-md-6">
+                <label asp-for="LastName" class="form-label">نام خانوادگی<span class="required-star">*</span></label>
+                <input asp-for="LastName" class="form-control" />
+                <span asp-validation-for="LastName" class="text-danger small"></span>
+            </div>
+            <div class="col-md-6">
+                <label asp-for="Position" class="form-label">سمت</label>
+                <select asp-for="Position" asp-items="Html.GetEnumSelectList<SchoolYar.Domain.Entities.StaffPosition>()" class="form-select"></select>
+            </div>
+            <div class="col-md-6">
+                <label asp-for="Mobile" class="form-label">موبایل<span class="required-star">*</span></label>
+                <input asp-for="Mobile" class="form-control bdi-ltr" maxlength="11" placeholder="09121234567" />
+                <span asp-validation-for="Mobile" class="text-danger small"></span>
+            </div>
+            <div class="col-md-6">
+                <label asp-for="NationalId" class="form-label">کد ملی</label>
+                <input asp-for="NationalId" class="form-control bdi-ltr" maxlength="10" />
+                <span asp-validation-for="NationalId" class="text-danger small"></span>
+            </div>
+            <div class="col-md-6">
+                <label asp-for="HireDateJalali" class="form-label">تاریخ شروع به کار (شمسی)</label>
+                <input asp-for="HireDateJalali" class="form-control" data-pdatepicker placeholder="1402-07-01" />
+            </div>
+        </div>
+        <div class="mt-4 d-flex gap-2">
+            <button type="submit" class="btn btn-primary"><i class="bi bi-check-lg"></i> ذخیره</button>
+            <a asp-action="Index" class="btn btn-link">انصراف</a>
+        </div>
+    </form>
+</div></div></div>
+@section Scripts { <partial name="_ValidationScriptsPartial" /> }

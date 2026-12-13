@@ -1,0 +1,114 @@
+using Microsoft.AspNetCore.Identity;
+using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore;
+using SchoolYar.Domain.Common;
+using SchoolYar.Domain.Entities;
+using SchoolYar.Domain.Security;
+using SchoolYar.Infrastructure.Identity;
+
+namespace SchoolYar.Infrastructure.Data;
+
+/// <summary>
+/// سیاق EF Core سامانه. فیلترهای سراسری: جداسازی مدرسه (اجاره‌نشین) و حذف منطقی.
+/// </summary>
+public class SchoolYarDbContext(
+    DbContextOptions<SchoolYarDbContext> options,
+    ICurrentUser currentUser) : IdentityDbContext<ApplicationUser, IdentityRole<Guid>, Guid>(options)
+{
+    public DbSet<School> Schools => Set<School>();
+    public DbSet<AcademicYear> AcademicYears => Set<AcademicYear>();
+    public DbSet<Classroom> Classrooms => Set<Classroom>();
+    public DbSet<Student> Students => Set<Student>();
+    public DbSet<Guardian> Guardians => Set<Guardian>();
+    public DbSet<StudentGuardian> StudentGuardians => Set<StudentGuardian>();
+    public DbSet<StaffMember> StaffMembers => Set<StaffMember>();
+    public DbSet<AdmissionRequest> AdmissionRequests => Set<AdmissionRequest>();
+    public DbSet<AppMessage> Messages => Set<AppMessage>();
+    public DbSet<AuditLog> AuditLogs => Set<AuditLog>();
+    public DbSet<ErrorLog> ErrorLogs => Set<ErrorLog>();
+    public DbSet<UserSchoolRole> UserSchoolRoles => Set<UserSchoolRole>();
+    public DbSet<RolePermission> RolePermissions => Set<RolePermission>();
+
+    protected override void OnModelCreating(ModelBuilder builder)
+    {
+        base.OnModelCreating(builder);
+        builder.ApplyConfigurationsFromAssembly(typeof(SchoolYarDbContext).Assembly);
+
+        // فیلتر سراسری جداسازی مدرسه: کاربر عادی فقط داده مدرسه فعال خود را می‌بیند.
+        // مدیرکل پلتفرم (SchoolId == null و IsPlatformAdmin) محدودیتی ندارد.
+        foreach (var entityType in builder.Model.GetEntityTypes())
+        {
+            if (typeof(ISchoolScoped).IsAssignableFrom(entityType.ClrType))
+            {
+                var method = typeof(SchoolYarDbContext)
+                    .GetMethod(nameof(ApplySchoolFilter), System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!
+                    .MakeGenericMethod(entityType.ClrType);
+                method.Invoke(this, new object[] { builder });
+            }
+
+            if (typeof(ISoftDeletable).IsAssignableFrom(entityType.ClrType))
+            {
+                var param = System.Linq.Expressions.Expression.Parameter(entityType.ClrType, "e");
+                var body = System.Linq.Expressions.Expression.Equal(
+                    System.Linq.Expressions.Expression.Property(param, nameof(ISoftDeletable.IsDeleted)),
+                    System.Linq.Expressions.Expression.Constant(false));
+                builder.Entity(entityType.ClrType).HasQueryFilter(
+                    System.Linq.Expressions.Expression.Lambda(body, param));
+            }
+        }
+    }
+
+    private void ApplySchoolFilter<TEntity>(ModelBuilder builder) where TEntity : class, ISchoolScoped
+    {
+        builder.Entity<TEntity>().HasQueryFilter(e =>
+            (currentUser.IsPlatformAdmin && currentUser.SchoolId == null) ||
+            e.SchoolId == currentUser.SchoolId);
+    }
+
+    public override int SaveChanges()
+    {
+        ApplyAuditFields();
+        return base.SaveChanges();
+    }
+
+    public override Task<int> SaveChangesAsync(CancellationToken cancellationToken = default)
+    {
+        ApplyAuditFields();
+        return base.SaveChangesAsync(cancellationToken);
+    }
+
+    private void ApplyAuditFields()
+    {
+        var now = DateTime.UtcNow;
+        foreach (var entry in ChangeTracker.Entries<AuditableEntity>())
+        {
+            switch (entry.State)
+            {
+                case EntityState.Added:
+                    entry.Entity.CreatedAt = now;
+                    entry.Entity.CreatedBy = currentUser.UserId;
+                    break;
+                case EntityState.Modified:
+                    entry.Entity.UpdatedAt = now;
+                    entry.Entity.UpdatedBy = currentUser.UserId;
+                    break;
+                case EntityState.Deleted when entry.Entity is ISoftDeletable sd:
+                    entry.State = EntityState.Modified;
+                    sd.IsDeleted = true;
+                    sd.DeletedAt = now;
+                    sd.DeletedBy = currentUser.UserId;
+                    entry.Entity.UpdatedAt = now;
+                    entry.Entity.UpdatedBy = currentUser.UserId;
+                    break;
+            }
+        }
+    }
+}
+
+/// <summary>مجوز تعریف‌شده برای یک نقش (قابل تنظیم per نقش).</summary>
+public class RolePermission
+{
+    public Guid Id { get; set; } = Guid.NewGuid();
+    public string Role { get; set; } = string.Empty;
+    public string Permission { get; set; } = string.Empty;
+}

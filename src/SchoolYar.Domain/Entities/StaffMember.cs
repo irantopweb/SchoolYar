@@ -1,0 +1,32 @@
+using SchoolYar.Domain.Common;
+
+namespace SchoolYar.Domain.Entities;
+
+public enum StaffPosition
+{
+    Teacher = 0,
+    DeputyEducation = 1,
+    DeputyDisciplinary = 2,
+    Counselor = 3,
+    FinancialOfficer = 4,
+    ExecutiveStaff = 5,
+    DeputyPrincipal = 6,
+    Principal = 7,
+    HealthStaff = 8,
+    Librarian = 9,
+}
+
+/// <summary>پرونده کارکنان/معلمان مدرسه، متصل به حساب کاربری.</summary>
+public class StaffMember : AuditableEntity, ISchoolScoped
+{
+    public Guid SchoolId { get; set; }
+    /// <summary>شناسه حساب کاربری مرتبط (Nullable تا استخدام بدون حساب هم ممکن باشد).</summary>
+    public Guid? UserId { get; set; }
+    public string FirstName { get; set; } = string.Empty;
+    public string LastName { get; set; } = string.Empty;
+    public string? NationalId { get; set; }
+    public StaffPosition Position { get; set; }
+    public string Mobile { get; set; } = string.Empty;
+    public DateTime? HireDate { get; set; }
+    public bool IsActive { get; set; } = true;
+}

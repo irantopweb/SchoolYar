@@ -1,0 +1,305 @@
+/* ============================================================
+   Design System — مدرسه‌یار
+   رنگ برند: آبی آسمانی + خاکستری (بند 06.04)
+   همه رنگ‌ها از طریق CSS Variables (بند 06.05)
+   ============================================================ */
+:root {
+    --sy-brand: #2e86de;
+    --sy-brand-dark: #1b6ec2;
+    --sy-brand-light: #e8f1fb;
+    --sy-text: #1a2333;
+    --sy-text-muted: #5a6a7e;
+    --sy-bg: #f4f6f9;
+    --sy-surface: #ffffff;
+    --sy-border: #dde3ea;
+    --sy-sidebar-bg: #1e2a3a;
+    --sy-sidebar-text: #cdd6e0;
+    --sy-sidebar-active: #2e86de;
+    --sy-header-bg: #ffffff;
+    --sy-shadow: 0 1px 3px rgba(16, 32, 55, 0.08);
+    --sy-radius: 10px;
+    --sy-success: #1e8e5a;
+    --sy-warning: #b7791f;
+    --sy-danger: #c0392b;
+}
+
+[data-bs-theme="dark"] {
+    --sy-brand: #5b9ee8;
+    --sy-brand-dark: #8ab4e8;
+    --sy-brand-light: #243447;
+    --sy-text: #e8edf3;
+    --sy-text-muted: #9fb0c3;
+    --sy-bg: #141c26;
+    --sy-surface: #1d2733;
+    --sy-border: #2e3b49;
+    --sy-sidebar-bg: #101821;
+    --sy-sidebar-text: #b9c5d1;
+    --sy-header-bg: #1d2733;
+    --sy-shadow: 0 1px 3px rgba(0, 0, 0, 0.4);
+}
+
+* { font-family: 'Vazirmatn', tahoma, sans-serif; }
+
+body {
+    background-color: var(--sy-bg);
+    color: var(--sy-text);
+    margin: 0;
+    font-size: 0.9rem;
+}
+
+/* اعداد و کدهای لاتین با جهت درست (بند 06.01 / 17.07) */
+.bdi-ltr, input[type="email"], .file-number, code {
+    direction: ltr;
+    unicode-bidi: embed;
+    display: inline-block;
+}
+
+/* ---------- چیدمان ---------- */
+.app-shell { display: flex; min-height: 100vh; }
+
+.app-sidebar {
+    width: 250px;
+    flex-shrink: 0;
+    background: var(--sy-sidebar-bg);
+    color: var(--sy-sidebar-text);
+    display: flex;
+    flex-direction: column;
+    position: sticky;
+    top: 0;
+    height: 100vh;
+    overflow-y: auto;
+    z-index: 1040;
+}
+
+.sidebar-brand {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 18px 20px;
+    font-size: 1.15rem;
+    font-weight: 700;
+    color: #fff;
+    border-bottom: 1px solid rgba(255,255,255,0.08);
+}
+.brand-icon { color: var(--sy-brand); font-size: 1.5rem; }
+
+.sidebar-search { padding: 10px 14px; }
+.sidebar-search .form-control {
+    background: rgba(255,255,255,0.07);
+    border: 1px solid rgba(255,255,255,0.12);
+    color: #fff;
+}
+.sidebar-search .form-control::placeholder { color: rgba(255,255,255,0.45); }
+
+.sidebar-nav { padding: 6px 10px 30px; flex: 1; }
+.sidebar-nav .nav-item,
+.sidebar-nav .nav-subitem {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 9px 12px;
+    border-radius: 8px;
+    color: var(--sy-sidebar-text);
+    text-decoration: none;
+    margin-bottom: 2px;
+    transition: background 0.15s;
+}
+.sidebar-nav .nav-item:hover,
+.sidebar-nav .nav-subitem:hover { background: rgba(255,255,255,0.08); color: #fff; }
+.sidebar-nav .nav-item.active,
+.sidebar-nav .nav-subitem.active { background: var(--sy-sidebar-active); color: #fff; }
+.sidebar-nav .badge { margin-inline-start: auto; }
+
+.nav-group-toggle {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    width: 100%;
+    padding: 9px 12px;
+    border: 0;
+    background: transparent;
+    color: var(--sy-sidebar-text);
+    border-radius: 8px;
+    font-size: 0.9rem;
+}
+.nav-group-toggle:hover { background: rgba(255,255,255,0.08); color: #fff; }
+.nav-group-toggle .group-arrow { margin-inline-start: auto; font-size: 0.75rem; transition: transform 0.2s; }
+.nav-group.open .nav-group-toggle .group-arrow { transform: rotate(180deg); }
+.nav-group-body { display: none; padding-inline-start: 14px; }
+.nav-group.open .nav-group-body { display: block; }
+
+.app-main { flex: 1; display: flex; flex-direction: column; min-width: 0; }
+
+.app-header {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    background: var(--sy-header-bg);
+    border-bottom: 1px solid var(--sy-border);
+    padding: 8px 20px;
+    position: sticky;
+    top: 0;
+    z-index: 1030;
+    box-shadow: var(--sy-shadow);
+}
+.header-spacer { flex: 1; }
+.header-icon-btn { color: var(--sy-text-muted); padding: 4px 10px; position: relative; }
+.header-icon-btn:hover { color: var(--sy-brand); }
+.header-badge { position: absolute; top: -2px; left: -2px; font-size: 0.6rem; }
+.user-menu-btn { color: var(--sy-text); display: flex; align-items: center; gap: 6px; }
+.role-badge { font-size: 0.7rem; }
+
+/* نوار توضیح صفحه (بند 06.16) */
+.page-info-bar {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    background: var(--sy-brand-light);
+    border-bottom: 1px solid var(--sy-border);
+    padding: 10px 20px;
+}
+.page-info-bar.hidden { display: none; }
+.page-info-text { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; }
+.page-info-text strong { color: var(--sy-brand-dark); }
+.page-info-desc { color: var(--sy-text-muted); font-size: 0.82rem; }
+.page-info-close { margin-inline-start: auto; }
+
+.app-content { padding: 20px; flex: 1; }
+
+.app-footer {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 12px 20px;
+    border-top: 1px solid var(--sy-border);
+    color: var(--sy-text-muted);
+    font-size: 0.8rem;
+    background: var(--sy-surface);
+}
+
+.sidebar-backdrop {
+    display: none;
+    position: fixed;
+    inset: 0;
+    background: rgba(0,0,0,0.45);
+    z-index: 1035;
+}
+
+@media (max-width: 991.98px) {
+    .app-sidebar {
+        position: fixed;
+        right: -260px;
+        transition: right 0.25s ease;
+        box-shadow: 2px 0 12px rgba(0,0,0,0.3);
+    }
+    .app-sidebar.open { right: 0; }
+    .sidebar-backdrop.show { display: block; }
+}
+
+/* ---------- کارت‌ها و جداول ---------- */
+.card-sy {
+    background: var(--sy-surface);
+    border: 1px solid var(--sy-border);
+    border-radius: var(--sy-radius);
+    box-shadow: var(--sy-shadow);
+}
+
+.stat-card { padding: 16px 18px; display: flex; align-items: center; gap: 14px; }
+.stat-card .stat-icon {
+    width: 46px; height: 46px; border-radius: 12px;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 1.3rem; background: var(--sy-brand-light); color: var(--sy-brand);
+}
+.stat-card .stat-value { font-size: 1.4rem; font-weight: 700; line-height: 1.2; }
+.stat-card .stat-label { color: var(--sy-text-muted); font-size: 0.8rem; }
+
+.table-sy { width: 100%; border-collapse: collapse; }
+.table-sy th, .table-sy td {
+    padding: 9px 12px;
+    border-bottom: 1px solid var(--sy-border);
+    text-align: right;
+    vertical-align: middle;
+}
+.table-sy th { color: var(--sy-text-muted); font-weight: 600; font-size: 0.82rem; white-space: nowrap; }
+.table-sy tbody tr:hover { background: var(--sy-brand-light); }
+.table-sy .actions-cell { white-space: nowrap; }
+
+.sort-link { color: inherit; text-decoration: none; display: inline-flex; align-items: center; gap: 4px; }
+.sort-link:hover { color: var(--sy-brand); }
+
+/* صفحه‌بندی (بند 08.05) */
+.pager-sy { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.pager-sy .page-btn {
+    min-width: 34px; text-align: center; padding: 4px 8px;
+    border: 1px solid var(--sy-border); border-radius: 6px;
+    background: var(--sy-surface); color: var(--sy-text); text-decoration: none;
+}
+.pager-sy .page-btn.active { background: var(--sy-brand); border-color: var(--sy-brand); color: #fff; }
+.pager-sy .page-btn:hover:not(.active) { border-color: var(--sy-brand); }
+
+/* وضعیت‌های خالی (بند 08.08 / 06.19) */
+.empty-state { text-align: center; padding: 40px 16px; color: var(--sy-text-muted); }
+.empty-state i { font-size: 2.4rem; color: var(--sy-border); display: block; margin-bottom: 10px; }
+
+/* فرم‌ها */
+.form-label .required-star { color: var(--sy-danger); margin-inline-start: 2px; }
+.form-hint { font-size: 0.75rem; color: var(--sy-text-muted); }
+
+/* تایم‌لاین تاریخچه (بند 13.05) */
+.timeline { list-style: none; padding: 0; margin: 0; }
+.timeline-item {
+    position: relative;
+    padding: 0 22px 18px 0;
+    border-inline-end: 2px solid var(--sy-border);
+}
+.timeline-item:last-child { border-inline-end: 0; padding-bottom: 0; }
+.timeline-item::before {
+    content: '';
+    position: absolute;
+    top: 4px;
+    inset-inline-end: -6px;
+    width: 10px; height: 10px;
+    border-radius: 50%;
+    background: var(--sy-brand);
+    border: 2px solid var(--sy-surface);
+}
+.timeline-time { font-size: 0.75rem; color: var(--sy-text-muted); }
+
+/* Badge وضعیت */
+.status-badge { font-size: 0.72rem; padding: 4px 10px; border-radius: 999px; font-weight: 600; }
+.status-active { background: rgba(30,142,90,0.12); color: var(--sy-success); }
+.status-pending { background: rgba(183,121,31,0.12); color: var(--sy-warning); }
+.status-danger { background: rgba(192,57,43,0.12); color: var(--sy-danger); }
+.status-info { background: var(--sy-brand-light); color: var(--sy-brand-dark); }
+
+/* صفحه ورود */
+.login-page {
+    min-height: 100vh;
+    display: flex; align-items: center; justify-content: center;
+    background: linear-gradient(135deg, #1e3a5f 0%, #2e86de 100%);
+}
+.login-card {
+    width: 100%; max-width: 400px;
+    background: var(--sy-surface);
+    border-radius: 14px;
+    padding: 32px;
+    box-shadow: 0 12px 40px rgba(0,0,0,0.25);
+}
+.login-card .brand { text-align: center; margin-bottom: 24px; }
+.login-card .brand i { font-size: 2.6rem; color: var(--sy-brand); }
+.login-card .brand h1 { font-size: 1.3rem; margin: 8px 0 0; }
+
+/* داشبورد */
+.action-item {
+    display: flex; align-items: center; gap: 10px;
+    padding: 10px 12px; border: 1px solid var(--sy-border);
+    border-radius: 8px; margin-bottom: 8px;
+    background: var(--sy-surface); text-decoration: none; color: var(--sy-text);
+}
+.action-item:hover { border-color: var(--sy-brand); }
+.action-item .priority-dot { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; }
+.priority-high { background: var(--sy-danger); }
+.priority-normal { background: var(--sy-warning); }
+
+/* دسترس‌پذیری (بند 06.20) */
+:focus-visible { outline: 2px solid var(--sy-brand); outline-offset: 2px; }

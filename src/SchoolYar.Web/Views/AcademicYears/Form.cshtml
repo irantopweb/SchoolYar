@@ -1,0 +1,35 @@
+@model AcademicYearFormViewModel
+@{
+    ViewData["Title"] = "سال تحصیلی جدید";
+    ViewData["PageDescription"] = "بازه سال تحصیلی به‌صورت شمسی وارد می‌شود";
+}
+<div class="row"><div class="col-lg-6"><div class="card-sy p-4">
+    <form method="post" asp-action="Create">
+        @Html.AntiForgeryToken()
+        <div asp-validation-summary="ModelOnly" class="alert alert-danger small"></div>
+        <div class="mb-3">
+            <label asp-for="Title" class="form-label">عنوان<span class="required-star">*</span></label>
+            <input asp-for="Title" class="form-control" placeholder="۱۴۰۵-۱۴۰۶" />
+            <span asp-validation-for="Title" class="text-danger small"></span>
+        </div>
+        <div class="mb-3">
+            <label asp-for="StartDateJalali" class="form-label">تاریخ شروع (شمسی)<span class="required-star">*</span></label>
+            <input asp-for="StartDateJalali" class="form-control" data-pdatepicker placeholder="1405-07-01" />
+            <span asp-validation-for="StartDateJalali" class="text-danger small"></span>
+        </div>
+        <div class="mb-3">
+            <label asp-for="EndDateJalali" class="form-label">تاریخ پایان (شمسی)<span class="required-star">*</span></label>
+            <input asp-for="EndDateJalali" class="form-control" data-pdatepicker placeholder="1406-06-01" />
+            <span asp-validation-for="EndDateJalali" class="text-danger small"></span>
+        </div>
+        <div class="form-check form-switch mb-3">
+            <input asp-for="IsCurrent" class="form-check-input" />
+            <label asp-for="IsCurrent" class="form-check-label">این سال، سال تحصیلی فعال است</label>
+        </div>
+        <div class="d-flex gap-2">
+            <button type="submit" class="btn btn-primary"><i class="bi bi-check-lg"></i> ذخیره</button>
+            <a asp-action="Index" class="btn btn-link">انصراف</a>
+        </div>
+    </form>
+</div></div></div>
+@section Scripts { <partial name="_ValidationScriptsPartial" /> }

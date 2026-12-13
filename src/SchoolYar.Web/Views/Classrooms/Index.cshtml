@@ -1,0 +1,46 @@
+@model List<ClassroomRow>
+@{
+    ViewData["Title"] = "کلاس‌ها";
+    ViewData["PageDescription"] = "کلاس‌های پایه‌های تحصیلی و آموزش‌دهندگان مسئول";
+    var years = ViewData["Years"] as IEnumerable<SelectListItem> ?? [];
+    var selectedYearId = ViewData["SelectedYearId"] as Guid?;
+}
+<div class="card-sy p-3 mb-3 d-flex flex-wrap gap-2 align-items-center">
+    <form method="get" class="d-flex gap-2 align-items-center">
+        <label class="small text-muted mb-0">سال تحصیلی:</label>
+        <select name="yearId" class="form-select form-select-sm" style="width:auto" onchange="this.form.submit()">
+            <option value="">همه</option>
+            @foreach (var y in years)
+            {
+                <option value="@y.Value" selected="@(selectedYearId is not null && selectedYearId.Value.ToString() == y.Value)">@y.Text</option>
+            }
+        </select>
+    </form>
+</div>
+<div class="card-sy">
+    @if (Model.Count == 0)
+    {
+        <div class="empty-state"><i class="bi bi-inbox"></i>کلاسی یافت نشد.</div>
+    }
+    else
+    {
+        <div class="table-responsive">
+            <table class="table-sy">
+                <thead><tr><th>نام کلاس</th><th>پایه</th><th>سال تحصیلی</th><th>آموزش‌دهنده مسئول</th><th>دانش‌آموزان / ظرفیت</th><th>وضعیت</th></tr></thead>
+                <tbody>
+                @foreach (var item in Model)
+                {
+                    <tr>
+                        <td>@item.Name</td>
+                        <td>@item.GradeLevel</td>
+                        <td>@item.YearTitle</td>
+                        <td>@(item.TeacherName ?? "—")</td>
+                        <td>@item.StudentCount / @item.Capacity</td>
+                        <td><span class="status-badge @(item.IsActive ? "status-active" : "status-info")">@(item.IsActive ? "فعال" : "غیرفعال")</span></td>
+                    </tr>
+                }
+                </tbody>
+            </table>
+        </div>
+    }
+</div>

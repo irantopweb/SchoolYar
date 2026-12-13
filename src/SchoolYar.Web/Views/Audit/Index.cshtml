@@ -1,0 +1,55 @@
+@model PagedListViewModel<AuditListRow>
+@{
+    ViewData["Title"] = "تاریخچه تغییرات";
+    ViewData["PageDescription"] = "رویدادهای ممیزی سامانه — فقط‌خواندنی و غیرقابل ویرایش";
+    var q = ViewData["Query"] as ListQueryParameters ?? new ListQueryParameters();
+    var entityTypes = ViewData["EntityTypes"] as List<string> ?? [];
+}
+<div class="card-sy p-3 mb-3">
+    <form method="get" class="row g-2 align-items-end">
+        <div class="col-md-4">
+            <label class="form-label small mb-1">نوع موجودیت</label>
+            <select name="entityType" class="form-select form-select-sm">
+                <option value="">همه</option>
+                @foreach (var t in entityTypes)
+                {
+                    <option value="@t" selected="@(q.Status == t)">@AuditController.EntityTypeFa(t)</option>
+                }
+            </select>
+        </div>
+        <div class="col-md-4">
+            <label class="form-label small mb-1">جستجو</label>
+            <input type="search" name="search" value="@q.Search" class="form-control form-control-sm" placeholder="نام کاربر یا شرح رویداد…" />
+        </div>
+        <div class="col-md-2">
+            <button type="submit" class="btn btn-sm btn-primary w-100"><i class="bi bi-search"></i> جستجو</button>
+        </div>
+    </form>
+</div>
+<div class="card-sy">
+    @if (Model.Items.Count == 0)
+    {
+        <div class="empty-state"><i class="bi bi-clock-history"></i>رویدادی یافت نشد.</div>
+    }
+    else
+    {
+        <div class="table-responsive">
+            <table class="table-sy">
+                <thead><tr><th>زمان</th><th>موجودیت</th><th>عملیات</th><th>کاربر</th><th>شرح</th></tr></thead>
+                <tbody>
+                @foreach (var item in Model.Items)
+                {
+                    <tr>
+                        <td class="text-nowrap">@item.OccurredAtJalali</td>
+                        <td>@item.EntityTypeFa</td>
+                        <td><span class="status-badge status-info">@item.ActionFa</span></td>
+                        <td>@item.UserName</td>
+                        <td>@item.SummaryFa</td>
+                    </tr>
+                }
+                </tbody>
+            </table>
+        </div>
+        <div class="p-3 pt-0"><partial name="_Pager" /></div>
+    }
+</div>

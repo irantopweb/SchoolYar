@@ -1,0 +1,207 @@
+@using SchoolYar.Domain.Security
+@using SchoolYar.Web.Security
+@using System.Security.Claims
+@inject SchoolYar.Infrastructure.Services.IPermissionEvaluator PermissionEvaluator
+@inject SchoolYar.Infrastructure.Services.IMessageService MessageService
+@{
+    var isAuthenticated = User.Identity?.IsAuthenticated == true;
+    var userIdRaw = User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
+    var activeRole = User.FindFirst("active_role")?.Value ?? "";
+    var fullName = User.FindFirst("full_name")?.Value ?? User.Identity?.Name ?? "";
+    int unread = 0;
+    HashSet<string> perms = [];
+    if (isAuthenticated && Guid.TryParse(userIdRaw, out var userId))
+    {
+        unread = await MessageService.UnreadCountAsync(userId);
+        perms = await PermissionEvaluator.GetEffectivePermissionsAsync(userId, activeRole);
+    }
+    bool Can(string p) => perms.Contains("*") || perms.Contains(p);
+    var controllerName = ViewContext.RouteData.Values["controller"]?.ToString() ?? "";
+    string TitleFor(string c) => c switch
+    {
+        "Dashboard" => "داشبورد",
+        "Students" => "دانش‌آموزان",
+        "Admissions" => "پذیرش و ثبت‌نام",
+        "Messages" => "صندوق پیام",
+        "Account" => "حساب کاربری",
+        _ => ViewData["Title"]?.ToString() ?? "",
+    };
+    var pageTitle = ViewData["Title"]?.ToString() ?? TitleFor(controllerName);
+    var pageDesc = ViewData["PageDescription"] as string ?? "";
+}
+<!DOCTYPE html>
+<html lang="fa" dir="rtl" data-bs-theme="@(User.FindFirst("theme")?.Value ?? "light")">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>@pageTitle | مدرسه‌یار</title>
+    <link rel="icon" href="~/favicon.ico" />
+    <link rel="stylesheet" href="~/lib/vazirmatn/css/vazirmatn.css" />
+    <link rel="stylesheet" href="~/lib/bootstrap/css/bootstrap.rtl.min.css" />
+    <link rel="stylesheet" href="~/lib/bootstrap-icons/css/bootstrap-icons.min.css" />
+    <link rel="stylesheet" href="~/lib/persian-datepicker/css/persian-datepicker.min.css" />
+    <link rel="stylesheet" href="~/css/site.css" asp-append-version="true" />
+    @await RenderSectionAsync("Styles", required: false)
+</head>
+<body>
+@if (isAuthenticated)
+{
+    <div class="app-shell">
+        <aside class="app-sidebar" id="appSidebar" aria-label="منوی اصلی">
+            <div class="sidebar-brand">
+                <i class="bi bi-mortarboard-fill brand-icon"></i>
+                <span class="brand-text">مدرسه‌یار</span>
+            </div>
+            <div class="sidebar-search">
+                <input type="search" id="menuSearch" class="form-control form-control-sm" placeholder="جستجوی منو…" autocomplete="off" aria-label="جستجوی منو" />
+            </div>
+            <nav class="sidebar-nav" id="sidebarNav">
+                <a href="/" class="nav-item nav-link-sy" data-key="داشبورد خانه">
+                    <i class="bi bi-speedometer2"></i><span>داشبورد</span>
+                </a>
+                @if (Can(Permissions.StudentView))
+                {
+                    <div class="nav-group">
+                        <button class="nav-group-toggle" type="button" aria-expanded="false">
+                            <i class="bi bi-people"></i><span>دانش‌آموزان و پذیرش</span><i class="bi bi-chevron-down group-arrow"></i>
+                        </button>
+                        <div class="nav-group-body">
+                            <a href="/Students" class="nav-subitem" data-key="دانش‌آموزان پرونده"><i class="bi bi-mortarboard"></i><span>دانش‌آموزان</span></a>
+                            <a href="/Admissions" class="nav-subitem" data-key="پذیرش ثبت‌نام"><i class="bi bi-clipboard-check"></i><span>پذیرش و ثبت‌نام</span></a>
+                            <a href="/Guardians" class="nav-subitem" data-key="والدین اولیا سرپرست"><i class="bi bi-person-hearts"></i><span>والدین</span></a>
+                        </div>
+                    </div>
+                }
+                @if (Can(Permissions.ClassroomView))
+                {
+                    <div class="nav-group">
+                        <button class="nav-group-toggle" type="button" aria-expanded="false">
+                            <i class="bi bi-diagram-3"></i><span>امور آموزشی</span><i class="bi bi-chevron-down group-arrow"></i>
+                        </button>
+                        <div class="nav-group-body">
+                            <a href="/Classrooms" class="nav-subitem" data-key="کلاس‌ها پایه‌ها"><i class="bi bi-door-open"></i><span>کلاس‌ها</span></a>
+                            <a href="/AcademicYears" class="nav-subitem" data-key="سال تحصیلی"><i class="bi bi-calendar3"></i><span>سال‌های تحصیلی</span></a>
+                        </div>
+                    </div>
+                }
+                @if (Can(Permissions.StaffView))
+                {
+                    <a href="/Staff" class="nav-item" data-key="کارکنان معلمان پرسنل"><i class="bi bi-briefcase"></i><span>کارکنان</span></a>
+                }
+                <a href="/Messages" class="nav-item" data-key="صندوق پیام اعلان">
+                    <i class="bi bi-envelope"></i><span>صندوق پیام</span>
+                    @if (unread > 0)
+                    {
+                        <span class="badge rounded-pill bg-danger">@unread</span>
+                    }
+                </a>
+                @if (Can(Permissions.UserManage))
+                {
+                    <a href="/Users" class="nav-item" data-key="کاربران حساب‌ها نقش‌ها"><i class="bi bi-person-badge"></i><span>کاربران</span></a>
+                }
+                @if (Can(Permissions.AuditView))
+                {
+                    <a href="/Audit" class="nav-item" data-key="تاریخچه ممیزی رویدادها"><i class="bi bi-clock-history"></i><span>تاریخچه تغییرات</span></a>
+                }
+                @if (Can(Permissions.ErrorPanelView))
+                {
+                    <a href="/Errors" class="nav-item" data-key="خطاها پنل فنی"><i class="bi bi-bug"></i><span>پنل خطاها</span></a>
+                }
+            </nav>
+        </aside>
+
+        <div class="app-main">
+            <header class="app-header">
+                <button class="btn btn-link sidebar-toggle d-lg-none" type="button" id="sidebarToggle" aria-label="باز و بسته کردن منو">
+                    <i class="bi bi-list fs-4"></i>
+                </button>
+                <nav aria-label="مسیر" class="d-none d-sm-block">
+                    <ol class="breadcrumb mb-0 small">
+                        <li class="breadcrumb-item"><a href="/">خانه</a></li>
+                        <li class="breadcrumb-item active" aria-current="page">@pageTitle</li>
+                    </ol>
+                </nav>
+                <div class="header-spacer"></div>
+                <a href="/Messages" class="btn btn-link header-icon-btn position-relative" title="صندوق پیام" aria-label="صندوق پیام">
+                    <i class="bi bi-envelope"></i>
+                    @if (unread > 0)
+                    {
+                        <span class="badge rounded-pill bg-danger header-badge">@unread</span>
+                    }
+                </a>
+                <button class="btn btn-link header-icon-btn" type="button" id="themeToggle" title="تغییر تم" aria-label="تغییر تم روشن و تاریک">
+                    <i class="bi bi-moon-stars"></i>
+                </button>
+                <div class="dropdown">
+                    <button class="btn btn-link user-menu-btn dropdown-toggle" data-bs-toggle="dropdown" type="button" aria-expanded="false">
+                        <i class="bi bi-person-circle fs-5"></i>
+                        <span class="d-none d-md-inline">@fullName</span>
+                        @if (!string.IsNullOrEmpty(activeRole))
+                        {
+                            <span class="badge text-bg-light role-badge d-none d-lg-inline">@AppRoles.ToFa(activeRole)</span>
+                        }
+                    </button>
+                    <ul class="dropdown-menu dropdown-menu-start">
+                        <li><a class="dropdown-item" href="/Account/Profile"><i class="bi bi-person"></i> پروفایل من</a></li>
+                        <li><a class="dropdown-item" href="/Account/ChangePassword"><i class="bi bi-key"></i> تغییر رمز عبور</a></li>
+                        <li><hr class="dropdown-divider" /></li>
+                        <li>
+                            <form method="post" asp-controller="Account" asp-action="Logout">
+                                @Html.AntiForgeryToken()
+                                <button type="submit" class="dropdown-item text-danger"><i class="bi bi-box-arrow-right"></i> خروج از سامانه</button>
+                            </form>
+                        </li>
+                    </ul>
+                </div>
+            </header>
+
+            <div class="page-info-bar" id="pageInfoBar">
+                <div class="page-info-text">
+                    <strong>@pageTitle</strong>
+                    @if (!string.IsNullOrWhiteSpace(pageDesc))
+                    {
+                        <span class="page-info-desc">@pageDesc</span>
+                    }
+                </div>
+                <button type="button" class="btn-close btn-close-sm page-info-close" aria-label="بستن نوار توضیح"></button>
+            </div>
+
+            <main class="app-content">
+                @if (TempData["Success"] is string successMsg)
+                {
+                    <div class="alert alert-success alert-dismissible fade show" role="alert">
+                        <i class="bi bi-check-circle-fill"></i> @successMsg
+                        <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="بستن"></button>
+                    </div>
+                }
+                @if (TempData["Error"] is string errorMsg)
+                {
+                    <div class="alert alert-danger alert-dismissible fade show" role="alert">
+                        <i class="bi bi-exclamation-triangle-fill"></i> @errorMsg
+                        <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="بستن"></button>
+                    </div>
+                }
+                @RenderBody()
+            </main>
+
+            <footer class="app-footer">
+                <span>مدرسه‌یار — سامانه جامع مدیریت هوشمند مدارس</span>
+                <span class="text-muted small">نسخه @(typeof(Program).Assembly.GetName().Version?.ToString(3) ?? "0.1.0")</span>
+            </footer>
+        </div>
+    </div>
+    <div class="sidebar-backdrop" id="sidebarBackdrop"></div>
+}
+else
+{
+    @RenderBody()
+}
+
+<script src="~/lib/jquery/dist/jquery.min.js"></script>
+<script src="~/lib/bootstrap/js/bootstrap.bundle.min.js"></script>
+<script src="~/lib/persian-datepicker/js/persian-date.min.js"></script>
+<script src="~/lib/persian-datepicker/js/persian-datepicker.min.js"></script>
+<script src="~/js/site.js" asp-append-version="true"></script>
+@await RenderSectionAsync("Scripts", required: false)
+</body>
+</html>

@@ -1,0 +1,209 @@
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Metadata.Builders;
+using SchoolYar.Domain.Entities;
+using SchoolYar.Domain.Security;
+
+namespace SchoolYar.Infrastructure.Data;
+
+public class SchoolConfiguration : IEntityTypeConfiguration<School>
+{
+    public void Configure(EntityTypeBuilder<School> b)
+    {
+        b.ToTable("Schools");
+        b.Property(x => x.Name).HasMaxLength(200).IsRequired();
+        b.Property(x => x.ShortName).HasMaxLength(50);
+        b.Property(x => x.EducationLevels).HasMaxLength(100);
+        b.Property(x => x.Phone).HasMaxLength(20);
+        b.Property(x => x.Email).HasMaxLength(256);
+        b.Property(x => x.Currency).HasMaxLength(20);
+        b.Property(x => x.TimeZoneId).HasMaxLength(50);
+        b.Property(x => x.PrincipalName).HasMaxLength(120);
+        b.Property(x => x.Address).HasMaxLength(500);
+        b.Property(x => x.LogoPath).HasMaxLength(300);
+        b.HasIndex(x => x.Name).IsUnique();
+        b.Property(x => x.RowVersion).IsRowVersion();
+    }
+}
+
+public class AcademicYearConfiguration : IEntityTypeConfiguration<AcademicYear>
+{
+    public void Configure(EntityTypeBuilder<AcademicYear> b)
+    {
+        b.ToTable("AcademicYears");
+        b.Property(x => x.Title).HasMaxLength(20).IsRequired();
+        b.HasIndex(x => new { x.SchoolId, x.StartJalaliYear }).IsUnique();
+        b.Property(x => x.RowVersion).IsRowVersion();
+    }
+}
+
+public class ClassroomConfiguration : IEntityTypeConfiguration<Classroom>
+{
+    public void Configure(EntityTypeBuilder<Classroom> b)
+    {
+        b.ToTable("Classrooms");
+        b.Property(x => x.Name).HasMaxLength(50).IsRequired();
+        b.HasIndex(x => new { x.SchoolId, x.AcademicYearId, x.Name }).IsUnique();
+        b.HasOne(x => x.AcademicYear).WithMany().HasForeignKey(x => x.AcademicYearId)
+            .OnDelete(DeleteBehavior.Restrict);
+        b.Property(x => x.RowVersion).IsRowVersion();
+    }
+}
+
+public class StudentConfiguration : IEntityTypeConfiguration<Student>
+{
+    public void Configure(EntityTypeBuilder<Student> b)
+    {
+        b.ToTable("Students");
+        b.Property(x => x.FileNumber).HasMaxLength(30).IsRequired();
+        b.Property(x => x.FirstName).HasMaxLength(100).IsRequired();
+        b.Property(x => x.LastName).HasMaxLength(100).IsRequired();
+        b.Property(x => x.NationalId).HasMaxLength(10);
+        b.Property(x => x.BirthPlace).HasMaxLength(100);
+        b.Property(x => x.Address).HasMaxLength(500);
+        b.Property(x => x.PhotoPath).HasMaxLength(300);
+        b.HasIndex(x => new { x.SchoolId, x.FileNumber }).IsUnique();
+        b.HasIndex(x => x.NationalId);
+        b.HasIndex(x => new { x.SchoolId, x.Status });
+        b.HasOne(x => x.AcademicYear).WithMany().HasForeignKey(x => x.AcademicYearId)
+            .OnDelete(DeleteBehavior.Restrict);
+        b.HasOne(x => x.Classroom).WithMany().HasForeignKey(x => x.ClassroomId)
+            .OnDelete(DeleteBehavior.Restrict);
+        b.Property(x => x.RowVersion).IsRowVersion();
+    }
+}
+
+public class GuardianConfiguration : IEntityTypeConfiguration<Guardian>
+{
+    public void Configure(EntityTypeBuilder<Guardian> b)
+    {
+        b.ToTable("Guardians");
+        b.Property(x => x.FirstName).HasMaxLength(100).IsRequired();
+        b.Property(x => x.LastName).HasMaxLength(100).IsRequired();
+        b.Property(x => x.NationalId).HasMaxLength(10);
+        b.Property(x => x.Mobile).HasMaxLength(11).IsRequired();
+        b.Property(x => x.Occupation).HasMaxLength(100);
+        b.Property(x => x.Address).HasMaxLength(500);
+        b.Property(x => x.Email).HasMaxLength(256);
+        b.HasIndex(x => new { x.SchoolId, x.Mobile });
+        b.Property(x => x.RowVersion).IsRowVersion();
+    }
+}
+
+public class StudentGuardianConfiguration : IEntityTypeConfiguration<StudentGuardian>
+{
+    public void Configure(EntityTypeBuilder<StudentGuardian> b)
+    {
+        b.ToTable("StudentGuardians");
+        b.HasIndex(x => new { x.StudentId, x.GuardianId }).IsUnique();
+        b.HasOne(x => x.Student).WithMany(x => x.GuardianLinks).HasForeignKey(x => x.StudentId)
+            .OnDelete(DeleteBehavior.Restrict);
+        b.HasOne(x => x.Guardian).WithMany(x => x.StudentLinks).HasForeignKey(x => x.GuardianId)
+            .OnDelete(DeleteBehavior.Restrict);
+        b.Property(x => x.RowVersion).IsRowVersion();
+    }
+}
+
+public class StaffMemberConfiguration : IEntityTypeConfiguration<StaffMember>
+{
+    public void Configure(EntityTypeBuilder<StaffMember> b)
+    {
+        b.ToTable("StaffMembers");
+        b.Property(x => x.FirstName).HasMaxLength(100).IsRequired();
+        b.Property(x => x.LastName).HasMaxLength(100).IsRequired();
+        b.Property(x => x.NationalId).HasMaxLength(10);
+        b.Property(x => x.Mobile).HasMaxLength(11).IsRequired();
+        b.HasIndex(x => new { x.SchoolId, x.Mobile });
+        b.Property(x => x.RowVersion).IsRowVersion();
+    }
+}
+
+public class AdmissionRequestConfiguration : IEntityTypeConfiguration<AdmissionRequest>
+{
+    public void Configure(EntityTypeBuilder<AdmissionRequest> b)
+    {
+        b.ToTable("AdmissionRequests");
+        b.Property(x => x.ApplicantFirstName).HasMaxLength(100).IsRequired();
+        b.Property(x => x.ApplicantLastName).HasMaxLength(100).IsRequired();
+        b.Property(x => x.NationalId).HasMaxLength(10);
+        b.Property(x => x.GuardianFullName).HasMaxLength(200).IsRequired();
+        b.Property(x => x.GuardianMobile).HasMaxLength(11).IsRequired();
+        b.Property(x => x.Notes).HasMaxLength(1000);
+        b.Property(x => x.RejectionReason).HasMaxLength(500);
+        b.HasIndex(x => new { x.SchoolId, x.Status });
+        b.HasOne(x => x.AcademicYear).WithMany().HasForeignKey(x => x.AcademicYearId)
+            .OnDelete(DeleteBehavior.Restrict);
+        b.HasOne(x => x.AssignedClassroom).WithMany().HasForeignKey(x => x.AssignedClassroomId)
+            .OnDelete(DeleteBehavior.Restrict);
+        b.Property(x => x.RowVersion).IsRowVersion();
+    }
+}
+
+public class AppMessageConfiguration : IEntityTypeConfiguration<AppMessage>
+{
+    public void Configure(EntityTypeBuilder<AppMessage> b)
+    {
+        b.ToTable("Messages");
+        b.Property(x => x.Title).HasMaxLength(200).IsRequired();
+        b.Property(x => x.Body).HasMaxLength(2000).IsRequired();
+        b.Property(x => x.LinkUrl).HasMaxLength(500);
+        b.Property(x => x.DedupeKey).HasMaxLength(200);
+        b.HasIndex(x => new { x.RecipientUserId, x.IsRead });
+        // یکتاسازی dedupe به‌ازای هر گیرنده؛ یک رویداد می‌تواند به چند گیرنده پیام بفرستد
+        b.HasIndex(x => new { x.RecipientUserId, x.DedupeKey }).IsUnique();
+    }
+}
+
+public class AuditLogConfiguration : IEntityTypeConfiguration<AuditLog>
+{
+    public void Configure(EntityTypeBuilder<AuditLog> b)
+    {
+        b.ToTable("AuditLogs");
+        b.Property(x => x.EntityType).HasMaxLength(100).IsRequired();
+        b.Property(x => x.EntityId).HasMaxLength(64).IsRequired();
+        b.Property(x => x.UserName).HasMaxLength(200);
+        b.Property(x => x.ActiveRole).HasMaxLength(50);
+        b.Property(x => x.CorrelationId).HasMaxLength(64);
+        b.Property(x => x.SummaryFa).HasMaxLength(1000);
+        b.HasIndex(x => new { x.EntityType, x.EntityId });
+        b.HasIndex(x => x.OccurredAt);
+    }
+}
+
+public class ErrorLogConfiguration : IEntityTypeConfiguration<ErrorLog>
+{
+    public void Configure(EntityTypeBuilder<ErrorLog> b)
+    {
+        b.ToTable("ErrorLogs");
+        b.Property(x => x.ExceptionType).HasMaxLength(300).IsRequired();
+        b.Property(x => x.Message).HasMaxLength(2000).IsRequired();
+        b.Property(x => x.Path).HasMaxLength(500);
+        b.Property(x => x.HttpMethod).HasMaxLength(10);
+        b.Property(x => x.AppVersion).HasMaxLength(50);
+        b.Property(x => x.CorrelationId).HasMaxLength(64);
+        b.Property(x => x.ResolutionNote).HasMaxLength(2000);
+        b.HasIndex(x => x.ErrorId).IsUnique();
+        b.HasIndex(x => x.OccurredAt);
+    }
+}
+
+public class UserSchoolRoleConfiguration : IEntityTypeConfiguration<UserSchoolRole>
+{
+    public void Configure(EntityTypeBuilder<UserSchoolRole> b)
+    {
+        b.ToTable("UserSchoolRoles");
+        b.Property(x => x.Role).HasMaxLength(50).IsRequired();
+        b.HasIndex(x => new { x.SchoolId, x.UserId, x.Role }).IsUnique();
+        b.Property(x => x.RowVersion).IsRowVersion();
+    }
+}
+
+public class RolePermissionConfiguration : IEntityTypeConfiguration<RolePermission>
+{
+    public void Configure(EntityTypeBuilder<RolePermission> b)
+    {
+        b.ToTable("RolePermissions");
+        b.Property(x => x.Role).HasMaxLength(50).IsRequired();
+        b.Property(x => x.Permission).HasMaxLength(100).IsRequired();
+        b.HasIndex(x => new { x.Role, x.Permission }).IsUnique();
+    }
+}

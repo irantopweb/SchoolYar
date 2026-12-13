@@ -1,0 +1,41 @@
+@model List<AcademicYearRow>
+@{
+    ViewData["Title"] = "سال‌های تحصیلی";
+    ViewData["PageDescription"] = "تعریف و فعال‌سازی سال تحصیلی";
+}
+<div class="card-sy p-3 mb-3 d-flex justify-content-end">
+    <a asp-action="Create" class="btn btn-sm btn-primary"><i class="bi bi-plus-lg"></i> سال تحصیلی جدید</a>
+</div>
+<div class="card-sy">
+    <div class="table-responsive">
+        <table class="table-sy">
+            <thead><tr><th>عنوان</th><th>شروع</th><th>پایان</th><th>کلاس‌ها</th><th>وضعیت</th><th>عملیات</th></tr></thead>
+            <tbody>
+            @foreach (var item in Model)
+            {
+                <tr>
+                    <td>@item.Title</td>
+                    <td>@item.StartJalali</td>
+                    <td>@item.EndJalali</td>
+                    <td>@item.ClassroomCount</td>
+                    <td>
+                        @if (item.IsCurrent)
+                        {
+                            <span class="status-badge status-active">سال فعال</span>
+                        }
+                    </td>
+                    <td>
+                        @if (!item.IsCurrent)
+                        {
+                            <form method="post" asp-action="SetCurrent" asp-route-id="@item.Id" class="d-inline">
+                                @Html.AntiForgeryToken()
+                                <button type="submit" class="btn btn-sm btn-outline-primary"><i class="bi bi-check2-circle"></i> فعال‌سازی</button>
+                            </form>
+                        }
+                    </td>
+                </tr>
+            }
+            </tbody>
+        </table>
+    </div>
+</div>

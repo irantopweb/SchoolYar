@@ -1,0 +1,64 @@
+@model PagedListViewModel<ErrorListRow>
+@{
+    ViewData["Title"] = "پنل خطاها";
+    ViewData["PageDescription"] = "خطاهای ثبت‌شده سرور با کد رهگیری و وضعیت رسیدگی";
+    var q = ViewData["Query"] as ListQueryParameters ?? new ListQueryParameters();
+}
+<div class="card-sy p-3 mb-3">
+    <form method="get" class="row g-2 align-items-end">
+        <div class="col-md-4">
+            <label class="form-label small mb-1">جستجو با کد رهگیری</label>
+            <input type="search" name="errorId" value="@q.Search" class="form-control form-control-sm bdi-ltr" placeholder="ErrorId…" />
+        </div>
+        <div class="col-md-3">
+            <label class="form-label small mb-1">وضعیت</label>
+            <select name="status" class="form-select form-select-sm">
+                <option value="">همه</option>
+                <option value="New" selected="@(q.Status == "New")">جدید</option>
+                <option value="Investigating" selected="@(q.Status == "Investigating")">در بررسی</option>
+                <option value="Resolved" selected="@(q.Status == "Resolved")">رفع‌شده</option>
+            </select>
+        </div>
+        <div class="col-md-2">
+            <button type="submit" class="btn btn-sm btn-primary w-100"><i class="bi bi-search"></i> جستجو</button>
+        </div>
+    </form>
+</div>
+<div class="card-sy">
+    @if (Model.Items.Count == 0)
+    {
+        <div class="empty-state"><i class="bi bi-check2-circle"></i>خطایی ثبت نشده است.</div>
+    }
+    else
+    {
+        <div class="table-responsive">
+            <table class="table-sy">
+                <thead><tr><th>زمان</th><th>کد رهگیری</th><th>نوع خطا</th><th>مسیر</th><th>وضعیت</th><th>عملیات</th></tr></thead>
+                <tbody>
+                @foreach (var item in Model.Items)
+                {
+                    <tr>
+                        <td class="text-nowrap">@item.OccurredAtJalali</td>
+                        <td><code>@item.ErrorId</code></td>
+                        <td><span class="bdi-ltr small">@item.ExceptionType</span><div class="small text-muted">@item.Message</div></td>
+                        <td><span class="bdi-ltr small">@(item.Path ?? "—")</span></td>
+                        <td><span class="status-badge @(item.StatusKey == "New" ? "status-danger" : item.StatusKey == "Investigating" ? "status-pending" : "status-active")">@item.StatusFa</span></td>
+                        <td>
+                            <form method="post" asp-action="UpdateStatus" asp-route-id="@item.Id" class="d-flex gap-1">
+                                @Html.AntiForgeryToken()
+                                <select name="status" class="form-select form-select-sm" style="width:auto">
+                                    <option value="New">جدید</option>
+                                    <option value="Investigating">در بررسی</option>
+                                    <option value="Resolved">رفع‌شده</option>
+                                </select>
+                                <button type="submit" class="btn btn-sm btn-outline-primary"><i class="bi bi-check"></i></button>
+                            </form>
+                        </td>
+                    </tr>
+                }
+                </tbody>
+            </table>
+        </div>
+        <div class="p-3 pt-0"><partial name="_Pager" /></div>
+    }
+</div>
