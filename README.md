@@ -16,7 +16,7 @@
 
 ## راه‌اندازی توسعه
 ```powershell
-dotnet build SchoolYar.slnx
+dotnet build SchoolYar.sln
 dotnet run --project src/SchoolYar.Web
 ```
 در Development دیتابیس `SchoolYar_Dev` خودکار ساخته، Migration و Seed دمو اعمال می‌شود.

@@ -8,7 +8,7 @@
 ## راه‌اندازی توسعه (VS Code / dotnet CLI)
 ```powershell
 # ۱. Restore و Build
-dotnet build SchoolYar.slnx
+dotnet build SchoolYar.sln
 
 # ۲. Connection String (فایل محلی appsettings.Development.json — خارج از Repo)
 # Server=.;Database=SchoolYar_Dev;Trusted_Connection=True;TrustServerCertificate=True

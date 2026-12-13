@@ -5,7 +5,7 @@
             "label": "build: solution",
             "type": "process",
             "command": "dotnet",
-            "args": ["build", "${workspaceFolder}/SchoolYar.slnx"],
+            "args": ["build", "${workspaceFolder}/SchoolYar.sln"],
             "group": "build",
             "problemMatcher": "$msCompile"
         },

@@ -1,9 +1,0 @@
-<Solution>
-  <Folder Name="/src/">
-    <Project Path="src/SchoolYar.Domain/SchoolYar.Domain.csproj" />
-    <Project Path="src/SchoolYar.Infrastructure/SchoolYar.Infrastructure.csproj" />
-  </Folder>
-  <Folder Name="/tests/">
-    <Project Path="tests/SchoolYar.Tests/SchoolYar.Tests.csproj" />
-  </Folder>
-</Solution>
