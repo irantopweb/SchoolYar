@@ -1,0 +1,29 @@
+{
+    "version": "0.2.0",
+    "configurations": [
+        {
+            // اجرای برنامه با F5 — همان پروفایل http (پورت 5007) که در تست‌ها استفاده شد
+            "name": "SchoolYar Web (F5)",
+            "type": "dotnet",
+            "request": "launch",
+            "projectPath": "${workspaceFolder}/src/SchoolYar.Web/SchoolYar.Web.csproj",
+            "launchSettingsFilePath": "${workspaceFolder}/src/SchoolYar.Web/Properties/launchSettings.json",
+            "launchBrowser": true,
+            "cwd": "${workspaceFolder}/src/SchoolYar.Web",
+            "env": {
+                "ASPNETCORE_ENVIRONMENT": "Development"
+            },
+            "serverReadyAction": {
+                "action": "openExternally",
+                "pattern": "\\bNow listening on:\\s+(https?://\\S+)"
+            }
+        },
+        {
+            // Attach به پروسه در حال اجرا (وقتی برنامه با dotnet run مستقیم بالاست)
+            "name": ".NET Core Attach",
+            "type": "dotnet",
+            "request": "attach",
+            "processId": "${command:pickProcess}"
+        }
+    ]
+}

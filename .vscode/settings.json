@@ -1,0 +1,23 @@
+{
+    // Solution پیش‌فرض برای C# Dev Kit (فرمت جدید slnx)
+    "dotnet.defaultSolution": "${workspaceFolder}/SchoolYar.slnx",
+
+    // exclude پوشه‌های build از جستجو/نمایش
+    "search.exclude": {
+        "**/bin": true,
+        "**/obj": true
+    },
+    // فرمت خودکار C# هنگام ذخیره
+    "[csharp]": {
+        "editor.formatOnSave": true
+    },
+    "[razor]": {
+        "editor.formatOnSave": false
+    },
+
+    // فایل‌های محلی حساس/موقت را نادیده بگیر
+    "files.watcherExclude": {
+        "**/obj/**": true,
+        "**/bin/**": true
+    }
+}

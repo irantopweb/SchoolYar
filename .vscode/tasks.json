@@ -1,0 +1,55 @@
+{
+    "version": "2.0.0",
+    "tasks": [
+        {
+            "label": "build: solution",
+            "type": "process",
+            "command": "dotnet",
+            "args": ["build", "${workspaceFolder}/SchoolYar.slnx"],
+            "group": "build",
+            "problemMatcher": "$msCompile"
+        },
+        {
+            "label": "test: unit tests",
+            "type": "process",
+            "command": "dotnet",
+            "args": ["test", "${workspaceFolder}/tests/SchoolYar.Tests", "--nologo"],
+            "group": "test",
+            "problemMatcher": "$msCompile"
+        },
+        {
+            "label": "run: web (no debug)",
+            "type": "process",
+            "command": "dotnet",
+            "args": ["run", "--project", "${workspaceFolder}/src/SchoolYar.Web", "--launch-profile", "http"],
+            "isBackground": true,
+            "problemMatcher": {
+                "pattern": {
+                    "regexp": "^$",
+                    "file": 1
+                },
+                "background": {
+                    "activeOnStart": true,
+                    "beginsPattern": "^\\s*Building...",
+                    "endsPattern": "\\bNow listening on:\\s+https?://\\S+"
+                }
+            }
+        },
+        {
+            "label": "ef: add migration (asks name in terminal)",
+            "type": "process",
+            "command": "dotnet",
+            "args": ["ef", "migrations", "add", "${input:migrationName}", "-p", "src/SchoolYar.Infrastructure", "-s", "src/SchoolYar.Web", "-o", "Migrations"],
+            "options": {
+                "cwd": "${workspaceFolder}"
+            }
+        }
+    ],
+    "inputs": [
+        {
+            "id": "migrationName",
+            "type": "promptString",
+            "description": "نام Migration جدید"
+        }
+    ]
+}
