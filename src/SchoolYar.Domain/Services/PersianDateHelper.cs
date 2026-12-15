@@ -62,6 +62,30 @@ public static class PersianDateHelper
         return TimeZoneInfo.ConvertTimeToUtc(DateTime.SpecifyKind(jalaliDateAsLocal.Date, DateTimeKind.Unspecified), tz);
     }
 
+    /// <summary>نام فارسی روز هفته (شنبه تا جمعه).</summary>
+    public static string DayOfWeekFa(DayOfWeek dow) => dow switch
+    {
+        DayOfWeek.Saturday => "شنبه",
+        DayOfWeek.Sunday => "یکشنبه",
+        DayOfWeek.Monday => "دوشنبه",
+        DayOfWeek.Tuesday => "سه‌شنبه",
+        DayOfWeek.Wednesday => "چهارشنبه",
+        DayOfWeek.Thursday => "پنجشنبه",
+        DayOfWeek.Friday => "جمعه",
+        _ => dow.ToString(),
+    };
+
+    /// <summary>
+    /// تاریخ روز جاری در منطقه زمانی مدرسه (Gregorian، نیمه‌شب، Kind=Unspecified).
+    /// برای مقایسه با «روز تقویمی» رکوردهای عملیاتی مثل حضور و غیاب.
+    /// </summary>
+    public static DateTime TodayInTimeZone(string timeZoneId = "Asia/Tehran")
+    {
+        var tz = TimeZoneInfo.FindSystemTimeZoneById(
+            timeZoneId == "Asia/Tehran" ? "Iran Standard Time" : timeZoneId);
+        return TimeZoneInfo.ConvertTimeFromUtc(DateTime.UtcNow, tz).Date;
+    }
+
     /// <summary>شروع و پایان بازه شمسی به UTC (برای فیلترهای جستجو).</summary>
     public static (DateTime StartUtc, DateTime EndUtc) JalaliRangeToUtc(string? fromJalali, string? toJalali, string timeZoneId = "Asia/Tehran")
     {

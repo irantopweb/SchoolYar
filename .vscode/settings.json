@@ -1,8 +1,4 @@
 {
-    // Solution پیش‌فرض برای C# Dev Kit (فرمت کلاسیک sln برای سازگاری کامل افزونه)
-    "dotnet.defaultSolution": "${workspaceFolder}/SchoolYar.sln",
-
-    // exclude پوشه‌های build از جستجو/نمایش
     "search.exclude": {
         "**/bin": true,
         "**/obj": true

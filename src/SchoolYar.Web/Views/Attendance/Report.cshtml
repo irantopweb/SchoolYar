@@ -1,0 +1,91 @@
+@model AttendanceReportViewModel
+@{
+    ViewData["Title"] = "گزارش حضور و غیاب";
+    ViewData["PageDescription"] = "جمع‌بندی وضعیت حضور دانش‌آموزان در یک بازه تاریخی";
+    var rateClass = Model.OverallRate >= 85 ? "progress-good" : Model.OverallRate >= 70 ? "progress-mid" : "progress-low";
+}
+
+<div class="card-sy p-3 mb-3">
+    <form method="get" asp-action="Report" class="row g-2 align-items-end">
+        <div class="col-md-4">
+            <label class="form-label small mb-1" for="classroomSelect">کلاس</label>
+            <select id="classroomSelect" name="classroomId" class="form-select form-select-sm" asp-items="Model.ClassroomOptions">
+                <option value="">همه کلاس‌ها</option>
+            </select>
+        </div>
+        <div class="col-md-3">
+            <label class="form-label small mb-1" for="fromInput">از تاریخ</label>
+            <input type="text" id="fromInput" name="from" value="@Model.FromJalali" class="form-control form-control-sm" data-pdatepicker placeholder="1404/08/01" />
+        </div>
+        <div class="col-md-3">
+            <label class="form-label small mb-1" for="toInput">تا تاریخ</label>
+            <input type="text" id="toInput" name="to" value="@Model.ToJalali" class="form-control form-control-sm" data-pdatepicker placeholder="1404/09/25" />
+        </div>
+        <div class="col-md-2">
+            <button type="submit" class="btn btn-sm btn-primary w-100"><i class="bi bi-search"></i> نمایش</button>
+        </div>
+    </form>
+</div>
+
+<div class="row g-3 mb-3">
+    <div class="col-6 col-lg-3">
+        <div class="card-sy stat-card">
+            <div class="stat-icon"><i class="bi bi-people"></i></div>
+            <div><div class="stat-value">@Model.TotalStudents.ToString("#,0")</div><div class="stat-label">دانش‌آموز</div></div>
+        </div>
+    </div>
+    <div class="col-6 col-lg-3">
+        <div class="card-sy stat-card">
+            <div class="stat-icon"><i class="bi bi-graph-up"></i></div>
+            <div><div class="stat-value">@Model.OverallRate.ToString("0.#")٪</div><div class="stat-label">نرخ حضور کل</div></div>
+        </div>
+    </div>
+</div>
+
+<div class="card-sy">
+    @if (Model.Rows.Count == 0)
+    {
+        <div class="empty-state"><i class="bi bi-inbox"></i> در این بازه داده‌ای ثبت نشده است.</div>
+    }
+    else
+    {
+        <div class="table-responsive">
+            <table class="table-sy">
+                <thead>
+                    <tr>
+                        <th>دانش‌آموز</th>
+                        <th>شماره پرونده</th>
+                        <th class="text-center">حاضر</th>
+                        <th class="text-center">تأخیر</th>
+                        <th class="text-center">غایب</th>
+                        <th class="text-center">مرخصی</th>
+                        <th class="text-center">روزهای ثبت‌شده</th>
+                        <th style="width:180px">نرخ حضور</th>
+                    </tr>
+                </thead>
+                <tbody>
+                @foreach (var row in Model.Rows)
+                {
+                    <tr>
+                        <td>@row.StudentName</td>
+                        <td><span class="file-number">@row.FileNumber</span></td>
+                        <td class="text-center">@row.PresentCount</td>
+                        <td class="text-center">@row.LateCount</td>
+                        <td class="text-center @(row.AbsentCount > 0 ? "text-danger fw-bold" : "")">@row.AbsentCount</td>
+                        <td class="text-center">@row.ExcusedCount</td>
+                        <td class="text-center">@row.RecordedDays</td>
+                        <td>
+                            <div class="d-flex align-items-center gap-2">
+                                <div class="progress flex-grow-1" style="height:8px">
+                                    <div class="progress-bar @(row.Rate >= 85 ? "bg-success" : row.Rate >= 70 ? "bg-warning" : "bg-danger")" style="width:@row.Rate%"></div>
+                                </div>
+                                <span class="small">@row.Rate.ToString("0.#")٪</span>
+                            </div>
+                        </td>
+                    </tr>
+                }
+                </tbody>
+            </table>
+        </div>
+    }
+</div>

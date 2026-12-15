@@ -96,4 +96,50 @@ public class StaffController(SchoolYarDbContext db, IAuditService auditService) 
         StaffPosition.Librarian => "کتابدار",
         _ => p.ToString(),
     };
+    [HttpGet]
+    [HasPermission(Permissions.StaffManage)]
+    public async Task<IActionResult> Edit(Guid id)
+    {
+        var staff = await db.StaffMembers.FirstOrDefaultAsync(x => x.Id == id);
+        if (staff is null) return NotFound();
+        var model = new StaffFormViewModel
+        {
+            Id = staff.Id,
+            FirstName = staff.FirstName,
+            LastName = staff.LastName,
+            NationalId = staff.NationalId,
+            Position = staff.Position,
+            Mobile = staff.Mobile,
+            HireDateJalali = staff.HireDate.HasValue ? PersianDateHelper.ToJalaliString(staff.HireDate.Value) : null,
+            IsActive = staff.IsActive,
+        };
+        return View("Form", model);
+    }
+
+    [HttpPost]
+    [HasPermission(Permissions.StaffManage)]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> Edit(Guid id, StaffFormViewModel model)
+    {
+        if (id != model.Id) return NotFound();
+        if (!ModelState.IsValid) return View("Form", model);
+        var staff = await db.StaffMembers.FirstOrDefaultAsync(x => x.Id == id);
+        if (staff is null) return NotFound();
+
+        var before = new { staff.FirstName, staff.LastName, staff.Position, staff.Mobile, staff.IsActive };
+        staff.FirstName = model.FirstName.Trim();
+        staff.LastName = model.LastName.Trim();
+        staff.NationalId = model.NationalId?.Trim();
+        staff.Position = model.Position;
+        staff.Mobile = model.Mobile.Trim();
+        staff.HireDate = model.HireDateJalali is { Length: > 0 } && PersianDateHelper.TryParseJalali(model.HireDateJalali, out var hd)
+            ? PersianDateHelper.JalaliToUtc(hd) : null;
+        staff.IsActive = model.IsActive;
+        await db.SaveChangesAsync();
+        await auditService.LogAsync(nameof(StaffMember), id.ToString(), AuditAction.Update,
+            AuditService.Diff(before, new { staff.FirstName, staff.LastName, staff.Position, staff.Mobile, staff.IsActive }),
+            summaryFa: "اطلاعات کارمند ویرایش شد.");
+        TempData["Success"] = "تغییرات کارمند ذخیره شد.";
+        return RedirectToAction(nameof(Index));
+    }
 }

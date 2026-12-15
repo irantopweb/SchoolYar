@@ -1,0 +1,262 @@
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Mvc.Rendering;
+using Microsoft.EntityFrameworkCore;
+using SchoolYar.Domain.Entities;
+using SchoolYar.Domain.Security;
+using SchoolYar.Domain.Services;
+using SchoolYar.Infrastructure.Data;
+using SchoolYar.Infrastructure.Services;
+using SchoolYar.Web.Security;
+using SchoolYar.Web.ViewModels;
+
+namespace SchoolYar.Web.Controllers;
+
+[Authorize]
+public class AttendanceController(
+    SchoolYarDbContext db,
+    IAuditService auditService,
+    IMessageService messageService) : Controller
+{
+    private Guid? SchoolId =>
+        Guid.TryParse(User.FindFirst("school_id")?.Value, out var id) ? id : null;
+
+    private Guid? UserId =>
+        Guid.TryParse(User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value, out var id) ? id : null;
+
+    /// <summary>تبدیل ورودی تاریخ (شمسی یا میلادی) به «روز تقویمی»؛ خالی = امروز مدرسه.</summary>
+    private static DateTime ResolveDay(string? input)
+    {
+        if (PersianDateHelper.TryParseJalali(input, out var jalali)) return jalali.Date;
+        if (DateTime.TryParse(input, out var g)) return g.Date;
+        return PersianDateHelper.TodayInTimeZone();
+    }
+
+    // ---------- صفحه ثبت حضور ----------
+    [HttpGet]
+    [HasPermission(Permissions.AttendanceView)]
+    public async Task<IActionResult> Mark(Guid? classroomId, string? date)
+    {
+        var sid = SchoolId;
+        if (sid is null) return NotFound();
+        var day = ResolveDay(date);
+
+        var classrooms = await db.Classrooms
+            .Where(c => c.SchoolId == sid && c.IsActive)
+            .OrderBy(c => c.GradeLevel).ThenBy(c => c.Name)
+            .Select(c => new { c.Id, c.Name })
+            .ToListAsync();
+
+        var options = classrooms
+            .Select(c => new SelectListItem(c.Name, c.Id.ToString(), c.Id == classroomId))
+            .ToList();
+
+        Guid? targetClass = classroomId;
+        if (targetClass is null || !classrooms.Any(c => c.Id == targetClass))
+            targetClass = classrooms.FirstOrDefault()?.Id;
+
+        var model = new AttendanceMarkViewModel
+        {
+            ClassroomId = targetClass,
+            DateJalali = PersianDateHelper.ToJalaliString(day),
+            ClassroomOptions = options,
+        };
+
+        if (targetClass is Guid cid)
+        {
+            var students = await db.Students
+                .Where(s => s.SchoolId == sid && s.Status == StudentStatus.Active && s.ClassroomId == cid)
+                .OrderBy(s => s.LastName).ThenBy(s => s.FirstName)
+                .Select(s => new { s.Id, s.FirstName, s.LastName, s.FileNumber })
+                .ToListAsync();
+
+            var existing = await db.AttendanceRecords
+                .Where(a => a.SchoolId == sid && a.ClassroomId == cid && a.Date == day)
+                .ToDictionaryAsync(a => a.StudentId, a => a);
+
+            foreach (var st in students)
+            {
+                existing.TryGetValue(st.Id, out var rec);
+                model.Rows.Add(new AttendanceRowViewModel
+                {
+                    StudentId = st.Id,
+                    StudentName = st.FirstName + " " + st.LastName,
+                    FileNumber = st.FileNumber,
+                    Status = rec?.Status ?? AttendanceStatus.Present,
+                    Note = rec?.Note,
+                    HasRecord = rec is not null,
+                });
+            }
+
+            model.AlreadyMarked = model.Rows.Any(r => r.HasRecord);
+            model.PresentCount = model.Rows.Count(r => r.Status == AttendanceStatus.Present);
+            model.LateCount = model.Rows.Count(r => r.Status == AttendanceStatus.Late);
+            model.AbsentCount = model.Rows.Count(r => r.Status == AttendanceStatus.Absent);
+            model.ExcusedCount = model.Rows.Count(r => r.Status == AttendanceStatus.Excused);
+        }
+
+        return View(model);
+    }
+
+    // ---------- ثبت دسته‌جمعی (Upsert) + اعلان غیبت ----------
+    [HttpPost]
+    [HasPermission(Permissions.AttendanceManage)]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> Save(MarkAttendanceForm form)
+    {
+        var sid = SchoolId;
+        if (sid is null) return NotFound();
+
+        var classroom = await db.Classrooms.FirstOrDefaultAsync(c => c.SchoolId == sid && c.Id == form.ClassroomId);
+        if (classroom is null)
+        {
+            TempData["Error"] = "کلاس انتخاب‌شده یافت نشد.";
+            return RedirectToAction(nameof(Mark));
+        }
+
+        var day = ResolveDay(form.Date);
+
+        // فقط دانش‌آموزان فعال همان کلاس قابل ثبت‌اند (جلوگیری از تزریق)
+        var students = await db.Students
+            .Where(s => s.SchoolId == sid && s.ClassroomId == form.ClassroomId && s.Status == StudentStatus.Active)
+            .Select(s => new { s.Id, Name = s.FirstName + " " + s.LastName })
+            .ToListAsync();
+        var nameById = students.ToDictionary(s => s.Id, s => s.Name);
+        var validIds = nameById.Keys.ToHashSet();
+
+        var existing = await db.AttendanceRecords
+            .Where(a => a.SchoolId == sid && a.ClassroomId == form.ClassroomId && a.Date == day)
+            .ToListAsync();
+        var byStudent = existing.ToDictionary(a => a.StudentId);
+
+        var now = DateTime.UtcNow;
+        var created = 0;
+        var updated = 0;
+        var absentNames = new List<string>();
+
+        foreach (var entry in form.Entries)
+        {
+            if (!validIds.Contains(entry.StudentId)) continue;
+
+            if (byStudent.TryGetValue(entry.StudentId, out var rec))
+            {
+                rec.Status = entry.Status;
+                rec.Note = string.IsNullOrWhiteSpace(entry.Note) ? null : entry.Note.Trim();
+                rec.RecordedByUserId = UserId;
+                rec.RecordedAt = now;
+                updated++;
+            }
+            else
+            {
+                db.AttendanceRecords.Add(new AttendanceRecord
+                {
+                    SchoolId = sid.Value,
+                    StudentId = entry.StudentId,
+                    ClassroomId = form.ClassroomId,
+                    Date = day,
+                    Status = entry.Status,
+                    Note = string.IsNullOrWhiteSpace(entry.Note) ? null : entry.Note.Trim(),
+                    RecordedByUserId = UserId,
+                    RecordedAt = now,
+                });
+                created++;
+            }
+
+            if (AttendanceRules.IsUnexcusedAbsent(entry.Status))
+                absentNames.Add(nameById[entry.StudentId]);
+        }
+
+        await db.SaveChangesAsync();
+
+        await auditService.LogAsync(nameof(AttendanceRecord), form.ClassroomId.ToString(), AuditAction.Update,
+            summaryFa: $"حضور و غیاب کلاس «{classroom.Name}» در {PersianDateHelper.ToJalaliString(day)} ثبت شد ({created} جدید، {updated} به‌روزرسانی).",
+            schoolId: sid);
+
+        // اعلان غیبت بدون توجیه به مسئولان (یک خلاصه در روز، با DedupeKey)
+        if (absentNames.Count > 0)
+        {
+            var admins = await db.UserSchoolRoles
+                .Where(r => r.SchoolId == sid && r.IsActive &&
+                    (r.Role == AppRoles.SchoolAdmin || r.Role == AppRoles.DeputyEducation || r.Role == AppRoles.DeputyDisciplinary))
+                .Select(r => r.UserId).Distinct().ToListAsync();
+
+            var preview = string.Join("، ", absentNames.Take(8));
+            if (absentNames.Count > 8) preview += " و …";
+            foreach (var adminId in admins)
+            {
+                await messageService.SendAsync(sid.Value, adminId,
+                    "غیبت بدون توجیه ثبت شد",
+                    $"در تاریخ {PersianDateHelper.ToJalaliString(day)}، غیبت بدون توجیه {absentNames.Count} دانش‌آموز در کلاس «{classroom.Name}» ثبت شد: {preview}",
+                    MessageType.Task, $"/Attendance/Report?classroomId={form.ClassroomId}",
+                    $"attendance-absent-{sid}-{day:yyyyMMdd}-{form.ClassroomId}");
+            }
+        }
+
+        TempData["Success"] = "حضور و غیاب با موفقیت ثبت شد.";
+        return RedirectToAction(nameof(Mark), new { classroomId = form.ClassroomId, date = form.Date });
+    }
+
+    // ---------- گزارش دوره‌ای ----------
+    [HttpGet]
+    [HasPermission(Permissions.AttendanceView)]
+    public async Task<IActionResult> Report(Guid? classroomId, string? from, string? to)
+    {
+        var sid = SchoolId;
+        if (sid is null) return NotFound();
+
+        var today = PersianDateHelper.TodayInTimeZone();
+        var toDay = ResolveDay(to);
+        var fromDay = string.IsNullOrWhiteSpace(from) ? today.AddDays(-30) : ResolveDay(from);
+        if (fromDay > toDay) (fromDay, toDay) = (toDay, fromDay);
+
+        var classrooms = await db.Classrooms
+            .Where(c => c.SchoolId == sid && c.IsActive)
+            .OrderBy(c => c.GradeLevel).ThenBy(c => c.Name)
+            .Select(c => new { c.Id, c.Name }).ToListAsync();
+        var options = classrooms.Select(c => new SelectListItem(c.Name, c.Id.ToString(), c.Id == classroomId)).ToList();
+
+        var model = new AttendanceReportViewModel
+        {
+            ClassroomId = classroomId,
+            FromJalali = PersianDateHelper.ToJalaliString(fromDay),
+            ToJalali = PersianDateHelper.ToJalaliString(toDay),
+            ClassroomOptions = options,
+        };
+
+        var studentQuery = db.Students.Where(s => s.SchoolId == sid && s.Status == StudentStatus.Active);
+        if (classroomId is not null) studentQuery = studentQuery.Where(s => s.ClassroomId == classroomId);
+        var students = await studentQuery
+            .OrderBy(s => s.LastName).ThenBy(s => s.FirstName)
+            .Select(s => new { s.Id, s.FirstName, s.LastName, s.FileNumber })
+            .ToListAsync();
+
+        var recordQuery = db.AttendanceRecords
+            .Where(a => a.SchoolId == sid && a.Date >= fromDay && a.Date <= toDay);
+        if (classroomId is not null) recordQuery = recordQuery.Where(a => a.ClassroomId == classroomId);
+        var records = await recordQuery.ToListAsync();
+        var byStudent = records.GroupBy(a => a.StudentId).ToDictionary(g => g.Key, g => g.ToList());
+
+        var allStatuses = new List<AttendanceStatus>();
+        foreach (var st in students)
+        {
+            byStudent.TryGetValue(st.Id, out var list);
+            var statuses = list?.Select(a => a.Status).ToList() ?? [];
+            allStatuses.AddRange(statuses);
+            model.Rows.Add(new AttendanceReportRow
+            {
+                StudentId = st.Id,
+                StudentName = st.FirstName + " " + st.LastName,
+                FileNumber = st.FileNumber,
+                PresentCount = statuses.Count(s => s == AttendanceStatus.Present),
+                LateCount = statuses.Count(s => s == AttendanceStatus.Late),
+                AbsentCount = statuses.Count(s => s == AttendanceStatus.Absent),
+                ExcusedCount = statuses.Count(s => s == AttendanceStatus.Excused),
+                RecordedDays = statuses.Count,
+                Rate = AttendanceRules.ComputeAttendanceRate(statuses),
+            });
+        }
+        model.TotalStudents = students.Count;
+        model.OverallRate = AttendanceRules.ComputeAttendanceRate(allStatuses);
+        return View(model);
+    }
+}

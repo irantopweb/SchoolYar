@@ -41,6 +41,19 @@ public static class Permissions
     public const string StaffView = "staff.view";
     public const string StaffManage = "staff.manage";
 
+    // حضور و غیاب
+    public const string AttendanceView = "attendance.view";
+    public const string AttendanceManage = "attendance.manage";
+
+    // ارزشیابی و نمرات
+    public const string GradingView = "grading.view";
+    public const string GradingManage = "grading.manage";
+
+    // مالی: شهریه/پرداخت و گردش هزینه
+    public const string FinanceView = "finance.view";
+    public const string FinanceManage = "finance.manage";
+    public const string ExpenseApprove = "expense.approve";
+
     /// <summary>نگاشت پیش‌فرض نقش→مجوزها؛ قابل تغییر از پنل مدیریت (Seed اولیه).</summary>
     public static Dictionary<string, string[]> DefaultRolePermissions => new()
     {
@@ -52,6 +65,8 @@ public static class Permissions
             ClassroomView, ClassroomManage,
             AdmissionView, AdmissionCreate, AdmissionProcess,
             StaffView, StaffManage,
+            AttendanceView, AttendanceManage, GradingView, GradingManage,
+            FinanceView, FinanceManage, ExpenseApprove,
         ],
         [AppRoles.Principal] =
         [
@@ -61,6 +76,8 @@ public static class Permissions
             ClassroomView, ClassroomManage,
             AdmissionView, AdmissionCreate, AdmissionProcess,
             StaffView,
+            AttendanceView, AttendanceManage, GradingView, GradingManage,
+            FinanceView, FinanceManage, ExpenseApprove,
         ],
         [AppRoles.DeputyEducation] =
         [
@@ -68,26 +85,28 @@ public static class Permissions
             GuardianView, GuardianCreate, GuardianEdit,
             ClassroomView, ClassroomManage,
             AdmissionView, AdmissionCreate, AdmissionProcess,
+            AttendanceView, AttendanceManage, GradingView, GradingManage,
         ],
         [AppRoles.DeputyDisciplinary] =
         [
-            StudentView, GuardianView, ClassroomView,
+            StudentView, GuardianView, ClassroomView, AttendanceView,
         ],
         [AppRoles.Teacher] =
         [
-            StudentView, ClassroomView,
+            StudentView, ClassroomView, AttendanceView, AttendanceManage, GradingView, GradingManage,
         ],
         [AppRoles.Counselor] =
         [
-            StudentView, StudentSensitiveView, GuardianView,
+            StudentView, StudentSensitiveView, GuardianView, AttendanceView,
         ],
         [AppRoles.FinancialOfficer] =
         [
             StudentView, GuardianView, GuardianCreate, GuardianEdit,
+            FinanceView, FinanceManage,
         ],
         [AppRoles.ExecutiveStaff] =
         [
-            StudentView, GuardianView, ClassroomView,
+            StudentView, GuardianView, ClassroomView, AttendanceView,
         ],
         [AppRoles.Parent] = [],
         [AppRoles.Student] = [],

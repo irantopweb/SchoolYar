@@ -4,6 +4,8 @@
    همه رنگ‌ها از طریق CSS Variables (بند 06.05)
    ============================================================ */
 :root {
+    --bs-font-sans-serif: 'Vazirmatn', tahoma, sans-serif;
+    --bs-body-font-family: 'Vazirmatn', tahoma, sans-serif;
     --sy-brand: #2e86de;
     --sy-brand-dark: #1b6ec2;
     --sy-brand-light: #e8f1fb;
@@ -303,3 +305,52 @@ body {
 
 /* دسترس‌پذیری (بند 06.20) */
 :focus-visible { outline: 2px solid var(--sy-brand); outline-offset: 2px; }
+
+/* ---------- داشبورد فرماندهی (فاز ۲-A) ---------- */
+.smart-alert {
+    display: flex; align-items: center; gap: 10px;
+    padding: 10px 12px; border-radius: 8px; margin-bottom: 8px;
+    text-decoration: none; font-size: 0.85rem; border: 1px solid transparent;
+}
+.smart-alert i { font-size: 1.1rem; flex-shrink: 0; }
+.smart-alert.alert-danger { background: rgba(192,57,43,0.10); color: var(--sy-danger); border-color: rgba(192,57,43,0.25); }
+.smart-alert.alert-warning { background: rgba(183,121,31,0.10); color: var(--sy-warning); border-color: rgba(183,121,31,0.25); }
+.smart-alert.alert-info { background: var(--sy-brand-light); color: var(--sy-brand-dark); border-color: var(--sy-border); }
+.smart-alert:hover { border-color: currentColor; }
+
+.grade-perf { margin-bottom: 14px; }
+.grade-perf .d-flex { margin-bottom: 4px; font-size: 0.85rem; }
+
+.quick-tile {
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px;
+    padding: 18px 10px; border-radius: 10px; text-decoration: none;
+    background: var(--sy-brand-light); color: var(--sy-brand-dark);
+    border: 1px solid var(--sy-border); transition: all 0.15s;
+    font-size: 0.85rem; font-weight: 600; text-align: center;
+}
+.quick-tile i { font-size: 1.5rem; }
+.quick-tile:hover { border-color: var(--sy-brand); transform: translateY(-2px); }
+/* ===== کارنامه (Report Card) — فاز ۲-B ===== */
+.rc-card { padding: 24px; }
+.rc-header { display: flex; justify-content: space-between; align-items: center; gap: 12px; border-bottom: 2px solid var(--sy-border); padding-bottom: 14px; margin-bottom: 18px; }
+.rc-school h4 { margin: 0; color: var(--sy-brand-dark); font-size: 1.3rem; }
+.rc-title { text-align: center; }
+.rc-title h5 { margin: 0; font-size: 1.05rem; }
+.rc-student { background: var(--sy-brand-light); border: 1px solid var(--sy-border); border-radius: 10px; padding: 12px 16px; margin-bottom: 18px; }
+.rc-label { display: block; font-size: 0.74rem; color: var(--sy-text-muted); margin-bottom: 3px; }
+.rc-student span:not(.rc-label) { font-weight: 600; }
+.rc-table { margin-bottom: 18px; }
+.rc-footer { border-top: 1px solid var(--sy-border); padding-top: 14px; }
+.rc-sign { text-align: center; }
+.rc-signature { font-weight: 600; margin-top: 8px; min-height: 28px; }
+
+/* ===== چاپ کارنامه ===== */
+@media print {
+    .app-sidebar, .app-header, .app-footer, .no-print, .page-info-bar, .sidebar-backdrop, .sidebar-toggle { display: none !important; }
+    .app-shell { display: block !important; }
+    .app-main, .app-content { margin: 0 !important; padding: 0 !important; display: block !important; }
+    body { background: #fff !important; }
+    .rc-card { border: none !important; box-shadow: none !important; padding: 0 !important; }
+    .rc-student, .status-badge { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+    @page { margin: 14mm; }
+}

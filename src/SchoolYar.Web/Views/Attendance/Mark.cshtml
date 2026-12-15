@@ -1,0 +1,115 @@
+@model AttendanceMarkViewModel
+@using SchoolYar.Domain.Entities
+@{
+    ViewData["Title"] = "ثبت حضور و غیاب";
+    ViewData["PageDescription"] = "وضعیت حضور دانش‌آموزان کلاس را برای روز انتخاب‌شده ثبت کنید";
+}
+
+<div class="card-sy p-3 mb-3">
+    <form method="get" asp-action="Mark" class="row g-2 align-items-end">
+        <div class="col-md-5">
+            <label class="form-label small mb-1" for="classroomSelect">کلاس</label>
+            <select id="classroomSelect" name="classroomId" class="form-select form-select-sm" asp-items="Model.ClassroomOptions"></select>
+        </div>
+        <div class="col-md-4">
+            <label class="form-label small mb-1" for="dateInput">تاریخ (شمسی)</label>
+            <input type="text" id="dateInput" name="date" value="@Model.DateJalali" class="form-control form-control-sm" data-pdatepicker placeholder="1404/09/20" />
+        </div>
+        <div class="col-md-3">
+            <button type="submit" class="btn btn-sm btn-primary w-100"><i class="bi bi-arrow-repeat"></i> بارگذاری</button>
+        </div>
+    </form>
+</div>
+
+@if (Model.ClassroomId is null)
+{
+    <div class="card-sy"><div class="empty-state"><i class="bi bi-door-closed"></i> کلاسی برای نمایش وجود ندارد یا انتخاب نشده است.</div></div>
+}
+else
+{
+    <form method="post" asp-action="Save" data-dirty-guard>
+        @Html.AntiForgeryToken()
+        <input type="hidden" name="ClassroomId" value="@Model.ClassroomId" />
+        <input type="hidden" name="Date" value="@Model.DateJalali" />
+
+        <div class="card-sy p-3 mb-3">
+            <div class="d-flex flex-wrap gap-2 align-items-center">
+                <span class="status-badge status-active"><i class="bi bi-check-circle"></i> حاضر: @Model.PresentCount</span>
+                <span class="status-badge status-info"><i class="bi bi-clock-history"></i> تأخیر: @Model.LateCount</span>
+                <span class="status-badge status-danger"><i class="bi bi-x-circle"></i> غایب: @Model.AbsentCount</span>
+                <span class="status-badge status-pending"><i class="bi bi-envelope-paper"></i> مرخصی: @Model.ExcusedCount</span>
+                <button type="button" class="btn btn-sm btn-outline-success ms-auto" id="markAllPresent">
+                    <i class="bi bi-check2-all"></i> همه حاضر
+                </button>
+            </div>
+            @if (Model.AlreadyMarked)
+            {
+                <div class="alert alert-info small mt-2 mb-0">
+                    <i class="bi bi-info-circle"></i> حضور این روز قبلاً ثبت شده است؛ با ذخیره، مقادیر به‌روزرسانی می‌شوند.
+                </div>
+            }
+        </div>
+
+        <div class="card-sy">
+            @if (Model.Rows.Count == 0)
+            {
+                <div class="empty-state"><i class="bi bi-people"></i> دانش‌آموز فعالی در این کلاس وجود ندارد.</div>
+            }
+            else
+            {
+                <div class="table-responsive">
+                    <table class="table-sy">
+                        <thead>
+                            <tr>
+                                <th>دانش‌آموز</th>
+                                <th>شماره پرونده</th>
+                                <th style="width:150px">وضعیت</th>
+                                <th>توضیح / توجیه</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                        @for (var i = 0; i < Model.Rows.Count; i++)
+                        {
+                            var row = Model.Rows[i];
+                            <tr>
+                                <td>@row.StudentName</td>
+                                <td><span class="file-number">@row.FileNumber</span></td>
+                                <td>
+                                    <input type="hidden" name="Entries[@i].StudentId" value="@row.StudentId" />
+                                    <select name="Entries[@i].Status" class="form-select form-select-sm status-select" data-status="@row.Status">
+                                        @foreach (AttendanceStatus s in Enum.GetValues<AttendanceStatus>())
+                                        {
+                                            <option value="@s">@AttendanceRules.ToFa(s)</option>
+                                        }
+                                    </select>
+                                </td>
+                                <td><input type="text" name="Entries[@i].Note" value="@row.Note" class="form-control form-control-sm" placeholder="توضیح (اختیاری)" maxlength="500" /></td>
+                            </tr>
+                        }
+                        </tbody>
+                    </table>
+                </div>
+                <div class="p-3 d-flex gap-2">
+                    <button type="submit" class="btn btn-primary"><i class="bi bi-check-lg"></i> ثبت حضور و غیاب</button>
+                    <a asp-action="Report" asp-route-classroomId="@Model.ClassroomId" class="btn btn-link">مشاهده گزارش</a>
+                </div>
+            }
+        </div>
+    </form>
+}
+
+@section Scripts {
+    <script>
+        (function () {
+            // مقداردهی اولیه وضعیت هر دانش‌آموز از data-status
+            document.querySelectorAll('.status-select').forEach(sel => {
+                const v = sel.getAttribute('data-status');
+                if (v) sel.value = v;
+            });
+            const btn = document.getElementById('markAllPresent');
+            if (btn) btn.addEventListener('click', function () {
+                document.querySelectorAll('.status-select').forEach(sel => { sel.value = 'Present'; });
+            });
+        })();
+    </script>
+}

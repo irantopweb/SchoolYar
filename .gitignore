@@ -21,3 +21,8 @@ logs/
 
 ## uploads (فایل‌های بارگذاری‌شده خارج از کنترل نسخه)
 wwwroot/uploads/
+## Node / e2e artifacts (خارج از کنترل نسخه)
+node_modules/
+tests/e2e/test-results/
+tests/e2e/playwright-report/
+tests/e2e/.auth/

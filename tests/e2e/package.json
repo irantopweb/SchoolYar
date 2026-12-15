@@ -1,0 +1,15 @@
+{
+  "name": "schoolyar-e2e",
+  "version": "1.0.0",
+  "private": true,
+  "description": "تست‌های E2E بصری مدرسه‌یار با Playwright",
+  "scripts": {
+    "test": "playwright test",
+    "test:headed": "playwright test --headed",
+    "test:ui": "playwright test --ui",
+    "report": "playwright show-report"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.66.0"
+  }
+}

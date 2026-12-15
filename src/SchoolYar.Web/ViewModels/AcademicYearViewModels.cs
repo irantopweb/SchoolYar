@@ -26,6 +26,8 @@ public class AcademicYearFormViewModel
     [Display(Name = "تاریخ پایان (شمسی)")]
     public string EndDateJalali { get; set; } = string.Empty;
 
+    public Guid? Id { get; set; }
+
     [Display(Name = "سال تحصیلی فعال است")]
     public bool IsCurrent { get; set; }
 }

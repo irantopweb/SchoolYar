@@ -1,11 +1,15 @@
 @model StaffFormViewModel
 @{
-    ViewData["Title"] = "ثبت کارمند جدید";
+    ViewData["Title"] = Model.Id is not null ? "ویرایش کارمند" : "ثبت کارمند جدید";
     ViewData["PageDescription"] = "اطلاعات پرسنلی کارکنان و معلمان";
 }
 <div class="row"><div class="col-lg-6"><div class="card-sy p-4">
-    <form method="post" asp-action="Create" data-dirty-guard>
+    <form method="post" asp-action="@(Model.Id is not null ? "Edit" : "Create")" asp-route-id="@Model.Id" data-dirty-guard>
         @Html.AntiForgeryToken()
+        @if (Model.Id is not null)
+        {
+            <input type="hidden" name="Id" value="@Model.Id" />
+        }
         <div asp-validation-summary="ModelOnly" class="alert alert-danger small"></div>
         <div class="row g-3">
             <div class="col-md-6">
@@ -37,6 +41,13 @@
                 <input asp-for="HireDateJalali" class="form-control" data-pdatepicker placeholder="1402-07-01" />
             </div>
         </div>
+        @if (Model.Id is not null)
+        {
+            <div class="form-check form-switch mb-3">
+                <input asp-for="IsActive" class="form-check-input" />
+                <label asp-for="IsActive" class="form-check-label">کارمند فعال است</label>
+            </div>
+        }
         <div class="mt-4 d-flex gap-2">
             <button type="submit" class="btn btn-primary"><i class="bi bi-check-lg"></i> ذخیره</button>
             <a asp-action="Index" class="btn btn-link">انصراف</a>

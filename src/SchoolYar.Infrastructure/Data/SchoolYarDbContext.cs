@@ -29,6 +29,15 @@ public class SchoolYarDbContext(
     public DbSet<UserSchoolRole> UserSchoolRoles => Set<UserSchoolRole>();
     public DbSet<RolePermission> RolePermissions => Set<RolePermission>();
 
+    // فاز ۲-A: عملیات روزانه
+    public DbSet<AttendanceRecord> AttendanceRecords => Set<AttendanceRecord>();
+    public DbSet<TuitionInvoice> TuitionInvoices => Set<TuitionInvoice>();
+    public DbSet<Installment> Installments => Set<Installment>();
+    public DbSet<Payment> Payments => Set<Payment>();
+    public DbSet<Expense> Expenses => Set<Expense>();
+    public DbSet<Exam> Exams => Set<Exam>();
+    public DbSet<Score> Scores => Set<Score>();
+
     protected override void OnModelCreating(ModelBuilder builder)
     {
         base.OnModelCreating(builder);

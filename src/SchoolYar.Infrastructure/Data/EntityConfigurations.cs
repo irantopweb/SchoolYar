@@ -207,3 +207,122 @@ public class RolePermissionConfiguration : IEntityTypeConfiguration<RolePermissi
         b.HasIndex(x => new { x.Role, x.Permission }).IsUnique();
     }
 }
+
+// ===================== فاز ۲-A: حضور و غیاب =====================
+public class AttendanceRecordConfiguration : IEntityTypeConfiguration<AttendanceRecord>
+{
+    public void Configure(EntityTypeBuilder<AttendanceRecord> b)
+    {
+        b.ToTable("AttendanceRecords");
+        b.Property(x => x.Note).HasMaxLength(500);
+        // به‌ازای هر دانش‌آموز حداکثر یک رکورد در هر روز
+        b.HasIndex(x => new { x.StudentId, x.Date }).IsUnique();
+        b.HasIndex(x => new { x.SchoolId, x.Date });
+        b.HasIndex(x => new { x.SchoolId, x.ClassroomId, x.Date });
+        b.HasOne(x => x.Student).WithMany().HasForeignKey(x => x.StudentId)
+            .OnDelete(DeleteBehavior.Restrict);
+        b.HasOne(x => x.Classroom).WithMany().HasForeignKey(x => x.ClassroomId)
+            .OnDelete(DeleteBehavior.Restrict);
+        b.Property(x => x.RowVersion).IsRowVersion();
+    }
+}
+
+// ===================== فاز ۲-A: مالی و شهریه =====================
+public class TuitionInvoiceConfiguration : IEntityTypeConfiguration<TuitionInvoice>
+{
+    public void Configure(EntityTypeBuilder<TuitionInvoice> b)
+    {
+        b.ToTable("TuitionInvoices");
+        b.Property(x => x.TotalAmount).HasPrecision(18, 0);
+        b.Property(x => x.Description).HasMaxLength(500);
+        b.HasIndex(x => new { x.SchoolId, x.StudentId });
+        b.HasIndex(x => new { x.SchoolId, x.Status });
+        b.HasOne(x => x.Student).WithMany().HasForeignKey(x => x.StudentId)
+            .OnDelete(DeleteBehavior.Restrict);
+        b.HasOne(x => x.AcademicYear).WithMany().HasForeignKey(x => x.AcademicYearId)
+            .OnDelete(DeleteBehavior.Restrict);
+        b.Property(x => x.RowVersion).IsRowVersion();
+    }
+}
+
+public class InstallmentConfiguration : IEntityTypeConfiguration<Installment>
+{
+    public void Configure(EntityTypeBuilder<Installment> b)
+    {
+        b.ToTable("Installments");
+        b.Property(x => x.Amount).HasPrecision(18, 0);
+        b.HasIndex(x => new { x.InvoiceId, x.Sequence }).IsUnique();
+        b.HasIndex(x => new { x.SchoolId, x.DueDate });
+        b.HasIndex(x => new { x.SchoolId, x.Status });
+        b.HasOne(x => x.Invoice).WithMany(x => x.Installments).HasForeignKey(x => x.InvoiceId)
+            .OnDelete(DeleteBehavior.Cascade);
+        b.Property(x => x.RowVersion).IsRowVersion();
+    }
+}
+
+public class PaymentConfiguration : IEntityTypeConfiguration<Payment>
+{
+    public void Configure(EntityTypeBuilder<Payment> b)
+    {
+        b.ToTable("Payments");
+        b.Property(x => x.Amount).HasPrecision(18, 0);
+        b.Property(x => x.Reference).HasMaxLength(100);
+        b.Property(x => x.Description).HasMaxLength(500);
+        b.HasIndex(x => new { x.SchoolId, x.InvoiceId });
+        b.HasIndex(x => new { x.SchoolId, x.PaidAt });
+        b.HasOne(x => x.Invoice).WithMany(x => x.Payments).HasForeignKey(x => x.InvoiceId)
+            .OnDelete(DeleteBehavior.Restrict);
+        b.Property(x => x.RowVersion).IsRowVersion();
+    }
+}
+
+public class ExpenseConfiguration : IEntityTypeConfiguration<Expense>
+{
+    public void Configure(EntityTypeBuilder<Expense> b)
+    {
+        b.ToTable("Expenses");
+        b.Property(x => x.Title).HasMaxLength(200).IsRequired();
+        b.Property(x => x.Amount).HasPrecision(18, 0);
+        b.Property(x => x.Description).HasMaxLength(1000);
+        b.Property(x => x.ApprovalNote).HasMaxLength(500);
+        b.HasIndex(x => new { x.SchoolId, x.Status });
+        b.HasIndex(x => new { x.SchoolId, x.Date });
+        b.Property(x => x.RowVersion).IsRowVersion();
+    }
+}
+
+// ===================== فاز ۲-A: ارزشیابی و نمرات =====================
+public class ExamConfiguration : IEntityTypeConfiguration<Exam>
+{
+    public void Configure(EntityTypeBuilder<Exam> b)
+    {
+        b.ToTable("Exams");
+        b.Property(x => x.Title).HasMaxLength(200).IsRequired();
+        b.Property(x => x.Subject).HasMaxLength(100).IsRequired();
+        b.Property(x => x.MaxScore).HasPrecision(6, 2);
+        b.HasIndex(x => new { x.SchoolId, x.ClassroomId, x.Date });
+        b.HasOne(x => x.Classroom).WithMany().HasForeignKey(x => x.ClassroomId)
+            .OnDelete(DeleteBehavior.Restrict);
+        b.HasOne(x => x.AcademicYear).WithMany().HasForeignKey(x => x.AcademicYearId)
+            .OnDelete(DeleteBehavior.Restrict);
+        b.Property(x => x.RowVersion).IsRowVersion();
+    }
+}
+
+public class ScoreConfiguration : IEntityTypeConfiguration<Score>
+{
+    public void Configure(EntityTypeBuilder<Score> b)
+    {
+        b.ToTable("Scores");
+        b.Property(x => x.ScoreValue).HasPrecision(6, 2);
+        b.Property(x => x.Comment).HasMaxLength(500);
+        // به‌ازای هر دانش‌آموز حداکثر یک نمره در هر آزمون
+        b.HasIndex(x => new { x.ExamId, x.StudentId }).IsUnique();
+        b.HasIndex(x => new { x.SchoolId, x.StudentId });
+        b.HasOne(x => x.Exam).WithMany(x => x.Scores).HasForeignKey(x => x.ExamId)
+            .OnDelete(DeleteBehavior.Cascade);
+        b.HasOne(x => x.Student).WithMany().HasForeignKey(x => x.StudentId)
+            .OnDelete(DeleteBehavior.Restrict);
+        b.Property(x => x.RowVersion).IsRowVersion();
+    }
+}

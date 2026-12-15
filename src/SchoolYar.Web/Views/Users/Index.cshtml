@@ -12,6 +12,9 @@
         <div class="col-md-2">
             <button type="submit" class="btn btn-sm btn-primary w-100"><i class="bi bi-search"></i> جستجو</button>
         </div>
+        <div class="col-md-5 d-flex justify-content-end">
+            <a asp-action="Create" class="btn btn-sm btn-primary"><i class="bi bi-plus-lg"></i> کاربر جدید</a>
+        </div>
     </form>
 </div>
 <div class="card-sy">
@@ -28,6 +31,7 @@
                     <td>@(string.IsNullOrEmpty(u.Roles) ? "—" : u.Roles)</td>
                     <td><span class="status-badge @(u.IsActive ? "status-active" : "status-danger")">@(u.IsActive ? "فعال" : "غیرفعال")</span></td>
                     <td class="actions-cell">
+                        <a asp-action="Edit" asp-route-id="@u.Id" class="btn btn-sm btn-outline-primary"><i class="bi bi-pencil"></i> ویرایش</a>
                         <form method="post" asp-action="ToggleActive" asp-route-id="@u.Id" class="d-inline">
                             @Html.AntiForgeryToken()
                             <button type="submit" class="btn btn-sm btn-outline-@(u.IsActive ? "danger" : "success")">

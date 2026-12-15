@@ -4,6 +4,7 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
 using SchoolYar.Domain.Entities;
 using SchoolYar.Domain.Security;
+using SchoolYar.Domain.Services;
 using SchoolYar.Infrastructure.Data;
 using SchoolYar.Infrastructure.Identity;
 
@@ -29,6 +30,9 @@ public class DbSeeder(
         await SeedAcademicYearAsync(school);
         await SeedUsersAndStaffAsync(school);
         await SeedClassroomsAndStudentsAsync(school);
+        await SeedAttendanceAsync(school);
+        await SeedFinanceAsync(school);
+        await SeedGradingAsync(school);
         await SeedAdmissionsAsync(school);
         await SeedMessagesAsync(school);
     }
@@ -44,11 +48,24 @@ public class DbSeeder(
 
     private async Task SeedRolePermissionsAsync()
     {
-        if (await db.RolePermissions.IgnoreQueryFilters().AnyAsync()) return;
+        // Additive seeding: insert only the (Role, Permission) pairs that are missing, so that
+        // permissions added in later phases reach existing databases without duplicating old rows.
+        var existing = await db.RolePermissions.IgnoreQueryFilters()
+            .Select(rp => new { rp.Role, rp.Permission })
+            .ToListAsync();
+        var seen = existing.Select(x => $"{x.Role}|{x.Permission}").ToHashSet(StringComparer.OrdinalIgnoreCase);
+
+        var toAdd = new List<RolePermission>();
         foreach (var (role, permissions) in Permissions.DefaultRolePermissions)
             foreach (var permission in permissions)
-                db.RolePermissions.Add(new RolePermission { Role = role, Permission = permission });
-        await db.SaveChangesAsync();
+                if (seen.Add($"{role}|{permission}")) // Add==true ⇔ not present yet
+                    toAdd.Add(new RolePermission { Role = role, Permission = permission });
+
+        if (toAdd.Count > 0)
+        {
+            db.RolePermissions.AddRange(toAdd);
+            await db.SaveChangesAsync();
+        }
     }
 
     private async Task<School> SeedSchoolAsync()
@@ -360,6 +377,185 @@ public class DbSeeder(
             DedupeKey = $"seed-welcome-{admin.Id}",
         });
         await db.SaveChangesAsync();
+    }
+
+    // ---------- حضور و غیاب (۱۲ روز اخیر، بدون جمعه) ----------
+    private async Task SeedAttendanceAsync(School school)
+    {
+        if (await db.AttendanceRecords.IgnoreQueryFilters().AnyAsync(a => a.SchoolId == school.SchoolId)) return;
+        var students = await db.Students.IgnoreQueryFilters()
+            .Where(s => s.SchoolId == school.SchoolId && s.Status == StudentStatus.Active && s.ClassroomId != null)
+            .Select(s => new { s.Id, s.ClassroomId }).ToListAsync();
+        if (students.Count == 0) return;
+
+        var today = PersianDateHelper.TodayInTimeZone();
+        var rng = new Random(1404);
+        var records = new List<AttendanceRecord>();
+        for (var offset = 11; offset >= 0; offset--)
+        {
+            var day = today.AddDays(-offset);
+            if (day.DayOfWeek == DayOfWeek.Friday) continue;
+            foreach (var st in students)
+            {
+                var r = rng.Next(100);
+                var status = r < 80 ? AttendanceStatus.Present
+                    : r < 90 ? AttendanceStatus.Late
+                    : r < 97 ? AttendanceStatus.Absent
+                    : AttendanceStatus.Excused;
+                records.Add(new AttendanceRecord
+                {
+                    SchoolId = school.SchoolId,
+                    StudentId = st.Id,
+                    ClassroomId = st.ClassroomId!.Value,
+                    Date = day,
+                    Status = status,
+                    RecordedAt = DateTime.UtcNow,
+                });
+            }
+        }
+        db.AttendanceRecords.AddRange(records);
+        await db.SaveChangesAsync();
+    }
+
+    // ---------- شهریه، اقساط، پرداخت‌ها و هزینه‌ها ----------
+    private async Task SeedFinanceAsync(School school)
+    {
+        if (await db.TuitionInvoices.IgnoreQueryFilters().AnyAsync(i => i.SchoolId == school.SchoolId)) return;
+        var year = await db.AcademicYears.IgnoreQueryFilters().FirstAsync(y => y.SchoolId == school.SchoolId);
+        var students = await db.Students.IgnoreQueryFilters()
+            .Where(s => s.SchoolId == school.SchoolId && s.Status == StudentStatus.Active && s.Classroom != null)
+            .Select(s => new { s.Id, Grade = s.Classroom!.GradeLevel }).ToListAsync();
+        var rng = new Random(1405);
+        var today = PersianDateHelper.TodayInTimeZone();
+
+        foreach (var st in students)
+        {
+            var total = 50_000_000m + st.Grade * 5_000_000m;
+            var count = rng.Next(2, 5);
+            var firstDue = today.AddDays(-rng.Next(5, 25));
+            var invoice = new TuitionInvoice
+            {
+                SchoolId = school.SchoolId,
+                StudentId = st.Id,
+                AcademicYearId = year.Id,
+                TotalAmount = total,
+                InstallmentCount = count,
+                Description = "شهریه سالانه",
+                Status = InvoiceStatus.Issued,
+                IssuedAt = DateTime.UtcNow.AddDays(-30),
+            };
+            db.TuitionInvoices.Add(invoice);
+            await db.SaveChangesAsync();
+
+            var split = FinanceRules.SplitInstallments(total, count, firstDue);
+            foreach (var (seq, amount, due) in split)
+                db.Installments.Add(new Installment { SchoolId = school.SchoolId, InvoiceId = invoice.Id, Sequence = seq, Amount = amount, DueDate = due, Status = InstallmentStatus.Pending });
+            await db.SaveChangesAsync();
+
+            if (rng.Next(5) < 2) // حدود ۴۰٪ دانش‌آموزان قسط اول را پرداخته‌اند
+            {
+                var payment = new Payment
+                {
+                    SchoolId = school.SchoolId,
+                    InvoiceId = invoice.Id,
+                    Amount = split[0].Amount,
+                    PaidAt = today.AddDays(-rng.Next(1, 8)),
+                    Method = PaymentMethod.BankTransfer,
+                    Reference = $"TRX{rng.Next(100000, 999999)}",
+                };
+                db.Payments.Add(payment);
+                await db.SaveChangesAsync();
+                var firstInst = await db.Installments.IgnoreQueryFilters().FirstAsync(x => x.InvoiceId == invoice.Id && x.Sequence == 1);
+                firstInst.Status = InstallmentStatus.Paid;
+                firstInst.PaidAt = payment.PaidAt;
+                firstInst.SettledByPaymentId = payment.Id;
+                invoice.Status = InvoiceStatus.PartiallyPaid;
+                await db.SaveChangesAsync();
+            }
+        }
+
+        var expenses = new (string Title, ExpenseCategory Cat, decimal Amount, ExpenseStatus Status, int DaysAgo)[]
+        {
+            ("تعمیر سیستم گرمایشی", ExpenseCategory.Maintenance, 8_500_000m, ExpenseStatus.PendingApproval, 1),
+            ("قبض برق و آب", ExpenseCategory.Utilities, 3_200_000m, ExpenseStatus.Approved, 5),
+            ("خرید لوازم‌التحریر", ExpenseCategory.Supplies, 2_800_000m, ExpenseStatus.Paid, 12),
+            ("هزینه سرویس مدرسه", ExpenseCategory.Transportation, 15_000_000m, ExpenseStatus.Approved, 3),
+            ("بوفه و میان‌وعده", ExpenseCategory.Cultural, 1_500_000m, ExpenseStatus.PendingApproval, 0),
+        };
+        foreach (var e in expenses)
+            db.Expenses.Add(new Expense
+            {
+                SchoolId = school.SchoolId,
+                Category = e.Cat,
+                Title = e.Title,
+                Amount = e.Amount,
+                Date = today.AddDays(-e.DaysAgo),
+                Status = e.Status,
+                ApprovedAt = e.Status != ExpenseStatus.PendingApproval ? DateTime.UtcNow.AddDays(-e.DaysAgo) : null,
+                PaidAt = e.Status == ExpenseStatus.Paid ? DateTime.UtcNow.AddDays(-e.DaysAgo) : null,
+            });
+        await db.SaveChangesAsync();
+    }
+
+    // ---------- آزمون‌ها و نمرات ----------
+    private async Task SeedGradingAsync(School school)
+    {
+        // Additive: per class, only create the subjects that are missing (no global guard),
+        // so existing databases also receive richer report-card data on the next startup.
+        var year = await db.AcademicYears.IgnoreQueryFilters().FirstAsync(y => y.SchoolId == school.SchoolId);
+        var classrooms = await db.Classrooms.IgnoreQueryFilters()
+            .Where(c => c.SchoolId == school.SchoolId && c.IsActive)
+            .Select(c => new { c.Id, c.Name }).ToListAsync();
+        var rng = new Random(1406);
+        var today = PersianDateHelper.TodayInTimeZone();
+        var subjects = new[] { "ریاضی", "علوم", "فارسی", "عربی", "انگلیسی", "قرآن", "هنر", "ورزش" };
+
+        foreach (var cl in classrooms)
+        {
+            var students = await db.Students.IgnoreQueryFilters()
+                .Where(s => s.SchoolId == school.SchoolId && s.Status == StudentStatus.Active && s.ClassroomId == cl.Id)
+                .Select(s => s.Id).ToListAsync();
+            if (students.Count == 0) continue;
+
+            var existingSubjects = await db.Exams.IgnoreQueryFilters()
+                .Where(e => e.SchoolId == school.SchoolId && e.ClassroomId == cl.Id)
+                .Select(e => e.Subject).ToListAsync();
+            var created = existingSubjects.Count;
+
+            foreach (var subject in subjects)
+            {
+                if (created >= 5) break;
+                if (existingSubjects.Contains(subject)) continue;
+
+                var exam = new Exam
+                {
+                    SchoolId = school.SchoolId,
+                    ClassroomId = cl.Id,
+                    AcademicYearId = year.Id,
+                    Title = $"ارزشیابی {subject}",
+                    Subject = subject,
+                    Type = ExamType.Continuous,
+                    Date = today.AddDays(-rng.Next(3, 20)),
+                    MaxScore = 20m,
+                };
+                db.Exams.Add(exam);
+                await db.SaveChangesAsync();
+
+                foreach (var sid in students)
+                {
+                    var score = Math.Min(20m, Math.Round(8m + rng.Next(0, 130) / 10m, 1));
+                    db.Scores.Add(new Score
+                    {
+                        SchoolId = school.SchoolId,
+                        ExamId = exam.Id,
+                        StudentId = sid,
+                        ScoreValue = score,
+                    });
+                }
+                await db.SaveChangesAsync();
+                created++;
+            }
+        }
     }
 }
 

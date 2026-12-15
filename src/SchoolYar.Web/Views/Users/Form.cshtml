@@ -1,0 +1,84 @@
+@model UserFormViewModel
+@using SchoolYar.Domain.Security
+@{
+    var isEdit = Model.Id is not null;
+    ViewData["Title"] = isEdit ? "ویرایش کاربر" : "ایجاد کاربر جدید";
+    ViewData["PageDescription"] = isEdit
+        ? "نام کاربری و نقش در ویرایش تغییر نمی‌کنند (نقش از طریق تخصیص نقش)"
+        : "رمز عبور را خالی بگذارید تا به‌صورت خودکار تولید و یک‌بار نمایش داده شود";
+}
+<div class="row"><div class="col-lg-8"><div class="card-sy p-4">
+    <form method="post" asp-action="@(isEdit ? "Edit" : "Create")" asp-route-id="@Model.Id" data-dirty-guard>
+        @Html.AntiForgeryToken()
+        @if (isEdit)
+        {
+            <input type="hidden" name="Id" value="@Model.Id" />
+        }
+        <div asp-validation-summary="ModelOnly" class="alert alert-danger small"></div>
+        <div class="row g-3">
+            <div class="col-md-6">
+                <label asp-for="FirstName" class="form-label">نام<span class="required-star">*</span></label>
+                <input asp-for="FirstName" class="form-control" />
+                <span asp-validation-for="FirstName" class="text-danger small"></span>
+            </div>
+            <div class="col-md-6">
+                <label asp-for="LastName" class="form-label">نام خانوادگی<span class="required-star">*</span></label>
+                <input asp-for="LastName" class="form-control" />
+                <span asp-validation-for="LastName" class="text-danger small"></span>
+            </div>
+            <div class="col-md-6">
+                <label asp-for="UserName" class="form-label">نام کاربری<span class="required-star">*</span></label>
+                <input asp-for="UserName" class="form-control bdi-ltr" readonly="@(isEdit ? "readonly" : null)" />
+                <span asp-validation-for="UserName" class="text-danger small"></span>
+            </div>
+            <div class="col-md-6">
+                <label asp-for="Role" class="form-label">نقش<span class="required-star">*</span></label>
+                @if (isEdit)
+                {
+                    <input class="form-control" value="@(AppRoles.ToFa(Model.Role))" readonly />
+                }
+                else
+                {
+                    <select asp-for="Role" asp-items="Model.RoleOptions" class="form-select">
+                        <option value="">— انتخاب نقش —</option>
+                    </select>
+                }
+                <span asp-validation-for="Role" class="text-danger small"></span>
+            </div>
+            <div class="col-md-6">
+                <label asp-for="Email" class="form-label">ایمیل</label>
+                <input asp-for="Email" class="form-control bdi-ltr" />
+                <span asp-validation-for="Email" class="text-danger small"></span>
+            </div>
+            <div class="col-md-6">
+                <label asp-for="PhoneNumber" class="form-label">تلفن همراه</label>
+                <input asp-for="PhoneNumber" class="form-control bdi-ltr" maxlength="11" placeholder="09121234567" />
+            </div>
+            <div class="col-md-6">
+                <label asp-for="NationalId" class="form-label">کد ملی</label>
+                <input asp-for="NationalId" class="form-control bdi-ltr" maxlength="10" />
+                <span asp-validation-for="NationalId" class="text-danger small"></span>
+            </div>
+            @if (!isEdit)
+            {
+                <div class="col-md-6">
+                    <label asp-for="Password" class="form-label">رمز عبور موقت</label>
+                    <input asp-for="Password" class="form-control bdi-ltr" autocomplete="new-password" />
+                    <div class="form-hint">خالی بگذارید تا رمز قوی تولید شود.</div>
+                    <span asp-validation-for="Password" class="text-danger small"></span>
+                </div>
+            }
+            <div class="col-12">
+                <div class="form-check form-switch">
+                    <input asp-for="IsActiveAccount" class="form-check-input" />
+                    <label asp-for="IsActiveAccount" class="form-check-label">حساب فعال است</label>
+                </div>
+            </div>
+        </div>
+        <div class="mt-4 d-flex gap-2">
+            <button type="submit" class="btn btn-primary"><i class="bi bi-check-lg"></i> ذخیره</button>
+            <a asp-action="Index" class="btn btn-link">انصراف</a>
+        </div>
+    </form>
+</div></div></div>
+@section Scripts { <partial name="_ValidationScriptsPartial" /> }

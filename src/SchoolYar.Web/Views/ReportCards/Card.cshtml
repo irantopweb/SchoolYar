@@ -1,0 +1,104 @@
+@model ReportCardViewModel
+
+<div class="d-flex gap-2 mb-3 no-print">
+    <a class="btn btn-sm btn-outline-secondary" href="@Url.Action("Index", new { yearId = Model.YearId })">
+        <i class="bi bi-arrow-right"></i> بازگشت
+    </a>
+    <button type="button" class="btn btn-sm btn-primary" onclick="window.print()">
+        <i class="bi bi-printer"></i> چاپ کارنامه
+    </button>
+</div>
+
+<div class="card-sy rc-card">
+    <div class="rc-header">
+        <div class="rc-school">
+            <h4>@Model.SchoolName</h4>
+            <div class="text-muted small">سال تحصیلی @Model.YearTitle</div>
+        </div>
+        <div class="rc-title">
+            <h5><i class="bi bi-award"></i> کارنامه‌ی دانش‌آموز</h5>
+        </div>
+    </div>
+
+    <div class="rc-student">
+        <div class="row g-2">
+            <div class="col-6 col-md-3"><span class="rc-label">نام و نام خانوادگی</span><span>@Model.StudentName</span></div>
+            <div class="col-6 col-md-3"><span class="rc-label">شماره پرونده</span><span>@Model.FileNumber</span></div>
+            <div class="col-6 col-md-3"><span class="rc-label">کلاس</span><span>@Model.ClassName</span></div>
+            <div class="col-6 col-md-3"><span class="rc-label">پایه تحصیلی</span><span>@Model.GradeLevel</span></div>
+        </div>
+    </div>
+
+    <div class="table-responsive">
+        <table class="table-sy rc-table">
+            <thead>
+                <tr>
+                    <th>درس</th>
+                    <th>معدل (از ۲۰)</th>
+                    <th>تعداد ارزشیابی</th>
+                    <th>توصیف</th>
+                    <th>وضعیت</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var s in Model.Subjects)
+                {
+                    <tr>
+                        <td>@s.Subject</td>
+                        <td>@s.Average.ToString("0.##")</td>
+                        <td>@s.ExamCount</td>
+                        <td>@s.Description</td>
+                        <td>
+                            @if (s.Passed)
+                            {
+                                <span class="status-badge status-active">قبول</span>
+                            }
+                            else
+                            {
+                                <span class="status-badge status-danger">مردود</span>
+                            }
+                        </td>
+                    </tr>
+                }
+                @if (Model.Subjects.Count == 0)
+                {
+                    <tr><td colspan="5" class="text-center text-muted py-3">برای این دانش‌آموز نمره‌ای ثبت نشده است.</td></tr>
+                }
+            </tbody>
+            <tfoot>
+                <tr>
+                    <td><strong>معدل کل</strong></td>
+                    <td colspan="4"><strong>@Model.Gpa.ToString("0.##") از ۲۰</strong></td>
+                </tr>
+            </tfoot>
+        </table>
+    </div>
+
+    <div class="rc-footer">
+        <div class="row">
+            <div class="col-md-4">
+                <span class="rc-label">رتبه در کلاس</span>
+                <span>@(Model.Rank > 0 ? $"{Model.Rank} از {Model.ClassSize}" : "—")</span>
+            </div>
+            <div class="col-md-4">
+                <span class="rc-label">وضعیت کل</span>
+                @if (Model.Subjects.Count == 0)
+                {
+                    <span>—</span>
+                }
+                else if (Model.OverallPassed)
+                {
+                    <span class="status-badge status-active">قبول</span>
+                }
+                else
+                {
+                    <span class="status-badge status-danger">نیاز به تلاش بیشتر</span>
+                }
+            </div>
+            <div class="col-md-4 rc-sign">
+                <span class="rc-label">مهر و امضای مدیر</span>
+                <div class="rc-signature">@Model.PrincipalName</div>
+            </div>
+        </div>
+    </div>
+</div>

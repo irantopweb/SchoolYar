@@ -1,0 +1,145 @@
+@model InvoiceDetailViewModel
+@using SchoolYar.Domain.Entities
+@using SchoolYar.Domain.Services
+@using SchoolYar.Domain.Security
+@inject SchoolYar.Infrastructure.Services.IPermissionEvaluator PermEval
+@{
+    ViewData["Title"] = "جزئیات صورت‌حساب";
+    ViewData["PageDescription"] = "اقساط، پرداخت‌ها و ثبت پرداخت جدید";
+    var today = PersianDateHelper.TodayInTimeZone();
+    var userId = User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value;
+    var activeRole = User.FindFirst("active_role")?.Value;
+    var perms = Guid.TryParse(userId, out var pid) ? await PermEval.GetEffectivePermissionsAsync(pid, activeRole) : new HashSet<string>();
+    bool Can(string p) => perms.Contains("*") || perms.Contains(p);
+}
+
+<div class="row g-3">
+    <div class="col-lg-7">
+        <div class="card-sy p-3 mb-3">
+            <div class="d-flex justify-content-between align-items-start mb-3">
+                <div>
+                    <h6 class="mb-1">@Model.StudentName</h6>
+                    <span class="text-muted small">پرونده <span class="file-number">@Model.FileNumber</span></span>
+                </div>
+                <span class="status-badge @FinanceRules.InvoiceBadgeClass(Model.Invoice.Status)">@FinanceRules.ToFa(Model.Invoice.Status)</span>
+            </div>
+            <div class="row g-2 text-center">
+                <div class="col-4">
+                    <div class="stat-value">@Model.Invoice.TotalAmount.ToString("#,0")</div>
+                    <div class="stat-label">مبلغ کل (ریال)</div>
+                </div>
+                <div class="col-4">
+                    <div class="stat-value text-success">@Model.PaidAmount.ToString("#,0")</div>
+                    <div class="stat-label">پرداخت‌شده</div>
+                </div>
+                <div class="col-4">
+                    <div class="stat-value @(Model.Balance > 0 ? "text-danger" : "text-success")">@Model.Balance.ToString("#,0")</div>
+                    <div class="stat-label">مانده</div>
+                </div>
+            </div>
+            @if (!string.IsNullOrWhiteSpace(Model.Invoice.Description))
+            {
+                <div class="mt-2 small text-muted"><i class="bi bi-info-circle"></i> @Model.Invoice.Description</div>
+            }
+        </div>
+
+        <div class="card-sy mb-3">
+            <div class="p-3 border-bottom"><h6 class="mb-0"><i class="bi bi-calendar-week"></i> اقساط</h6></div>
+            <div class="table-responsive">
+                <table class="table-sy">
+                    <thead>
+                        <tr><th>#</th><th>مبلغ</th><th>سررسید</th><th>وضعیت</th></tr>
+                    </thead>
+                    <tbody>
+                    @foreach (var inst in Model.Installments)
+                    {
+                        var displayStatus = (inst.Status == InstallmentStatus.Pending && inst.DueDate < today)
+                            ? InstallmentStatus.Overdue : inst.Status;
+                        <tr>
+                            <td>@inst.Sequence</td>
+                            <td>@inst.Amount.ToString("#,0")</td>
+                            <td>@PersianDateHelper.ToJalaliString(inst.DueDate)</td>
+                            <td>
+                                <span class="status-badge @(displayStatus == InstallmentStatus.Paid ? "status-active" : displayStatus == InstallmentStatus.Overdue ? "status-danger" : "status-pending")">
+                                    @FinanceRules.ToFa(displayStatus)
+                                </span>
+                                @if (inst.PaidAt is not null)
+                                {
+                                    <span class="d-block small text-muted">@PersianDateHelper.ToJalaliString(inst.PaidAt.Value)</span>
+                                }
+                            </td>
+                        </tr>
+                    }
+                    </tbody>
+                </table>
+            </div>
+        </div>
+
+        <div class="card-sy">
+            <div class="p-3 border-bottom"><h6 class="mb-0"><i class="bi bi-cash-coin"></i> پرداخت‌ها</h6></div>
+            @if (Model.Payments.Count == 0)
+            {
+                <div class="empty-state py-3"><i class="bi bi-inbox"></i> پرداختی ثبت نشده است.</div>
+            }
+            else
+            {
+                <div class="table-responsive">
+                    <table class="table-sy">
+                        <thead>
+                            <tr><th>مبلغ</th><th>تاریخ</th><th>روش</th><th>کد پیگیری</th></tr>
+                        </thead>
+                        <tbody>
+                        @foreach (var pay in Model.Payments)
+                        {
+                            <tr>
+                                <td class="text-success">@pay.Amount.ToString("#,0")</td>
+                                <td>@PersianDateHelper.ToJalaliString(pay.PaidAt)</td>
+                                <td>@Payment.MethodFa(pay.Method)</td>
+                                <td><span class="bdi-ltr">@(pay.Reference ?? "—")</span></td>
+                            </tr>
+                        }
+                        </tbody>
+                    </table>
+                </div>
+            }
+        </div>
+    </div>
+
+    <div class="col-lg-5">
+        @if (Can(Permissions.FinanceManage) && Model.Balance != 0)
+        {
+            <div class="card-sy p-3">
+                <h6 class="mb-3"><i class="bi bi-plus-circle"></i> ثبت پرداخت</h6>
+                <form method="post" asp-action="RecordPayment">
+                    @Html.AntiForgeryToken()
+                    <input type="hidden" name="InvoiceId" value="@Model.Invoice.Id" />
+                    <div class="mb-2">
+                        <label class="form-label small mb-1" for="amountInput">مبلغ (ریال)<span class="required-star">*</span></label>
+                        <input type="number" id="amountInput" name="Amount" class="form-control form-control-sm" min="1" step="1" required />
+                        <div class="form-hint">مانده: @Model.Balance.ToString("#,0") ریال</div>
+                    </div>
+                    <div class="mb-2">
+                        <label class="form-label small mb-1" for="methodSelect">روش پرداخت</label>
+                        <select id="methodSelect" name="Method" class="form-select form-select-sm" asp-items="Model.MethodOptions"></select>
+                    </div>
+                    <div class="mb-2">
+                        <label class="form-label small mb-1" for="refInput">شماره فیش / پیگیری</label>
+                        <input type="text" id="refInput" name="Reference" class="form-control form-control-sm bdi-ltr" maxlength="100" />
+                    </div>
+                    <div class="mb-2">
+                        <label class="form-label small mb-1" for="paidDateInput">تاریخ پرداخت (شمسی)</label>
+                        <input type="text" id="paidDateInput" name="PaidAtJalali" class="form-control form-control-sm" data-pdatepicker placeholder="@PersianDateHelper.ToJalaliString(today)" />
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label small mb-1" for="descInput">توضیحات</label>
+                        <input type="text" id="descInput" name="Description" class="form-control form-control-sm" maxlength="500" />
+                    </div>
+                    <button type="submit" class="btn btn-primary w-100"><i class="bi bi-check-lg"></i> ثبت پرداخت</button>
+                </form>
+            </div>
+        }
+        <div class="card-sy p-3 mt-3">
+            <a asp-action="Index" class="btn btn-link"><i class="bi bi-arrow-right"></i> بازگشت به فهرست صورت‌حساب‌ها</a>
+        </div>
+    </div>
+</div>

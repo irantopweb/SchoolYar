@@ -1,57 +1,59 @@
 @model DashboardViewModel
 @{
-    ViewData["Title"] = "داشبورد";
-    ViewData["PageDescription"] = "نمای کلی وضعیت مدرسه و اقدامات موردنیاز شما";
+    ViewData["Title"] = "داشبورد فرماندهی";
+    ViewData["PageDescription"] = $"{Model.SchoolName} — {Model.TodayJalali}";
+    var rateText = Model.TodayAttendanceRate.HasValue ? Model.TodayAttendanceRate.Value.ToString("0.#") + "٪" : "—";
 }
+
 <div class="row g-3 mb-3">
     <div class="col-6 col-lg-3">
         <div class="card-sy stat-card">
             <div class="stat-icon"><i class="bi bi-mortarboard"></i></div>
             <div>
                 <div class="stat-value">@Model.StudentCount.ToString("#,0")</div>
-                <div class="stat-label">دانش‌آموز مشغول به تحصیل</div>
+                <div class="stat-label">دانش‌آموز</div>
             </div>
         </div>
     </div>
     <div class="col-6 col-lg-3">
         <div class="card-sy stat-card">
-            <div class="stat-icon"><i class="bi bi-door-open"></i></div>
+            <div class="stat-icon"><i class="bi bi-person-check"></i></div>
             <div>
-                <div class="stat-value">@Model.ClassroomCount.ToString("#,0")</div>
-                <div class="stat-label">کلاس فعال</div>
+                <div class="stat-value @(Model.TodayAttendanceRate is >= 85 ? "text-success" : Model.TodayAttendanceRate is >= 70 ? "text-warning" : "")">@rateText</div>
+                <div class="stat-label">حضور امروز</div>
             </div>
         </div>
     </div>
     <div class="col-6 col-lg-3">
         <div class="card-sy stat-card">
-            <div class="stat-icon"><i class="bi bi-clipboard-check"></i></div>
+            <div class="stat-icon"><i class="bi bi-person-x"></i></div>
             <div>
-                <div class="stat-value">@Model.PendingAdmissionCount.ToString("#,0")</div>
-                <div class="stat-label">درخواست پذیرش در جریان</div>
+                <div class="stat-value @(Model.TodayAbsentCount > 0 ? "text-danger" : "")">@Model.TodayAbsentCount.ToString("#,0")</div>
+                <div class="stat-label">غیبت امروز</div>
             </div>
         </div>
     </div>
-    <div class="col-6 col-lg-3">
-        <div class="card-sy stat-card">
-            <div class="stat-icon"><i class="bi bi-envelope"></i></div>
-            <div>
-                <div class="stat-value">@Model.UnreadMessageCount.ToString("#,0")</div>
-                <div class="stat-label">پیام خوانده‌نشده</div>
+    @if (Model.ShowFinance)
+    {
+        <div class="col-6 col-lg-3">
+            <div class="card-sy stat-card">
+                <div class="stat-icon"><i class="bi bi-cash-stack"></i></div>
+                <div>
+                    <div class="stat-value text-warning">@Model.FinancialReceivable.ToString("#,0")</div>
+                    <div class="stat-label">مطالبات مالی (ریال)</div>
+                </div>
             </div>
         </div>
-    </div>
+    }
 </div>
 
-<div class="row g-3">
+<div class="row g-3 mb-3">
     <div class="col-lg-5">
         <div class="card-sy p-3 h-100">
-            <h6 class="mb-3"><i class="bi bi-list-task"></i> اقدامات موردنیاز من</h6>
+            <h6 class="mb-3"><i class="bi bi-list-task"></i> اقدامات در انتظار مدیر</h6>
             @if (Model.MyActions.Count == 0)
             {
-                <div class="empty-state">
-                    <i class="bi bi-check2-circle"></i>
-                    در حال حاضر اقدام معوقی ندارید. آفرین!
-                </div>
+                <div class="empty-state py-4"><i class="bi bi-check2-circle"></i> در حال حاضر اقدام معوقی ندارید. آفرین!</div>
             }
             else
             {
@@ -71,16 +73,69 @@
     </div>
     <div class="col-lg-7">
         <div class="card-sy p-3 h-100">
-            <h6 class="mb-3"><i class="bi bi-bar-chart"></i> توزیع دانش‌آموزان در کلاس‌ها</h6>
-            @if (Model.StudentsByGrade.Count == 0)
+            <h6 class="mb-3"><i class="bi bi-bar-chart"></i> وضعیت حضور هفتگی</h6>
+            @if (Model.WeeklyAttendance.Count == 0)
             {
-                <div class="empty-state"><i class="bi bi-bar-chart"></i> داده‌ای برای نمودار وجود ندارد.</div>
+                <div class="empty-state py-4"><i class="bi bi-bar-chart"></i> داده حضور در این هفته ثبت نشده است.</div>
             }
             else
             {
-                <canvas id="studentsByGradeChart" height="110"></canvas>
+                <canvas id="weeklyAttendanceChart" height="130"></canvas>
             }
         </div>
+    </div>
+</div>
+
+<div class="row g-3 mb-3">
+    <div class="col-lg-6">
+        <div class="card-sy p-3 h-100">
+            <h6 class="mb-3"><i class="bi bi-stars"></i> دستیار هوشمند مدیر</h6>
+            @if (Model.SmartAlerts.Count == 0)
+            {
+                <div class="empty-state py-4"><i class="bi bi-check2-circle"></i> هشداری وجود ندارد؛ اوضاع عادی است.</div>
+            }
+            else
+            {
+                @foreach (var alert in Model.SmartAlerts)
+                {
+                    <a class="smart-alert alert-@alert.Severity" href="@(alert.Url ?? "#")">
+                        <i class="bi @alert.Icon"></i>
+                        <span>@alert.Text</span>
+                    </a>
+                }
+            }
+        </div>
+    </div>
+    <div class="col-lg-6">
+        <div class="card-sy p-3 h-100">
+            <h6 class="mb-3"><i class="bi bi-graph-up"></i> عملکرد آموزشی پایه‌ها</h6>
+            @if (!Model.ShowGrading || Model.GradePerformances.Count == 0)
+            {
+                <div class="empty-state py-4"><i class="bi bi-graph-up"></i> نمره‌ای ثبت نشده یا دسترسی ندارید.</div>
+            }
+            else
+            {
+                @foreach (var gp in Model.GradePerformances)
+                {
+                    <div class="grade-perf">
+                        <div class="d-flex justify-content-between"><span>@gp.GradeName</span><span>@gp.Percentage.ToString("0.#")٪</span></div>
+                        <div class="progress" style="height:8px">
+                            <div class="progress-bar @(gp.Percentage >= 70 ? "bg-success" : gp.Percentage >= 50 ? "bg-warning" : "bg-danger")" style="width:@gp.Percentage%"></div>
+                        </div>
+                    </div>
+                }
+            }
+        </div>
+    </div>
+</div>
+
+<div class="card-sy p-3">
+    <h6 class="mb-3"><i class="bi bi-lightning-charge"></i> دسترسی سریع به عملیات</h6>
+    <div class="row g-2">
+        <div class="col-6 col-md-3"><a href="/Attendance/Mark" class="quick-tile"><i class="bi bi-calendar-check"></i><span>حضور و غیاب</span></a></div>
+        <div class="col-6 col-md-3"><a href="/Finance" class="quick-tile"><i class="bi bi-cash-coin"></i><span>امور مالی</span></a></div>
+        <div class="col-6 col-md-3"><a href="/Grading" class="quick-tile"><i class="bi bi-journal-text"></i><span>نمرات و امتحانات</span></a></div>
+        <div class="col-6 col-md-3"><a href="/Admissions/Create" class="quick-tile"><i class="bi bi-person-plus"></i><span>ثبت‌نام جدید</span></a></div>
     </div>
 </div>
 
@@ -88,30 +143,31 @@
     <script src="~/lib/chartjs/chart.umd.js"></script>
     <script>
         (function () {
-            const canvas = document.getElementById('studentsByGradeChart');
+            const canvas = document.getElementById('weeklyAttendanceChart');
             if (!canvas) return;
-            const data = @Html.Raw(System.Text.Json.JsonSerializer.Serialize(Model.StudentsByGrade));
+            const data = @Html.Raw(System.Text.Json.JsonSerializer.Serialize(Model.WeeklyAttendance));
             const isDark = document.documentElement.getAttribute('data-bs-theme') === 'dark';
-            new Chart(canvas, {
+            Chart.defaults.font.family = 'Vazirmatn';
+            const toFa = (window.SY && window.SY.toPersianDigits) || ((s) => String(s).replace(/[0-9]/g, (d) => String.fromCodePoint(0x06F0 + (d.charCodeAt(0) - 48))));
+            const chart = new Chart(canvas, {
                 type: 'bar',
                 data: {
-                    labels: data.map(d => d.Label),
-                    datasets: [{
-                        label: 'تعداد دانش‌آموز',
-                        data: data.map(d => d.Value),
-                        backgroundColor: '#2e86de',
-                        borderRadius: 6,
-                    }],
+                    labels: data.map(d => toFa(d.Label)),
+                    datasets: [{ label: 'نرخ حضور٪', data: data.map(d => d.Value), backgroundColor: '#2e86de', borderRadius: 6 }],
                 },
                 options: {
                     responsive: true,
-                    plugins: { legend: { display: false } },
+                    plugins: {
+                        legend: { display: false },
+                        tooltip: { callbacks: { label: (ctx) => 'نرخ حضور: ' + toFa(ctx.parsed.y) + '٪' } }
+                    },
                     scales: {
-                        y: { beginAtZero: true, ticks: { color: isDark ? '#9fb0c3' : '#5a6a7e' } },
+                        y: { beginAtZero: true, max: 100, ticks: { color: isDark ? '#9fb0c3' : '#5a6a7e', callback: (v) => toFa(v) } },
                         x: { ticks: { color: isDark ? '#9fb0c3' : '#5a6a7e' } },
                     },
                 },
             });
+        if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => chart.update());
         })();
     </script>
 }

@@ -1,0 +1,129 @@
+@model FinanceIndexViewModel
+@using SchoolYar.Domain.Security
+@inject SchoolYar.Infrastructure.Services.IPermissionEvaluator PermEval
+@{
+    ViewData["Title"] = "شهریه و صورت‌حساب‌ها";
+    ViewData["PageDescription"] = "مدیریت صورت‌حساب شهریه، اقساط و مطالبات مالی مدرسه";
+    var userId = User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value;
+    var activeRole = User.FindFirst("active_role")?.Value;
+    var perms = Guid.TryParse(userId, out var pid) ? await PermEval.GetEffectivePermissionsAsync(pid, activeRole) : new HashSet<string>();
+    bool Can(string p) => perms.Contains("*") || perms.Contains(p);
+}
+
+<div class="row g-3 mb-3">
+    <div class="col-6 col-lg-3">
+        <div class="card-sy stat-card">
+            <div class="stat-icon"><i class="bi bi-cash-stack"></i></div>
+            <div>
+                <div class="stat-value text-warning">@Model.TotalReceivable.ToString("#,0")</div>
+                <div class="stat-label">مطالبات (ریال)</div>
+            </div>
+        </div>
+    </div>
+    <div class="col-6 col-lg-3">
+        <div class="card-sy stat-card">
+            <div class="stat-icon"><i class="bi bi-check2-circle"></i></div>
+            <div>
+                <div class="stat-value text-success">@Model.TotalCollected.ToString("#,0")</div>
+                <div class="stat-label">دریافت‌شده (ریال)</div>
+            </div>
+        </div>
+    </div>
+    <div class="col-6 col-lg-3">
+        <div class="card-sy stat-card">
+            <div class="stat-icon"><i class="bi bi-exclamation-triangle"></i></div>
+            <div>
+                <div class="stat-value text-danger">@Model.OverdueAmount.ToString("#,0")</div>
+                <div class="stat-label">معوق (ریال)</div>
+            </div>
+        </div>
+    </div>
+    <div class="col-6 col-lg-3">
+        <div class="card-sy stat-card">
+            <div class="stat-icon"><i class="bi bi-file-earmark-x"></i></div>
+            <div>
+                <div class="stat-value">@Model.OverdueInvoiceCount.ToString("#,0")</div>
+                <div class="stat-label">صورت‌حساب معوق</div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="card-sy p-3 mb-3">
+    <form method="get" asp-action="Index" class="row g-2 align-items-end">
+        <div class="col-md-5">
+            <label class="form-label small mb-1" for="searchInput">جستجو</label>
+            <input type="search" id="searchInput" name="search" value="@Model.Search" class="form-control form-control-sm" placeholder="نام دانش‌آموز یا شماره پرونده…" />
+        </div>
+        <div class="col-md-4">
+            <label class="form-label small mb-1" for="statusSelect">وضعیت</label>
+            <select id="statusSelect" name="status" class="form-select form-select-sm">
+                <option value="">همه</option>
+                @foreach (var opt in Model.StatusOptions)
+                {
+                    <option value="@opt.Value" selected="@opt.Selected">@opt.Text</option>
+                }
+            </select>
+        </div>
+        <div class="col-md-3 d-flex gap-2 justify-content-end">
+            <button type="submit" class="btn btn-sm btn-primary"><i class="bi bi-search"></i> جستجو</button>
+            @if (Can(Permissions.FinanceManage))
+            {
+                <a asp-action="Create" class="btn btn-sm btn-success"><i class="bi bi-plus-lg"></i> صدور صورت‌حساب</a>
+            }
+        </div>
+    </form>
+</div>
+
+<div class="card-sy">
+    @if (Model.Invoices.Count == 0)
+    {
+        <div class="empty-state">
+            <i class="bi bi-receipt"></i>
+            <div>هنوز صورت‌حسابی صادر نشده است.</div>
+            @if (Can(Permissions.FinanceManage))
+            {
+                <a asp-action="Create" class="btn btn-primary btn-sm mt-2">صدور اولین صورت‌حساب</a>
+            }
+        </div>
+    }
+    else
+    {
+        <div class="table-responsive">
+            <table class="table-sy">
+                <thead>
+                    <tr>
+                        <th>دانش‌آموز</th>
+                        <th>شماره پرونده</th>
+                        <th>مبلغ کل</th>
+                        <th>پرداخت‌شده</th>
+                        <th>مانده</th>
+                        <th>وضعیت</th>
+                        <th>عملیات</th>
+                    </tr>
+                </thead>
+                <tbody>
+                @foreach (var inv in Model.Invoices)
+                {
+                    <tr>
+                        <td>@inv.StudentName</td>
+                        <td><span class="file-number">@inv.FileNumber</span></td>
+                        <td>@inv.TotalAmount.ToString("#,0")</td>
+                        <td class="text-success">@inv.PaidAmount.ToString("#,0")</td>
+                        <td class="@(inv.Balance > 0 ? "text-danger fw-bold" : "")">@inv.Balance.ToString("#,0")</td>
+                        <td><span class="status-badge @inv.BadgeClass">@inv.StatusFa</span></td>
+                        <td class="actions-cell">
+                            <a asp-action="Details" asp-route-id="@inv.Id" class="btn btn-sm btn-outline-primary" title="مشاهده">
+                                <i class="bi bi-eye"></i>
+                            </a>
+                        </td>
+                    </tr>
+                }
+                </tbody>
+            </table>
+        </div>
+        <div class="p-3 text-muted small">
+            <i class="bi bi-list-ol"></i> @Model.TotalCount صورت‌حساب — صفحه @Model.Page از @Math.Max(1, Model.TotalPages)
+        </div>
+    }
+</div>

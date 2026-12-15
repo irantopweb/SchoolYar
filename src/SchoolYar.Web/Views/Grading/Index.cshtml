@@ -1,0 +1,90 @@
+@model GradingIndexViewModel
+@using SchoolYar.Domain.Security
+@inject SchoolYar.Infrastructure.Services.IPermissionEvaluator PermEval
+@{
+    ViewData["Title"] = "آزمون‌ها و نمرات";
+    ViewData["PageDescription"] = "ایجاد آزمون و ثبت نمرات دانش‌آموزان";
+    var userId = User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value;
+    var activeRole = User.FindFirst("active_role")?.Value;
+    var perms = Guid.TryParse(userId, out var pid) ? await PermEval.GetEffectivePermissionsAsync(pid, activeRole) : new HashSet<string>();
+    bool Can(string p) => perms.Contains("*") || perms.Contains(p);
+}
+
+<div class="card-sy p-3 mb-3">
+    <form method="get" asp-action="Index" class="row g-2 align-items-end">
+        <div class="col-md-5">
+            <label class="form-label small mb-1" for="classroomSelect">کلاس</label>
+            <select id="classroomSelect" name="classroomId" class="form-select form-select-sm" asp-items="Model.ClassroomOptions">
+                <option value="">همه کلاس‌ها</option>
+            </select>
+        </div>
+        <div class="col-md-7 d-flex gap-2 justify-content-end">
+            <button type="submit" class="btn btn-sm btn-primary"><i class="bi bi-search"></i> نمایش</button>
+            @if (Can(Permissions.GradingManage))
+            {
+                <a asp-action="Create" class="btn btn-sm btn-success"><i class="bi bi-plus-lg"></i> ایجاد آزمون</a>
+            }
+        </div>
+    </form>
+</div>
+
+<div class="card-sy">
+    @if (Model.Exams.Count == 0)
+    {
+        <div class="empty-state">
+            <i class="bi bi-journal-x"></i>
+            <div>هنوز آزمونی تعریف نشده است.</div>
+            @if (Can(Permissions.GradingManage))
+            {
+                <a asp-action="Create" class="btn btn-primary btn-sm mt-2">ایجاد اولین آزمون</a>
+            }
+        </div>
+    }
+    else
+    {
+        <div class="table-responsive">
+            <table class="table-sy">
+                <thead>
+                    <tr>
+                        <th>عنوان آزمون</th>
+                        <th>درس</th>
+                        <th>کلاس</th>
+                        <th>نوع</th>
+                        <th>تاریخ</th>
+                        <th>نمره کامل</th>
+                        <th>ثبت‌شده</th>
+                        <th style="width:170px">میانگین کلاس</th>
+                        <th>عملیات</th>
+                    </tr>
+                </thead>
+                <tbody>
+                @foreach (var exam in Model.Exams)
+                {
+                    <tr>
+                        <td>@exam.Title</td>
+                        <td>@exam.Subject</td>
+                        <td>@exam.ClassName</td>
+                        <td><span class="status-badge status-info">@exam.TypeFa</span></td>
+                        <td>@exam.DateJalali</td>
+                        <td>@exam.MaxScore.ToString("0.#")</td>
+                        <td>@exam.ScoredCount / @exam.StudentCount</td>
+                        <td>
+                            <div class="d-flex align-items-center gap-2">
+                                <div class="progress flex-grow-1" style="height:8px">
+                                    <div class="progress-bar @(exam.AveragePercent >= 70 ? "bg-success" : exam.AveragePercent >= 50 ? "bg-warning" : "bg-danger")" style="width:@exam.AveragePercent%"></div>
+                                </div>
+                                <span class="small">@exam.AveragePercent.ToString("0.#")٪</span>
+                            </div>
+                        </td>
+                        <td class="actions-cell">
+                            <a asp-action="EnterScores" asp-route-id="@exam.Id" class="btn btn-sm btn-outline-primary" title="ثبت نمرات">
+                                <i class="bi bi-pencil-square"></i>
+                            </a>
+                        </td>
+                    </tr>
+                }
+                </tbody>
+            </table>
+        </div>
+    }
+</div>

@@ -1,4 +1,5 @@
 using System.ComponentModel.DataAnnotations;
+using Microsoft.AspNetCore.Mvc.Rendering;
 
 namespace SchoolYar.Web.ViewModels;
 
@@ -34,4 +35,9 @@ public class ClassroomFormViewModel
 
     [Display(Name = "آموزش‌دهنده مسئول")]
     public Guid? TeacherUserId { get; set; }
+
+    public Guid? Id { get; set; }
+
+    public List<SelectListItem> YearOptions { get; set; } = [];
+    public List<SelectListItem> TeacherOptions { get; set; } = [];
 }

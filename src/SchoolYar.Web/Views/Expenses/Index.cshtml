@@ -1,0 +1,126 @@
+@model ExpenseListViewModel
+@using SchoolYar.Domain.Security
+@inject SchoolYar.Infrastructure.Services.IPermissionEvaluator PermEval
+@{
+    ViewData["Title"] = "هزینه‌ها";
+    ViewData["PageDescription"] = "ثبت، تأیید و پرداخت هزینه‌های مدرسه با گردش کار تأییدیه";
+    var userId = User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value;
+    var activeRole = User.FindFirst("active_role")?.Value;
+    var perms = Guid.TryParse(userId, out var pid) ? await PermEval.GetEffectivePermissionsAsync(pid, activeRole) : new HashSet<string>();
+    bool Can(string p) => perms.Contains("*") || perms.Contains(p);
+    var canManage = Can(Permissions.FinanceManage);
+}
+
+<div class="row g-3 mb-3">
+    <div class="col-6 col-lg-4">
+        <div class="card-sy stat-card">
+            <div class="stat-icon"><i class="bi bi-hourglass-split"></i></div>
+            <div>
+                <div class="stat-value text-warning">@Model.PendingTotal.ToString("#,0")</div>
+                <div class="stat-label">در انتظار تأیید (ریال)</div>
+            </div>
+        </div>
+    </div>
+    <div class="col-6 col-lg-4">
+        <div class="card-sy stat-card">
+            <div class="stat-icon"><i class="bi bi-check2-circle"></i></div>
+            <div>
+                <div class="stat-value text-success">@Model.ApprovedTotal.ToString("#,0")</div>
+                <div class="stat-label">تأیید/پرداخت‌شده (ریال)</div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="card-sy p-3 mb-3">
+    <form method="get" asp-action="Index" class="row g-2 align-items-end">
+        <div class="col-md-4">
+            <label class="form-label small mb-1" for="statusSelect">وضعیت</label>
+            <select id="statusSelect" name="status" class="form-select form-select-sm">
+                <option value="">همه</option>
+                @foreach (var opt in Model.StatusOptions)
+                {
+                    <option value="@opt.Value" selected="@opt.Selected">@opt.Text</option>
+                }
+            </select>
+        </div>
+        <div class="col-md-8 d-flex gap-2 justify-content-end">
+            <button type="submit" class="btn btn-sm btn-primary"><i class="bi bi-search"></i> اعمال</button>
+            @if (canManage)
+            {
+                <a asp-action="Create" class="btn btn-sm btn-success"><i class="bi bi-plus-lg"></i> ثبت هزینه</a>
+            }
+        </div>
+    </form>
+</div>
+
+<div class="card-sy">
+    @if (Model.Expenses.Count == 0)
+    {
+        <div class="empty-state">
+            <i class="bi bi-receipt-cutoff"></i>
+            <div>هنوز هزینه‌ای ثبت نشده است.</div>
+            @if (canManage)
+            {
+                <a asp-action="Create" class="btn btn-primary btn-sm mt-2">ثبت اولین هزینه</a>
+            }
+        </div>
+    }
+    else
+    {
+        <div class="table-responsive">
+            <table class="table-sy">
+                <thead>
+                    <tr>
+                        <th>عنوان</th>
+                        <th>دسته</th>
+                        <th>مبلغ</th>
+                        <th>تاریخ</th>
+                        <th>وضعیت</th>
+                        <th>عملیات</th>
+                    </tr>
+                </thead>
+                <tbody>
+                @foreach (var exp in Model.Expenses)
+                {
+                    <tr>
+                        <td>@exp.Title</td>
+                        <td>@exp.CategoryFa</td>
+                        <td>@exp.Amount.ToString("#,0")</td>
+                        <td>@exp.DateJalali</td>
+                        <td><span class="status-badge @exp.BadgeClass">@exp.StatusFa</span></td>
+                        <td class="actions-cell">
+                            @if (exp.StatusKey == "PendingApproval" && Model.CanApprove)
+                            {
+                                <form method="post" asp-action="Approve" class="d-inline">
+                                    @Html.AntiForgeryToken()
+                                    <input type="hidden" name="id" value="@exp.Id" />
+                                    <input type="hidden" name="approve" value="true" />
+                                    <button type="submit" class="btn btn-sm btn-outline-success" title="تأیید"><i class="bi bi-check-lg"></i></button>
+                                </form>
+                                <form method="post" asp-action="Approve" class="d-inline">
+                                    @Html.AntiForgeryToken()
+                                    <input type="hidden" name="id" value="@exp.Id" />
+                                    <input type="hidden" name="approve" value="false" />
+                                    <button type="submit" class="btn btn-sm btn-outline-danger" title="رد"><i class="bi bi-x-lg"></i></button>
+                                </form>
+                            }
+                            @if (exp.StatusKey == "Approved" && canManage)
+                            {
+                                <form method="post" asp-action="Pay" class="d-inline">
+                                    @Html.AntiForgeryToken()
+                                    <input type="hidden" name="id" value="@exp.Id" />
+                                    <button type="submit" class="btn btn-sm btn-outline-primary" title="ثبت پرداخت"><i class="bi bi-cash-coin"></i> پرداخت</button>
+                                </form>
+                            }
+                        </td>
+                    </tr>
+                }
+                </tbody>
+            </table>
+        </div>
+        <div class="p-3 text-muted small">
+            <i class="bi bi-list-ol"></i> @Model.TotalCount هزینه — صفحه @Model.Page از @Math.Max(1, Model.TotalPages)
+        </div>
+    }
+</div>

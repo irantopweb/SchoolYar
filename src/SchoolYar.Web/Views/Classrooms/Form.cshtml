@@ -1,0 +1,51 @@
+@model ClassroomFormViewModel
+@{
+    var isEdit = Model.Id is not null;
+    ViewData["Title"] = isEdit ? "ویرایش کلاس" : "ثبت کلاس جدید";
+    ViewData["PageDescription"] = "نام کلاس باید در هر سال تحصیلی یکتا باشد";
+}
+<div class="row"><div class="col-lg-6"><div class="card-sy p-4">
+    <form method="post" asp-action="@(isEdit ? "Edit" : "Create")" asp-route-id="@Model.Id" data-dirty-guard>
+        @Html.AntiForgeryToken()
+        @if (isEdit)
+        {
+            <input type="hidden" name="Id" value="@Model.Id" />
+        }
+        <div asp-validation-summary="ModelOnly" class="alert alert-danger small"></div>
+        <div class="mb-3">
+            <label asp-for="Name" class="form-label">نام کلاس<span class="required-star">*</span></label>
+            <input asp-for="Name" class="form-control" placeholder="هفتم الف" />
+            <span asp-validation-for="Name" class="text-danger small"></span>
+        </div>
+        <div class="row g-3">
+            <div class="col-md-6">
+                <label asp-for="GradeLevel" class="form-label">پایه تحصیلی<span class="required-star">*</span></label>
+                <input asp-for="GradeLevel" class="form-control" />
+                <span asp-validation-for="GradeLevel" class="text-danger small"></span>
+            </div>
+            <div class="col-md-6">
+                <label asp-for="Capacity" class="form-label">ظرفیت<span class="required-star">*</span></label>
+                <input asp-for="Capacity" class="form-control" />
+                <span asp-validation-for="Capacity" class="text-danger small"></span>
+            </div>
+            <div class="col-md-6">
+                <label asp-for="AcademicYearId" class="form-label">سال تحصیلی<span class="required-star">*</span></label>
+                <select asp-for="AcademicYearId" asp-items="Model.YearOptions" class="form-select">
+                    <option value="">— انتخاب سال —</option>
+                </select>
+                <span asp-validation-for="AcademicYearId" class="text-danger small"></span>
+            </div>
+            <div class="col-md-6">
+                <label asp-for="TeacherUserId" class="form-label">آموزش‌دهنده مسئول</label>
+                <select asp-for="TeacherUserId" asp-items="Model.TeacherOptions" class="form-select">
+                    <option value="">— انتخاب نشده —</option>
+                </select>
+            </div>
+        </div>
+        <div class="mt-4 d-flex gap-2">
+            <button type="submit" class="btn btn-primary"><i class="bi bi-check-lg"></i> ذخیره</button>
+            <a asp-action="Index" class="btn btn-link">انصراف</a>
+        </div>
+    </form>
+</div></div></div>
+@section Scripts { <partial name="_ValidationScriptsPartial" /> }

@@ -98,4 +98,60 @@ public class AcademicYearsController(SchoolYarDbContext db, IAuditService auditS
         TempData["Success"] = "سال تحصیلی ثبت شد.";
         return RedirectToAction(nameof(Index));
     }
+    [HttpGet]
+    [HasPermission(Permissions.AcademicYearManage)]
+    public async Task<IActionResult> Edit(Guid id)
+    {
+        var year = await db.AcademicYears.FirstOrDefaultAsync(y => y.Id == id);
+        if (year is null) return NotFound();
+        var model = new AcademicYearFormViewModel
+        {
+            Id = year.Id,
+            Title = year.Title,
+            StartDateJalali = PersianDateHelper.ToJalaliString(year.StartDate),
+            EndDateJalali = PersianDateHelper.ToJalaliString(year.EndDate),
+            IsCurrent = year.IsCurrent,
+        };
+        return View("Form", model);
+    }
+
+    [HttpPost]
+    [HasPermission(Permissions.AcademicYearManage)]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> Edit(Guid id, AcademicYearFormViewModel model)
+    {
+        if (id != model.Id) return NotFound();
+        var year = await db.AcademicYears.FirstOrDefaultAsync(y => y.Id == id);
+        if (year is null) return NotFound();
+
+        if (!PersianDateHelper.TryParseJalali(model.StartDateJalali, out var start) ||
+            !PersianDateHelper.TryParseJalali(model.EndDateJalali, out var end) || end <= start)
+        {
+            ModelState.AddModelError(nameof(model.EndDateJalali), "بازه تاریخ معتبر نیست (پایان باید بعد از شروع باشد).");
+            return View("Form", model);
+        }
+
+        var startJalaliYear = int.Parse(PersianDateHelper.ToJalaliString(start).Split('/')[0]);
+        if (await db.AcademicYears.IgnoreQueryFilters().AnyAsync(y => y.SchoolId == year.SchoolId && y.StartJalaliYear == startJalaliYear && y.Id != id))
+        {
+            ModelState.AddModelError(nameof(model.StartDateJalali), "سال تحصیلی با همین سال شروع قبلاً ثبت شده است.");
+            return View("Form", model);
+        }
+
+        var before = new { year.Title, year.StartDate, year.EndDate, year.IsCurrent };
+        year.Title = model.Title.Trim();
+        year.StartJalaliYear = startJalaliYear;
+        year.StartDate = PersianDateHelper.JalaliToUtc(start);
+        year.EndDate = PersianDateHelper.JalaliToUtc(end);
+        if (model.IsCurrent && !year.IsCurrent)
+            await db.AcademicYears.Where(y => y.SchoolId == year.SchoolId && y.IsCurrent && y.Id != id)
+                .ExecuteUpdateAsync(s => s.SetProperty(y => y.IsCurrent, false));
+        year.IsCurrent = model.IsCurrent;
+        await db.SaveChangesAsync();
+        await auditService.LogAsync(nameof(AcademicYear), id.ToString(), AuditAction.Update,
+            AuditService.Diff(before, new { year.Title, year.StartDate, year.EndDate, year.IsCurrent }),
+            summaryFa: "سال تحصیلی ویرایش شد.");
+        TempData["Success"] = "تغییرات سال تحصیلی ذخیره شد.";
+        return RedirectToAction(nameof(Index));
+    }
 }

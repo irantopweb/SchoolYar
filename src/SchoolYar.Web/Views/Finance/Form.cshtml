@@ -1,0 +1,55 @@
+@model InvoiceFormViewModel
+@{
+    ViewData["Title"] = "صدور صورت‌حساب شهریه";
+    ViewData["PageDescription"] = "با تعیین مبلغ و تعداد اقساط، صورت‌حساب و اقساط خودکار ایجاد می‌شود";
+}
+<div class="row">
+    <div class="col-lg-7">
+        <div class="card-sy p-4">
+            <form method="post" asp-action="Create" data-dirty-guard>
+                @Html.AntiForgeryToken()
+                <div asp-validation-summary="ModelOnly" class="alert alert-danger small"></div>
+                <div class="row g-3">
+                    <div class="col-md-8">
+                        <label asp-for="StudentId" class="form-label">دانش‌آموز<span class="required-star">*</span></label>
+                        <select asp-for="StudentId" asp-items="Model.StudentOptions" class="form-select">
+                            <option value="">— انتخاب دانش‌آموز —</option>
+                        </select>
+                        <span asp-validation-for="StudentId" class="text-danger small"></span>
+                    </div>
+                    <div class="col-md-4">
+                        <label asp-for="AcademicYearId" class="form-label">سال تحصیلی</label>
+                        <select asp-for="AcademicYearId" asp-items="Model.YearOptions" class="form-select"></select>
+                    </div>
+                    <div class="col-md-4">
+                        <label asp-for="TotalAmount" class="form-label">مجموع شهریه (ریال)<span class="required-star">*</span></label>
+                        <input asp-for="TotalAmount" type="number" min="0" step="1" class="form-control" />
+                        <span asp-validation-for="TotalAmount" class="text-danger small"></span>
+                    </div>
+                    <div class="col-md-4">
+                        <label asp-for="InstallmentCount" class="form-label">تعداد اقساط<span class="required-star">*</span></label>
+                        <input asp-for="InstallmentCount" type="number" min="1" max="12" class="form-control" />
+                        <span asp-validation-for="InstallmentCount" class="text-danger small"></span>
+                        <div class="form-hint">اقساط ماهانه از سررسید قسط اول</div>
+                    </div>
+                    <div class="col-md-4">
+                        <label asp-for="FirstDueDateJalali" class="form-label">سررسید قسط اول (شمسی)</label>
+                        <input asp-for="FirstDueDateJalali" class="form-control" data-pdatepicker placeholder="1404/09/20" />
+                        <span asp-validation-for="FirstDueDateJalali" class="text-danger small"></span>
+                    </div>
+                    <div class="col-12">
+                        <label asp-for="Description" class="form-label">توضیح</label>
+                        <input asp-for="Description" class="form-control" maxlength="500" placeholder="مثلاً شهریه ترم اول" />
+                    </div>
+                </div>
+                <div class="mt-4 d-flex gap-2">
+                    <button type="submit" class="btn btn-primary"><i class="bi bi-check-lg"></i> صدور صورت‌حساب</button>
+                    <a asp-action="Index" class="btn btn-link">انصراف</a>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+@section Scripts {
+    <partial name="_ValidationScriptsPartial" />
+}

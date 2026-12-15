@@ -1,11 +1,15 @@
 @model AcademicYearFormViewModel
 @{
-    ViewData["Title"] = "سال تحصیلی جدید";
+    ViewData["Title"] = Model.Id is not null ? "ویرایش سال تحصیلی" : "سال تحصیلی جدید";
     ViewData["PageDescription"] = "بازه سال تحصیلی به‌صورت شمسی وارد می‌شود";
 }
 <div class="row"><div class="col-lg-6"><div class="card-sy p-4">
-    <form method="post" asp-action="Create">
+    <form method="post" asp-action="@(Model.Id is not null ? "Edit" : "Create")" asp-route-id="@Model.Id">
         @Html.AntiForgeryToken()
+        @if (Model.Id is not null)
+        {
+            <input type="hidden" name="Id" value="@Model.Id" />
+        }
         <div asp-validation-summary="ModelOnly" class="alert alert-danger small"></div>
         <div class="mb-3">
             <label asp-for="Title" class="form-label">عنوان<span class="required-star">*</span></label>

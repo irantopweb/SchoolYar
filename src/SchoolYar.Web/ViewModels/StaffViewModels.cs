@@ -37,4 +37,9 @@ public class StaffFormViewModel
 
     [Display(Name = "تاریخ شروع به کار (شمسی)")]
     public string? HireDateJalali { get; set; }
+
+    public Guid? Id { get; set; }
+
+    [Display(Name = "فعال")]
+    public bool IsActive { get; set; } = true;
 }

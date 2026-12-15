@@ -1,0 +1,85 @@
+@model ScoreEntryViewModel
+@using SchoolYar.Domain.Security
+@using SchoolYar.Domain.Services
+@inject SchoolYar.Infrastructure.Services.IPermissionEvaluator PermEval
+@{
+    ViewData["Title"] = "ثبت نمرات";
+    ViewData["PageDescription"] = $"{Model.Exam.Title} — {Model.Exam.Subject} — {Model.ClassName}";
+    var userId = User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value;
+    var activeRole = User.FindFirst("active_role")?.Value;
+    var perms = Guid.TryParse(userId, out var pid) ? await PermEval.GetEffectivePermissionsAsync(pid, activeRole) : new HashSet<string>();
+    bool Can(string p) => perms.Contains("*") || perms.Contains(p);
+    var canManage = Can(Permissions.GradingManage);
+}
+
+<div class="card-sy p-3 mb-3">
+    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2">
+        <div>
+            <h6 class="mb-1">@Model.Exam.Title</h6>
+            <span class="text-muted small">
+                @Model.Exam.Subject — @Model.ClassName —
+                @PersianDateHelper.ToJalaliString(Model.Exam.Date) — نمره کامل @Model.Exam.MaxScore.ToString("0.#")
+            </span>
+        </div>
+        <div class="text-center">
+            <div class="stat-value @(Model.AveragePercent >= 70 ? "text-success" : Model.AveragePercent >= 50 ? "text-warning" : "text-danger")">
+                @Model.AveragePercent.ToString("0.#")٪
+            </div>
+            <div class="stat-label">میانگین کلاس (@Model.ScoredCount نمره)</div>
+        </div>
+    </div>
+</div>
+
+@if (Model.Rows.Count == 0)
+{
+    <div class="card-sy"><div class="empty-state"><i class="bi bi-people"></i> دانش‌آموز فعالی در این کلاس وجود ندارد.</div></div>
+}
+else
+{
+    <form method="post" asp-action="SaveScores" data-dirty-guard>
+        @Html.AntiForgeryToken()
+        <input type="hidden" name="ExamId" value="@Model.Exam.Id" />
+        <div class="card-sy">
+            <div class="table-responsive">
+                <table class="table-sy">
+                    <thead>
+                        <tr>
+                            <th>دانش‌آموز</th>
+                            <th>شماره پرونده</th>
+                            <th style="width:130px">نمره (۰ تا @Model.Exam.MaxScore.ToString("0.#"))</th>
+                            <th>یادداشت</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                    @for (var i = 0; i < Model.Rows.Count; i++)
+                    {
+                        var row = Model.Rows[i];
+                        <tr>
+                            <td>@row.StudentName</td>
+                            <td><span class="file-number">@row.FileNumber</span></td>
+                            <td>
+                                <input type="hidden" name="Entries[@i].StudentId" value="@row.StudentId" />
+                                <input type="number" name="Entries[@i].ScoreValue"
+                                       value="@(row.ScoreValue?.ToString(System.Globalization.CultureInfo.InvariantCulture))"
+                                       class="form-control form-control-sm" min="0" max="@Model.Exam.MaxScore.ToString(System.Globalization.CultureInfo.InvariantCulture)" step="0.25" />
+                            </td>
+                            <td><input type="text" name="Entries[@i].Comment" value="@row.Comment" class="form-control form-control-sm" maxlength="500" /></td>
+                        </tr>
+                    }
+                    </tbody>
+                </table>
+            </div>
+            @if (canManage)
+            {
+                <div class="p-3">
+                    <button type="submit" class="btn btn-primary"><i class="bi bi-check-lg"></i> ثبت نمرات</button>
+                    <a asp-action="Index" class="btn btn-link">بازگشت</a>
+                </div>
+            }
+            else
+            {
+                <div class="p-3"><a asp-action="Index" class="btn btn-link">بازگشت</a></div>
+            }
+        </div>
+    </form>
+}

@@ -84,6 +84,35 @@
                         </div>
                     </div>
                 }
+                @if (Can(Permissions.AttendanceView))
+                {
+                    <div class="nav-group">
+                        <button class="nav-group-toggle" type="button" aria-expanded="false">
+                            <i class="bi bi-calendar-check"></i><span>عملیات روزانه</span><i class="bi bi-chevron-down group-arrow"></i>
+                        </button>
+                        <div class="nav-group-body">
+                            <a href="/Attendance/Mark" class="nav-subitem" data-key="حضور غیاب ثبت"><i class="bi bi-calendar-check"></i><span>حضور و غیاب</span></a>
+                            <a href="/Attendance/Report" class="nav-subitem" data-key="گزارش حضور غیبت"><i class="bi bi-clipboard-data"></i><span>گزارش حضور</span></a>
+                            @if (Can(Permissions.GradingView))
+                            {
+                                <a href="/Grading" class="nav-subitem" data-key="نمرات امتحانات کارنامه"><i class="bi bi-journal-text"></i><span>نمرات و امتحانات</span></a>
+                                <a href="/ReportCards" class="nav-subitem" data-key="کارنامه نمرات معدل"><i class="bi bi-award"></i><span>کارنامه</span></a>
+                            }
+                        </div>
+                    </div>
+                }
+                @if (Can(Permissions.FinanceView))
+                {
+                    <div class="nav-group">
+                        <button class="nav-group-toggle" type="button" aria-expanded="false">
+                            <i class="bi bi-cash-coin"></i><span>امور مالی</span><i class="bi bi-chevron-down group-arrow"></i>
+                        </button>
+                        <div class="nav-group-body">
+                            <a href="/Finance" class="nav-subitem" data-key="شهریه صورت‌حساب اقساط"><i class="bi bi-receipt"></i><span>شهریه و صورت‌حساب‌ها</span></a>
+                            <a href="/Expenses" class="nav-subitem" data-key="هزینه‌ها"><i class="bi bi-cash-stack"></i><span>هزینه‌ها</span></a>
+                        </div>
+                    </div>
+                }
                 @if (Can(Permissions.StaffView))
                 {
                     <a href="/Staff" class="nav-item" data-key="کارکنان معلمان پرسنل"><i class="bi bi-briefcase"></i><span>کارکنان</span></a>
@@ -181,6 +210,13 @@
                         <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="بستن"></button>
                     </div>
                 }
+                @if (TempData["Warning"] is string warningMsg)
+                {
+                    <div class="alert alert-warning alert-dismissible fade show" role="alert">
+                        <i class="bi bi-exclamation-triangle-fill"></i> @warningMsg
+                        <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="بستن"></button>
+                    </div>
+                }
                 @RenderBody()
             </main>
 
@@ -202,6 +238,7 @@ else
 <script src="~/lib/persian-datepicker/js/persian-date.min.js"></script>
 <script src="~/lib/persian-datepicker/js/persian-datepicker.min.js"></script>
 <script src="~/js/site.js" asp-append-version="true"></script>
+<script src="~/js/persian-digits.js" asp-append-version="true"></script>
 @await RenderSectionAsync("Scripts", required: false)
 </body>
 </html>

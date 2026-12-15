@@ -3,26 +3,34 @@ using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using SchoolYar.Domain.Entities;
+using SchoolYar.Domain.Security;
+using SchoolYar.Domain.Services;
 using SchoolYar.Infrastructure.Data;
 using SchoolYar.Infrastructure.Identity;
+using SchoolYar.Infrastructure.Services;
 using SchoolYar.Web.Security;
 using SchoolYar.Web.ViewModels;
 
 namespace SchoolYar.Web.Controllers;
 
 [Authorize]
-public class DashboardController(SchoolYarDbContext db, UserManager<ApplicationUser> userManager) : Controller
+public class DashboardController(
+    SchoolYarDbContext db,
+    UserManager<ApplicationUser> userManager,
+    IPermissionEvaluator permissionEvaluator) : Controller
 {
-    /// <summary>داشبورد تخصصی بر اساس نقش فعال؛ داده‌ها فقط از پایگاه داده واقعی (بند 11).</summary>
+    /// <summary>داشبورد فرماندهی: شاخص‌های روزانه، نمودارها، اقدامات در انتظار و هشدارهای هوشمند — همه از داده واقعی.</summary>
     public async Task<IActionResult> Index()
     {
         var user = await userManager.GetUserAsync(User);
         var schoolId = CurrentSchoolId();
         var role = user?.ActiveRole ?? string.Empty;
+        var today = PersianDateHelper.TodayInTimeZone();
 
         var model = new DashboardViewModel
         {
             ActiveRole = role,
+            TodayJalali = PersianDateHelper.ToJalaliString(today),
             SchoolName = schoolId is null
                 ? "پلتفرم"
                 : (await db.Schools.Where(s => s.SchoolId == schoolId).Select(s => s.Name).FirstOrDefaultAsync()) ?? "—",
@@ -30,29 +38,93 @@ public class DashboardController(SchoolYarDbContext db, UserManager<ApplicationU
 
         if (schoolId is null)
         {
-            // نمای پلتفرم: تعداد مدارس و فعال‌ها
             model.StudentCount = await db.Students.IgnoreQueryFilters().CountAsync();
             return View(model);
         }
 
         var sid = schoolId.Value;
+        var perms = user is not null
+            ? await permissionEvaluator.GetEffectivePermissionsAsync(user.Id, role)
+            : new HashSet<string>();
+        bool Can(string p) => perms.Contains("*") || perms.Contains(p);
+
         model.StudentCount = await db.Students.CountAsync(s => s.SchoolId == sid && s.Status == StudentStatus.Active);
         model.GuardianCount = await db.Guardians.CountAsync(g => g.SchoolId == sid && g.IsActive);
         model.StaffCount = await db.StaffMembers.CountAsync(s => s.SchoolId == sid && s.IsActive);
-        model.UnreadMessageCount = await db.Messages.CountAsync(m => m.RecipientUserId == user!.Id && !m.IsRead);
-
+        model.UnreadMessageCount = user is null ? 0 : await db.Messages.CountAsync(m => m.RecipientUserId == user.Id && !m.IsRead);
         var currentYear = await db.AcademicYears.Where(y => y.SchoolId == sid && y.IsCurrent).Select(y => y.Id).FirstOrDefaultAsync();
         model.ClassroomCount = await db.Classrooms.CountAsync(c => c.SchoolId == sid && c.IsActive
-            && (!currentYear.Equals(default(Guid)) || c.AcademicYearId == currentYear));
+            && (currentYear.Equals(default(Guid)) || c.AcademicYearId == currentYear));
 
-        // اقدامات موردنیاز: درخواست‌های پذیرش در انتظار بررسی (بند 11.03)
+        await FillAttendanceAsync(sid, today, model);
+        await FillFinanceAsync(sid, today, model, Can);
+        await FillGradingAsync(sid, model, Can);
+        await FillActionsAndAlertsAsync(sid, model, Can);
+
+        return View(model);
+    }
+
+    private async Task FillAttendanceAsync(Guid sid, DateTime today, DashboardViewModel model)
+    {
+        var todayStatuses = await db.AttendanceRecords
+            .Where(a => a.SchoolId == sid && a.Date == today)
+            .Select(a => a.Status).ToListAsync();
+        model.TodayAttendanceRate = todayStatuses.Count > 0 ? AttendanceRules.ComputeAttendanceRate(todayStatuses) : null;
+        model.TodayAbsentCount = todayStatuses.Count(s => s == AttendanceStatus.Absent);
+
+        var daysSinceSat = ((int)today.DayOfWeek - 6 + 7) % 7;
+        var weekStart = today.AddDays(-daysSinceSat);
+        var weekRecords = await db.AttendanceRecords
+            .Where(a => a.SchoolId == sid && a.Date >= weekStart && a.Date <= today)
+            .Select(a => new { a.Date, a.Status }).ToListAsync();
+        var byDate = weekRecords.GroupBy(a => a.Date.Date).ToDictionary(g => g.Key, g => g.Select(x => x.Status).ToList());
+        model.WeeklyAttendance = Enumerable.Range(0, daysSinceSat + 1).Select(offset =>
+        {
+            var d = weekStart.AddDays(offset);
+            var rate = byDate.TryGetValue(d, out var list) ? AttendanceRules.ComputeAttendanceRate(list) : 0;
+            return new ChartSeriesPoint(PersianDateHelper.DayOfWeekFa(d.DayOfWeek), rate);
+        }).ToList();
+    }
+
+    private async Task FillFinanceAsync(Guid sid, DateTime today, DashboardViewModel model, Func<string, bool> can)
+    {
+        model.ShowFinance = can(Permissions.FinanceView);
+        if (!model.ShowFinance) return;
+        var collected = await db.Payments.Where(p => p.SchoolId == sid).SumAsync(p => p.Amount);
+        var billed = await db.TuitionInvoices
+            .Where(i => i.SchoolId == sid && i.Status != InvoiceStatus.Cancelled)
+            .SumAsync(i => i.TotalAmount);
+        model.FinancialReceivable = Math.Max(0, billed - collected);
+        model.DueInstallmentCount = await db.Installments
+            .Where(i => i.SchoolId == sid && i.Status == InstallmentStatus.Pending && i.DueDate >= today && i.DueDate <= today.AddDays(7))
+            .CountAsync();
+        model.PendingApprovalExpenseCount = await db.Expenses
+            .CountAsync(e => e.SchoolId == sid && e.Status == ExpenseStatus.PendingApproval);
+    }
+
+    private async Task FillGradingAsync(Guid sid, DashboardViewModel model, Func<string, bool> can)
+    {
+        model.ShowGrading = can(Permissions.GradingView);
+        if (!model.ShowGrading) return;
+        var scoreData = await db.Scores.Where(s => s.SchoolId == sid)
+            .Select(s => new { Grade = s.Student.Classroom.GradeLevel, s.ScoreValue, Max = s.Exam.MaxScore })
+            .ToListAsync();
+        var gradeNames = new Dictionary<int, string> { [7] = "هفتم", [8] = "هشتم", [9] = "نهم", [10] = "دهم", [11] = "یازدهم", [12] = "دوازدهم" };
+        model.GradePerformances = scoreData.GroupBy(s => s.Grade).OrderBy(g => g.Key)
+            .Select(g => new GradePerformance(
+                gradeNames.TryGetValue(g.Key, out var nm) ? $"پایه {nm}" : $"پایه {g.Key}",
+                Math.Round(g.Average(s => GradingRules.Percentage(s.ScoreValue, s.Max)), 1)))
+            .ToList();
+    }
+
+    private async Task FillActionsAndAlertsAsync(Guid sid, DashboardViewModel model, Func<string, bool> can)
+    {
         var pendingAdmissions = await db.AdmissionRequests
             .Where(a => a.SchoolId == sid && (a.Status == AdmissionStatus.Submitted || a.Status == AdmissionStatus.UnderReview))
-            .OrderBy(a => a.StatusChangedAt)
-            .Take(5)
+            .OrderBy(a => a.StatusChangedAt).Take(3)
             .Select(a => new DashboardActionItem(
                 $"درخواست پذیرش: {a.ApplicantFirstName} {a.ApplicantLastName}",
-                $"وضعیت: {Domain.Entities.AdmissionWorkflow.ToFa(a.Status)} — پایه {a.DesiredGrade}",
+                $"وضعیت: {AdmissionWorkflow.ToFa(a.Status)} — پایه {a.DesiredGrade}",
                 $"/Admissions/Details/{a.Id}",
                 a.Status == AdmissionStatus.Submitted ? "high" : "normal"))
             .ToListAsync();
@@ -60,33 +132,22 @@ public class DashboardController(SchoolYarDbContext db, UserManager<ApplicationU
             .CountAsync(a => a.SchoolId == sid && a.Status != AdmissionStatus.Enrolled && a.Status != AdmissionStatus.Rejected);
         model.MyActions.AddRange(pendingAdmissions);
 
-        if (await HasStudentPermission(user!.Id))
-        {
-            model.StudentsByGrade = await db.Classrooms
-                .Where(c => c.SchoolId == sid && c.IsActive)
-                .GroupJoin(
-                    db.Students.Where(s => s.SchoolId == sid && s.Status == StudentStatus.Active),
-                    c => c.Id, s => s.ClassroomId,
-                    (c, students) => new { c.Name, Count = students.Count() })
-                .Select(x => new ChartSeriesPoint(x.Name, x.Count))
-                .ToListAsync();
+        if (model.TodayAbsentCount > 0 && can(Permissions.AttendanceView))
+            model.MyActions.Add(new DashboardActionItem("پیگیری غیبت امروز", $"{model.TodayAbsentCount} دانش‌آموز امروز غایب بدون توجیه هستند.", "/Attendance/Report", "high"));
+        if (model.PendingApprovalExpenseCount > 0 && can(Permissions.ExpenseApprove))
+            model.MyActions.Add(new DashboardActionItem("تأیید هزینه‌ها", $"{model.PendingApprovalExpenseCount} هزینه در انتظار تأیید شماست.", "/Expenses", "normal"));
+        if (model.DueInstallmentCount > 0 && can(Permissions.FinanceView))
+            model.MyActions.Add(new DashboardActionItem("اقساط در سررسید", $"{model.DueInstallmentCount} قسط شهریه تا یک هفته سررسید می‌شود.", "/Finance", "normal"));
 
-            var weekAgo = DateTime.UtcNow.AddDays(-7);
-            model.AdmissionsTrend = await db.AdmissionRequests
-                .Where(a => a.SchoolId == sid && a.CreatedAt >= weekAgo)
-                .GroupBy(a => a.CreatedAt.Date)
-                .Select(g => new ChartSeriesPoint(g.Key.ToString("MM-dd"), g.Count()))
-                .ToListAsync();
-        }
-
-        return View(model);
-    }
-
-    private async Task<bool> HasStudentPermission(Guid userId)
-    {
-        var role = (await db.Users.Where(u => u.Id == userId).Select(u => u.ActiveRole).FirstOrDefaultAsync()) ?? "";
-        var perms = await db.RolePermissions.Where(rp => rp.Role == role).Select(rp => rp.Permission).ToListAsync();
-        return perms.Contains("student.view");
+        if (model.TodayAbsentCount >= 5)
+            model.SmartAlerts.Add(new DashboardAlert("bi-exclamation-triangle", $"غیبت امروز بالاست ({model.TodayAbsentCount} دانش‌آموز). بررسی و پیگیری توصیه می‌شود.", "/Attendance/Report", "danger"));
+        if (model.DueInstallmentCount > 0)
+            model.SmartAlerts.Add(new DashboardAlert("bi-calendar-event", $"{model.DueInstallmentCount} قسط شهریه تا یک هفته سررسید می‌شود.", "/Finance", "warning"));
+        var weak = model.GradePerformances.Where(g => g.Percentage < 60).OrderBy(g => g.Percentage).FirstOrDefault();
+        if (weak is not null)
+            model.SmartAlerts.Add(new DashboardAlert("bi-graph-down-arrow", $"میانگین عملکرد {weak.GradeName} پایین است ({weak.Percentage}%). نیاز به بررسی آموزشی.", "/Grading", "warning"));
+        if (model.PendingAdmissionCount > 0)
+            model.SmartAlerts.Add(new DashboardAlert("bi-clipboard-plus", $"{model.PendingAdmissionCount} درخواست پذیرش در جریان است.", "/Admissions", "info"));
     }
 
     private Guid? CurrentSchoolId()
