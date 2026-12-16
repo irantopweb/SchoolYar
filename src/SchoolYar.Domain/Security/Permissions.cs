@@ -85,6 +85,7 @@ public static class Permissions
         ],
         [AppRoles.DeputyEducation] =
         [
+            ScheduleManage, ScheduleView,
             StudentView, StudentCreate, StudentEdit, StudentExport,
             GuardianView, GuardianCreate, GuardianEdit,
             ClassroomView, ClassroomManage,

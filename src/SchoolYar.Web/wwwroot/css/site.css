@@ -214,6 +214,8 @@ body {
 }
 .stat-card .stat-value { font-size: 1.4rem; font-weight: 700; line-height: 1.2; }
 .stat-card .stat-label { color: var(--sy-text-muted); font-size: 0.8rem; }
+a.stat-drill { text-decoration: none; color: inherit; transition: transform .12s ease, box-shadow .12s ease; }
+a.stat-drill:hover { transform: translateY(-2px); }
 
 .table-sy { width: 100%; border-collapse: collapse; }
 .table-sy th, .table-sy td {

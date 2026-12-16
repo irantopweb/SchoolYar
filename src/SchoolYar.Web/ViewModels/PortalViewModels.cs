@@ -40,3 +40,12 @@ public class ParentChildDetailViewModel
     public List<ParentGradeRow> Grades { get; set; } = [];
     public List<ParentScheduleRow> Schedule { get; set; } = [];
 }
+
+/// <summary>سطر رستری کلاس (دانش‌آموز + معدل تقریبی).</summary>
+public class RosterRow
+{
+    public Guid StudentId { get; set; }
+    public string Name { get; set; } = string.Empty;
+    public string FileNumber { get; set; } = string.Empty;
+    public decimal Average { get; set; }
+}

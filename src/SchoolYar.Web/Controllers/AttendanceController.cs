@@ -192,6 +192,26 @@ public class AttendanceController(
             }
         }
 
+        // اعلان غیبت بدون توجیه به والدین (از طریق لینک کاربری والد در StudentGuardian)
+        var absentStudentIds = await db.AttendanceRecords
+            .Where(a => a.SchoolId == sid && a.ClassroomId == form.ClassroomId && a.Date == day
+                && AttendanceRules.IsUnexcusedAbsent(a.Status))
+            .Select(a => a.StudentId).ToListAsync();
+        if (absentStudentIds.Count > 0)
+        {
+            var guardianLinks = await db.StudentGuardians
+                .Where(l => absentStudentIds.Contains(l.StudentId) && l.Guardian.UserId != null)
+                .Select(l => new { l.StudentId, GuardianUserId = l.Guardian.UserId!.Value }).ToListAsync();
+            foreach (var g in guardianLinks.GroupBy(x => x.GuardianUserId))
+            {
+                await messageService.SendAsync(sid.Value, g.Key,
+                    "اعلان غیبت دانش‌آموز",
+                    $"در تاریخ {PersianDateHelper.ToJalaliString(day)} غیبت بدون توجیه برای فرزند/فرزندان شما ثبت شد.",
+                    MessageType.Task, "/ParentPortal",
+                    $"attendance-parent-{sid}-{day:yyyyMMdd}-{g.Key}");
+            }
+        }
+
         TempData["Success"] = "حضور و غیاب با موفقیت ثبت شد.";
         return RedirectToAction(nameof(Mark), new { classroomId = form.ClassroomId, date = form.Date });
     }

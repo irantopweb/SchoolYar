@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using SchoolYar.Domain.Entities;
+using SchoolYar.Web.ViewModels;
 using SchoolYar.Domain.Security;
 using SchoolYar.Infrastructure.Data;
 using SchoolYar.Web.Security;
@@ -36,5 +37,29 @@ public class PortalController(SchoolYarDbContext db) : Controller
                 .ToListAsync();
         }
         return View(slots);
+    }
+    [HttpGet]
+    public async Task<IActionResult> Roster(Guid classroomId)
+    {
+        var uid = UserId;
+        var staff = uid is null ? null : await db.StaffMembers.AsNoTracking().FirstOrDefaultAsync(s => s.UserId == uid);
+        if (staff is null) return NotFound();
+        var teaches = await db.ScheduleSlots.AsNoTracking()
+            .AnyAsync(s => s.TeacherStaffId == staff.Id && s.ClassroomId == classroomId);
+        if (!teaches) return NotFound();
+        var classroom = await db.Classrooms.AsNoTracking().FirstOrDefaultAsync(c => c.Id == classroomId);
+        ViewData["ClassName"] = classroom?.Name;
+        var students = await db.Students.AsNoTracking().Where(s => s.ClassroomId == classroomId)
+            .OrderBy(s => s.FileNumber)
+            .Select(s => new RosterRow { StudentId = s.Id, Name = s.FirstName + " " + s.LastName, FileNumber = s.FileNumber })
+            .ToListAsync();
+        var avgs = await (from sc in db.Scores.AsNoTracking()
+                          join e in db.Exams.AsNoTracking() on sc.ExamId equals e.Id
+                          join st in db.Students.AsNoTracking() on sc.StudentId equals st.Id
+                          where st.ClassroomId == classroomId
+                          group new { sc.ScoreValue, e.MaxScore } by sc.StudentId into g
+                          select new { StudentId = g.Key, Avg = Math.Round(g.Sum(x => x.MaxScore == 0 ? 0 : x.ScoreValue / x.MaxScore) / g.Count() * 20, 1) }).ToListAsync();
+        foreach (var s in students) s.Average = avgs.FirstOrDefault(a => a.StudentId == s.StudentId)?.Avg ?? 0;
+        return View(students);
     }
 }

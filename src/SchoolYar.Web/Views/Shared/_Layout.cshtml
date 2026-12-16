@@ -118,6 +118,10 @@
                 {
                     <a href="/ParentPortal" class="nav-item" data-key="پنل والدین"><i class="bi bi-people"></i><span>پنل والدین</span></a>
                 }
+                @if (activeRole == AppRoles.Student)
+                {
+                    <a href="/StudentPortal" class="nav-item" data-key="پنل دانش‌آموز"><i class="bi bi-backpack"></i><span>پنل دانش‌آموز</span></a>
+                }
                 @if (Can(Permissions.FinanceView))
                 {
                     <div class="nav-group">

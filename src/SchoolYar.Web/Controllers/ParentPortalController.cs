@@ -67,7 +67,7 @@ public class ParentPortalController(SchoolYarDbContext db) : Controller
                             select new ParentGradeRow { Subject = e.Subject, ExamTitle = e.Title, Score = sc.ScoreValue, MaxScore = e.MaxScore }).ToListAsync();
         model.Grades = grades;
         if (grades.Count > 0)
-            model.AverageScore = Math.Round(grades.Sum(g => g.MaxScore == 0 ? 0 : g.Score / g.MaxScore) / grades.Count * 20, 2);
+            model.AverageScore = PortalRules.AverageFrom20(grades.Select(g => (g.Score, g.MaxScore)));
 
         var att = await db.AttendanceRecords.AsNoTracking().Where(a => a.StudentId == id)
             .GroupBy(a => a.Status.ToString()).Select(g => new { g.Key, C = g.Count() }).ToListAsync();

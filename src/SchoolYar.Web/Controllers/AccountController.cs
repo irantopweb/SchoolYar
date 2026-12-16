@@ -59,6 +59,13 @@ public class AccountController(
         // محافظت در برابر Open Redirect (بند 07.09)
         if (!string.IsNullOrWhiteSpace(model.ReturnUrl) && Url.IsLocalUrl(model.ReturnUrl))
             return Redirect(model.ReturnUrl);
+        var portalRoles = await db.UserSchoolRoles.IgnoreQueryFilters()
+            .Where(r => r.UserId == user.Id && r.IsActive)
+            .Select(r => r.Role).Distinct().ToListAsync();
+        if (portalRoles.Contains(SchoolYar.Domain.Security.AppRoles.Student))
+            return RedirectToAction("Index", "StudentPortal");
+        if (portalRoles.Contains(SchoolYar.Domain.Security.AppRoles.Parent))
+            return RedirectToAction("Index", "ParentPortal");
         return RedirectToAction("Index", "Dashboard");
     }
 

@@ -7,6 +7,15 @@
 }
 <div class="card-sy p-3">
     <h6 class="mb-3"><i class="bi bi-person-video3"></i> پنل معلم@(teacherName is null ? "" : " — " + teacherName)</h6>
+    @if (Model.Any())
+    {
+        <div class="d-flex gap-2 flex-wrap mb-3">
+            @foreach (var cl in Model.Select(s => s.Classroom).Distinct())
+            {
+                <a href="/Portal/Roster?classroomId=@cl.Id" class="btn btn-sm btn-outline-secondary"><i class="bi bi-people"></i> رستری @cl.Name</a>
+            }
+        </div>
+    }
     @if (teacherName is null)
     {
         <div class="empty-state">برای این حساب پروفایل کارمندی/آموزشی یافت نشد.</div>
