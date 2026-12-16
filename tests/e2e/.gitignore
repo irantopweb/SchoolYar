@@ -3,3 +3,6 @@ test-results/
 playwright-report/
 screenshots/
 .auth/
+.auth-e2e/
+_e2e_out.log
+_e2e_err.log

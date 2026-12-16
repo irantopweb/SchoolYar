@@ -7,7 +7,9 @@ namespace SchoolYar.Infrastructure.Services;
 /// <summary>پیاده‌سازی ICurrentUser از روی هویت درخواست HTTP جاری.</summary>
 public class HttpCurrentUser(IHttpContextAccessor httpContextAccessor) : ICurrentUser
 {
-    private readonly ClaimsPrincipal? _principal = httpContextAccessor.HttpContext?.User;
+    // خواندن پرنسیپال در هر دسترسی: capture در سازنده ممکن است هویت null/قدیمی باشد
+    // اگر سرویس پیش از میدل‌ور authenticate ساخته شود (ریشهٔ باگ 2601 پیام‌ها).
+    private ClaimsPrincipal? _principal => httpContextAccessor.HttpContext?.User;
 
     public Guid? UserId
     {

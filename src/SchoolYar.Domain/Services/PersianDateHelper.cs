@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Text.RegularExpressions;
 
 namespace SchoolYar.Domain.Services;
 
@@ -12,16 +13,31 @@ public static class PersianDateHelper
 
     public static CultureInfo FaIr => new("fa-IR");
 
-    /// <summary>تبدیل تاریخ شمسی «1404/09/22» به تاریخ میلادی (بدون زمان).</summary>
+    /// <summary>تبدیل ارقام فارسی (۰-۹) و هندی-عربی (٠-٩) به ASCII؛ ورودی کلاینت/موبایل ممکن است ارقام محلی داشته باشد.</summary>
+    private static string NormalizeDigits(string input)
+    {
+        var sb = new System.Text.StringBuilder(input.Length);
+        foreach (var ch in input)
+        {
+            if (ch >= '۰' && ch <= '۹') sb.Append((char)('0' + (ch - '۰')));
+            else if (ch >= '٠' && ch <= '٩') sb.Append((char)('0' + (ch - '٠')));
+            else sb.Append(ch);
+        }
+        return sb.ToString();
+    }
+
+    /// <summary>تبدیل تاریخ شمسی «1404/09/22» به تاریخ میلادی (بدون زمان). ارقام فارسی/عربی نیز پذیرفته می‌شوند.</summary>
     public static bool TryParseJalali(string? input, out DateTime gregorian)
     {
         gregorian = default;
         if (string.IsNullOrWhiteSpace(input)) return false;
-        var parts = input.Trim().Replace('/', '-').Replace(' ', '-').Split('-', StringSplitOptions.RemoveEmptyEntries);
+        var normalized = NormalizeDigits(input.Trim());
+        var parts = normalized.Replace('/', '-').Replace(' ', '-').Split('-', StringSplitOptions.RemoveEmptyEntries);
         if (parts.Length != 3) return false;
         if (!int.TryParse(parts[0], out var jy) || !int.TryParse(parts[1], out var jm) || !int.TryParse(parts[2], out var jd))
             return false;
-        if (jm is < 1 or > 12 || jd is < 1 or > 31 || jy is < 1000 or > 1600) return false;
+        // بازهٔ سال واقع‌بینانه برای عملیات مدرسه: ۱۳۰۰–۱۵۰۰ (رد کردن سال‌های غیرممکن مثل ۷۸۴)
+        if (jm is < 1 or > 12 || jd is < 1 or > 31 || jy is < 1300 or > 1500) return false;
         try
         {
             // اعتبارسنجی روز بر اساس تعداد روزهای واقعی آن ماه (اسفند در سال کبیسه)
@@ -34,6 +50,43 @@ public static class PersianDateHelper
         {
             return false;
         }
+    }
+
+    /// <summary>
+    /// پارس فقط-ISO میلادی (yyyy-MM-dd یا yyyy/MM/dd با سال ۱۹۰۰–۲۱۰۰ میلادی).
+    /// جایگزین <see cref="DateTime.TryParse"/> عمومی می‌شود تا سال‌های غیرممکن (مثل ۷۸۴)
+    /// و قالب‌های مبهم پذیرفته نشوند.
+    /// </summary>
+    public static bool TryParseGregorianIsoDay(string? input, out DateTime gregorian)
+    {
+        gregorian = default;
+        if (string.IsNullOrWhiteSpace(input)) return false;
+        var normalized = NormalizeDigits(input.Trim());
+        if (!Regex.IsMatch(normalized, @"^\d{4}[-/.]\d{1,2}[-/.]\d{1,2}$")) return false;
+        var iso = normalized.Replace('/', '-').Replace('.', '-');
+        if (!DateTime.TryParseExact(iso, "yyyy-M-d", CultureInfo.InvariantCulture, DateTimeStyles.None, out var parsed))
+            return false;
+        // توجه: این بازه «میلادی» است (نه شمسی) — عملیات مدرسه در سدهٔ ۲۰–۲۱ میلادی
+        if (parsed.Year is < 1900 or > 2100) return false;
+        gregorian = parsed.Date;
+        return true;
+    }
+
+    /// <summary>
+    /// حل ورودی تاریخ کاربر (شمسی در اولویت، سپس ISO میلادی سخت‌گیرانه) به «روز تقویمی».
+    /// ورودی خالی = امروز منطقهٔ زمانی مدرسه (موفق)؛ ورودی غیرخالیِ نامعتبر = ناموفق (خطای صریح).
+    /// </summary>
+    public static bool TryResolveCalendarDay(string? input, out DateTime day)
+    {
+        day = default;
+        if (string.IsNullOrWhiteSpace(input))
+        {
+            day = TodayInTimeZone();
+            return true;
+        }
+        if (TryParseJalali(input, out var jalali)) { day = jalali.Date; return true; }
+        if (TryParseGregorianIsoDay(input, out var iso)) { day = iso; return true; }
+        return false;
     }
 
     /// <summary>تبدیل میلادی به رشته شمسی «1404/09/22».</summary>

@@ -21,6 +21,7 @@
             <div>
                 <div class="stat-value @(Model.TodayAttendanceRate is >= 85 ? "text-success" : Model.TodayAttendanceRate is >= 70 ? "text-warning" : "")">@rateText</div>
                 <div class="stat-label">حضور امروز</div>
+                <div class="small @(Model.TodayAttendanceState == TodayAttendanceState.Complete ? "text-success" : Model.TodayAttendanceState == TodayAttendanceState.Partial ? "text-warning" : "text-muted")" style="font-size:.72rem">@Model.TodayAttendanceDetail</div>
             </div>
         </a>
     </div>
@@ -89,7 +90,7 @@
 <div class="row g-3 mb-3">
     <div class="col-lg-6">
         <div class="card-sy p-3 h-100">
-            <h6 class="mb-3"><i class="bi bi-stars"></i> دستیار هوشمند مدیر</h6>
+            <h6 class="mb-3"><i class="bi bi-bell"></i> هشدارهای هوشمند</h6>
             @if (Model.SmartAlerts.Count == 0)
             {
                 <div class="empty-state py-4"><i class="bi bi-check2-circle"></i> هشداری وجود ندارد؛ اوضاع عادی است.</div>
@@ -108,7 +109,8 @@
     </div>
     <div class="col-lg-6">
         <div class="card-sy p-3 h-100">
-            <h6 class="mb-3"><i class="bi bi-graph-up"></i> عملکرد آموزشی پایه‌ها</h6>
+            <h6 class="mb-1"><i class="bi bi-graph-up"></i> عملکرد آموزشی پایه‌ها</h6>
+            <div class="text-muted small mb-3" style="font-size:.75rem">@Model.GradingBasis</div>
             @if (!Model.ShowGrading || Model.GradePerformances.Count == 0)
             {
                 <div class="empty-state py-4"><i class="bi bi-graph-up"></i> نمره‌ای ثبت نشده یا دسترسی ندارید.</div>

@@ -24,14 +24,6 @@ public class AttendanceController(
     private Guid? UserId =>
         Guid.TryParse(User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value, out var id) ? id : null;
 
-    /// <summary>تبدیل ورودی تاریخ (شمسی یا میلادی) به «روز تقویمی»؛ خالی = امروز مدرسه.</summary>
-    private static DateTime ResolveDay(string? input)
-    {
-        if (PersianDateHelper.TryParseJalali(input, out var jalali)) return jalali.Date;
-        if (DateTime.TryParse(input, out var g)) return g.Date;
-        return PersianDateHelper.TodayInTimeZone();
-    }
-
     // ---------- صفحه ثبت حضور ----------
     [HttpGet]
     [HasPermission(Permissions.AttendanceView)]
@@ -39,7 +31,12 @@ public class AttendanceController(
     {
         var sid = SchoolId;
         if (sid is null) return NotFound();
-        var day = ResolveDay(date);
+        DateTime day;
+        if (!PersianDateHelper.TryResolveCalendarDay(date, out day))
+        {
+            day = PersianDateHelper.TodayInTimeZone();
+            TempData["Error"] = "تاریخ واردشده معتبر نیست. لطفاً از قالب شمسی مانند ۱۴۰۵/۰۹/۲۵ استفاده کنید.";
+        }
 
         var classrooms = await db.Classrooms
             .Where(c => c.SchoolId == sid && c.IsActive)
@@ -114,7 +111,11 @@ public class AttendanceController(
             return RedirectToAction(nameof(Mark));
         }
 
-        var day = ResolveDay(form.Date);
+        if (!PersianDateHelper.TryResolveCalendarDay(form.Date, out var day))
+        {
+            TempData["Error"] = "تاریخ واردشده معتبر نیست؛ حضور و غیاب ثبت نشد. لطفاً از قالب شمسی مانند ۱۴۰۵/۰۹/۲۵ استفاده کنید.";
+            return RedirectToAction(nameof(Mark), new { classroomId = form.ClassroomId });
+        }
 
         // فقط دانش‌آموزان فعال همان کلاس قابل ثبت‌اند (جلوگیری از تزریق)
         var students = await db.Students
@@ -193,9 +194,11 @@ public class AttendanceController(
         }
 
         // اعلان غیبت بدون توجیه به والدین (از طریق لینک کاربری والد در StudentGuardian)
+        // توجه: IsUnexcusedAbsent (== Absent) اینجا inline شد چون EF نمی‌تواند متد استاتیک
+        // را به SQL ترجمه کند (باگ ۵۰۰ که E2E فاز ۳ كشف کرد).
         var absentStudentIds = await db.AttendanceRecords
             .Where(a => a.SchoolId == sid && a.ClassroomId == form.ClassroomId && a.Date == day
-                && AttendanceRules.IsUnexcusedAbsent(a.Status))
+                && a.Status == AttendanceStatus.Absent)
             .Select(a => a.StudentId).ToListAsync();
         if (absentStudentIds.Count > 0)
         {
@@ -225,8 +228,12 @@ public class AttendanceController(
         if (sid is null) return NotFound();
 
         var today = PersianDateHelper.TodayInTimeZone();
-        var toDay = ResolveDay(to);
-        var fromDay = string.IsNullOrWhiteSpace(from) ? today.AddDays(-30) : ResolveDay(from);
+        DateTime toDay, fromDay;
+        var rangeValid = true;
+        if (!PersianDateHelper.TryResolveCalendarDay(to, out toDay)) { toDay = today; rangeValid = false; }
+        if (string.IsNullOrWhiteSpace(from)) fromDay = today.AddDays(-30);
+        else if (!PersianDateHelper.TryResolveCalendarDay(from, out fromDay)) { fromDay = today.AddDays(-30); rangeValid = false; }
+        if (!rangeValid) TempData["Error"] = "بازهٔ تاریخ واردشده معتبر نیست؛ بازهٔ پیش‌فرض (۳۰ روز اخیر) اعمال شد.";
         if (fromDay > toDay) (fromDay, toDay) = (toDay, fromDay);
 
         var classrooms = await db.Classrooms

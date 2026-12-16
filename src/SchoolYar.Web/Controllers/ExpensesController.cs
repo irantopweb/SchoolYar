@@ -214,8 +214,9 @@ public class ExpensesController(
 
     private static bool TryParseDay(string? input, out DateTime day)
     {
+        // فقط شمسی یا ISO میلادی سخت‌گیرانه؛ سال‌های غیرممکن (مثل ۷۸۴) و قالب‌های مبهم رد می‌شوند
         if (PersianDateHelper.TryParseJalali(input, out var jalali)) { day = jalali.Date; return true; }
-        if (DateTime.TryParse(input, out var g)) { day = g.Date; return true; }
+        if (PersianDateHelper.TryParseGregorianIsoDay(input, out var iso)) { day = iso; return true; }
         day = PersianDateHelper.TodayInTimeZone();
         return false;
     }

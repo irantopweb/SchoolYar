@@ -1,10 +1,10 @@
 @model List<SchoolYar.Web.ViewModels.RosterRow>
 @{
-    ViewData["Title"] = "رستری کلاس";
+    ViewData["Title"] = "فهرست دانش‌آموزان";
     var className = ViewData["ClassName"] as string;
 }
 <div class="card-sy p-3">
-    <h6 class="mb-3"><i class="bi bi-people"></i> رستری کلاس@(className is null ? "" : " — " + className)</h6>
+    <h6 class="mb-3"><i class="bi bi-people"></i> فهرست دانش‌آموزان@(className is null ? "" : " — " + className)</h6>
     <table class="table table-sy">
         <thead><tr><th>پرونده</th><th>نام</th><th>معدل تقریبی</th></tr></thead>
         <tbody>

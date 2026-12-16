@@ -52,13 +52,15 @@ public class DashboardController(
         model.GuardianCount = await db.Guardians.CountAsync(g => g.SchoolId == sid && g.IsActive);
         model.StaffCount = await db.StaffMembers.CountAsync(s => s.SchoolId == sid && s.IsActive);
         model.UnreadMessageCount = user is null ? 0 : await db.Messages.CountAsync(m => m.RecipientUserId == user.Id && !m.IsRead);
-        var currentYear = await db.AcademicYears.Where(y => y.SchoolId == sid && y.IsCurrent).Select(y => y.Id).FirstOrDefaultAsync();
+        var currentYearInfo = await db.AcademicYears.Where(y => y.SchoolId == sid && y.IsCurrent)
+            .Select(y => new { y.Id, y.Title }).FirstOrDefaultAsync();
+        var currentYear = currentYearInfo?.Id ?? default(Guid);
         model.ClassroomCount = await db.Classrooms.CountAsync(c => c.SchoolId == sid && c.IsActive
             && (currentYear.Equals(default(Guid)) || c.AcademicYearId == currentYear));
 
         await FillAttendanceAsync(sid, today, model);
         await FillFinanceAsync(sid, today, model, Can);
-        await FillGradingAsync(sid, model, Can);
+        await FillGradingAsync(sid, model, Can, currentYear, currentYearInfo?.Title);
         await FillActionsAndAlertsAsync(sid, model, Can);
 
         return View(model);
@@ -66,11 +68,35 @@ public class DashboardController(
 
     private async Task FillAttendanceAsync(Guid sid, DateTime today, DashboardViewModel model)
     {
-        var todayStatuses = await db.AttendanceRecords
+        var todayRecords = await db.AttendanceRecords
             .Where(a => a.SchoolId == sid && a.Date == today)
-            .Select(a => a.Status).ToListAsync();
+            .Select(a => new { a.StudentId, a.ClassroomId, a.Status }).ToListAsync();
+        var todayStatuses = todayRecords.Select(a => a.Status).ToList();
         model.TodayAttendanceRate = todayStatuses.Count > 0 ? AttendanceRules.ComputeAttendanceRate(todayStatuses) : null;
         model.TodayAbsentCount = todayStatuses.Count(s => s == AttendanceStatus.Absent);
+
+        // سه‌وضعیت «ثبت‌نشده / ناقص / کامل» — مبنا: پوشش دانش‌آموزان و کلاس‌های فعال امروز.
+        // این تمایز از «نرخ ٪» مهم است: صفر غیبت با ثبت‌نکردن Today یکی نیستند.
+        var recordedStudents = todayRecords.Select(a => a.StudentId).Distinct().Count();
+        var recordedClassrooms = todayRecords.Select(a => a.ClassroomId).Distinct().Count();
+        if (todayRecords.Count == 0)
+        {
+            model.TodayAttendanceState = TodayAttendanceState.NotRecorded;
+            model.TodayAttendanceDetail = "حضور امروز هنوز ثبت نشده است.";
+        }
+        else if (recordedStudents < model.StudentCount || recordedClassrooms < model.ClassroomCount)
+        {
+            model.TodayAttendanceState = TodayAttendanceState.Partial;
+            model.TodayAttendanceDetail =
+                $"ثبت ناقص: {recordedStudents} از {model.StudentCount} دانش‌آموز و {recordedClassrooms} از {model.ClassroomCount} کلاس.";
+        }
+        else
+        {
+            model.TodayAttendanceState = TodayAttendanceState.Complete;
+            model.TodayAttendanceDetail = model.TodayAbsentCount == 0
+                ? "ثبت کامل امروز — بدون غیبت بدون توجیه."
+                : "ثبت کامل امروز.";
+        }
 
         var daysSinceSat = ((int)today.DayOfWeek - 6 + 7) % 7;
         var weekStart = today.AddDays(-daysSinceSat);
@@ -102,11 +128,22 @@ public class DashboardController(
             .CountAsync(e => e.SchoolId == sid && e.Status == ExpenseStatus.PendingApproval);
     }
 
-    private async Task FillGradingAsync(Guid sid, DashboardViewModel model, Func<string, bool> can)
+    private async Task FillGradingAsync(Guid sid, DashboardViewModel model, Func<string, bool> can, Guid currentYear, string? currentYearTitle)
     {
         model.ShowGrading = can(Permissions.GradingView);
         if (!model.ShowGrading) return;
-        var scoreData = await db.Scores.Where(s => s.SchoolId == sid)
+        // پنجرهٔ محاسبه: فقط امتحان‌های سال تحصیلی جاری (اگر سال جاری تعریف شده باشد)
+        var scoreQuery = db.Scores.Where(s => s.SchoolId == sid);
+        if (currentYear != default(Guid))
+        {
+            scoreQuery = scoreQuery.Where(s => s.Exam.AcademicYearId == currentYear);
+            model.GradingBasis = $"مبنای محاسبه: میانگین همهٔ نمرات امتحان‌های سال تحصیلی «{currentYearTitle}».";
+        }
+        else
+        {
+            model.GradingBasis = "مبنای محاسبه: میانگین همهٔ نمرات ثبت‌شده (سال تحصیلی جاری تعیین نشده است).";
+        }
+        var scoreData = await scoreQuery
             .Select(s => new { Grade = s.Student.Classroom.GradeLevel, s.ScoreValue, Max = s.Exam.MaxScore })
             .ToListAsync();
         var gradeNames = new Dictionary<int, string> { [7] = "هفتم", [8] = "هشتم", [9] = "نهم", [10] = "دهم", [11] = "یازدهم", [12] = "دوازدهم" };
@@ -133,16 +170,19 @@ public class DashboardController(
         model.MyActions.AddRange(pendingAdmissions);
 
         if (model.TodayAbsentCount > 0 && can(Permissions.AttendanceView))
-            model.MyActions.Add(new DashboardActionItem("پیگیری غیبت امروز", $"{model.TodayAbsentCount} دانش‌آموز امروز غایب بدون توجیه هستند.", "/Attendance/Report", "high"));
+            model.MyActions.Add(new DashboardActionItem("پیگیری غیبت امروز",
+                model.TodayAbsentCount >= 5
+                    ? $"{model.TodayAbsentCount} دانش‌آموز امروز غایب بدون توجیه هستند — وضعیت بالا؛ بررسی و پیگیری توصیه می‌شود."
+                    : $"{model.TodayAbsentCount} دانش‌آموز امروز غایب بدون توجیه هستند.",
+                "/Attendance/Report", model.TodayAbsentCount >= 5 ? "high" : "normal"));
         if (model.PendingApprovalExpenseCount > 0 && can(Permissions.ExpenseApprove))
             model.MyActions.Add(new DashboardActionItem("تأیید هزینه‌ها", $"{model.PendingApprovalExpenseCount} هزینه در انتظار تأیید شماست.", "/Expenses", "normal"));
         if (model.DueInstallmentCount > 0 && can(Permissions.FinanceView))
             model.MyActions.Add(new DashboardActionItem("اقساط در سررسید", $"{model.DueInstallmentCount} قسط شهریه تا یک هفته سررسید می‌شود.", "/Finance", "normal"));
 
-        if (model.TodayAbsentCount >= 5)
-            model.SmartAlerts.Add(new DashboardAlert("bi-exclamation-triangle", $"غیبت امروز بالاست ({model.TodayAbsentCount} دانش‌آموز). بررسی و پیگیری توصیه می‌شود.", "/Attendance/Report", "danger"));
-        if (model.DueInstallmentCount > 0)
-            model.SmartAlerts.Add(new DashboardAlert("bi-calendar-event", $"{model.DueInstallmentCount} قسط شهریه تا یک هفته سررسید می‌شود.", "/Finance", "warning"));
+        // هشدارهای تکراری حذف/ادغام شدند:
+        // - «اقساط در سررسید» فقط در اقدامات می‌ماند (هشدار تکراری با همان شرط حذف شد).
+        // - سیگنال غیبت بالا (≥۵) در همان اقدام غیبت ادغام شد (اولویت high).
         var weak = model.GradePerformances.Where(g => g.Percentage < 60).OrderBy(g => g.Percentage).FirstOrDefault();
         if (weak is not null)
             model.SmartAlerts.Add(new DashboardAlert("bi-graph-down-arrow", $"میانگین عملکرد {weak.GradeName} پایین است ({weak.Percentage}%). نیاز به بررسی آموزشی.", "/Grading", "warning"));

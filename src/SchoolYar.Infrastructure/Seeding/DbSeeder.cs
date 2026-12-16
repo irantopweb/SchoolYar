@@ -30,6 +30,9 @@ public class DbSeeder(
         await SeedAcademicYearAsync(school);
         await SeedUsersAndStaffAsync(school);
         await SeedClassroomsAndStudentsAsync(school);
+        // پروفایل واقع‌گرایانه (فقط additive): معلمان و ساعات هفتگی دروس پیش از شبکه هفتگی اعمال شوند
+        if (string.Equals(configuration["Seeding:Profile"], "Realistic", StringComparison.OrdinalIgnoreCase))
+            await SeedRealisticProfileAsync(school);
         await SeedAttendanceAsync(school);
         await SeedFinanceAsync(school);
         await SeedGradingAsync(school);
@@ -560,6 +563,16 @@ public class DbSeeder(
         }
     }
 
+    // ساعات هفتگی دروس در پروفایل واقع‌گرایانه (جایگزین ۴ ساعت یکدست)
+    private static readonly Dictionary<string, int> RealisticWeeklyHours = new()
+    {
+        ["ریاضی"] = 5, ["فارسی"] = 5, ["علوم"] = 4, ["انگلیسی"] = 4,
+        ["عربی"] = 3, ["قرآن"] = 2, ["ورزش"] = 2, ["هنر"] = 1,
+    };
+
+    // هفتهٔ تحصیلی ایران: شنبه تا پنجشنبه (جمعه تعطیل است)
+    private static readonly int[] SchoolDays = { 6, 0, 1, 2, 3, 4 };
+
     private async Task SeedTimetableAsync(School school)
     {
         // Additive: دروس فقط در صورت مفقود بودن ساخته می‌شوند و شبکه هفتگی هر کلاس
@@ -570,23 +583,36 @@ public class DbSeeder(
         foreach (var name in subjectNames)
         {
             if (subjects.Any(s => s.Name == name)) continue;
-            var sub = new Subject { SchoolId = school.SchoolId, Name = name, WeeklyHours = 4, IsActive = true };
+            var sub = new Subject
+            {
+                SchoolId = school.SchoolId,
+                Name = name,
+                WeeklyHours = RealisticWeeklyHours.TryGetValue(name, out var h) ? h : 4,
+                IsActive = true,
+            };
             db.Subjects.Add(sub);
             subjects.Add(sub);
         }
         await db.SaveChangesAsync();
 
-        var staff = await db.StaffMembers.IgnoreQueryFilters()
-            .Where(s => s.SchoolId == school.SchoolId && s.IsActive)
+        // فقط آموزش‌دهندگان (نه همهٔ کارکنان!) — تخصیص واقع‌گرایانهٔ زنگ تدریس
+        var teachers = await db.StaffMembers.IgnoreQueryFilters()
+            .Where(s => s.SchoolId == school.SchoolId && s.IsActive && s.Position == StaffPosition.Teacher)
             .Select(s => s.Id).ToListAsync();
-        if (staff.Count == 0) return;
+        if (teachers.Count == 0)
+            teachers = await db.StaffMembers.IgnoreQueryFilters()
+                .Where(s => s.SchoolId == school.SchoolId && s.IsActive)
+                .Select(s => s.Id).ToListAsync();
+        if (teachers.Count == 0) return;
 
         var classrooms = await db.Classrooms.IgnoreQueryFilters()
             .Where(c => c.SchoolId == school.SchoolId && c.IsActive)
             .Select(c => new { c.Id }).ToListAsync();
 
-        // برای هر (روز،زنگ) بین کلاس‌های مختلف معلم متفاوت Assign می‌شود تا
-        // تداخل آموزش‌دهنده (همان معلم، همزمان در دو کلاس) رخ ندهد.
+        var specialty = BuildSubjectSpecialties(teachers);
+        // اشغال‌شده‌های (روز،زنگ،معلم) — تداخل آموزش‌دهندهٔ همزمان در دو کلاس رخ ندهد
+        var occupied = new HashSet<(int Day, int Period, Guid Teacher)>();
+
         int ci = 0;
         foreach (var cl in classrooms)
         {
@@ -594,26 +620,150 @@ public class DbSeeder(
                 .AnyAsync(s => s.SchoolId == school.SchoolId && s.ClassroomId == cl.Id);
             if (hasSlots) continue;
 
-            for (int day = 0; day <= 5; day++)
+            var rng = new Random(1404 + ci);
+            foreach (var (day, period, subject) in BuildRealisticWeekGrid(subjects, rng))
             {
-                for (int period = 1; period <= 6; period++)
+                var teacher = PickTeacher(teachers, specialty, subject, day, period, occupied, rng);
+                if (teacher is null) continue; // معلم آزاد نیست → زنگ آزاد می‌ماند
+                db.ScheduleSlots.Add(new ScheduleSlot
                 {
-                    var subject = subjects[(day + period) % subjects.Count];
-                    var teacher = staff[(ci + day + period) % staff.Count];
-                    db.ScheduleSlots.Add(new ScheduleSlot
-                    {
-                        SchoolId = school.SchoolId,
-                        ClassroomId = cl.Id,
-                        SubjectId = subject.Id,
-                        TeacherStaffId = teacher,
-                        DayOfWeek = day,
-                        PeriodIndex = period,
-                    });
-                }
+                    SchoolId = school.SchoolId,
+                    ClassroomId = cl.Id,
+                    SubjectId = subject.Id,
+                    TeacherStaffId = teacher.Value,
+                    DayOfWeek = day,
+                    PeriodIndex = period,
+                });
+                occupied.Add((day, period, teacher.Value));
             }
             ci++;
         }
         await db.SaveChangesAsync();
+    }
+
+    /// <summary>
+    /// ساخت شبکه هفتگی هر کلاس بر مبنای ساعات هفتگی دروس: حداکثر یک زنگ از هر درس
+    /// در روز، حداکثر ۶ زنگ در روز؛ مابقی زنگ‌ها آزاد می‌مانند (واقع‌گرایی).
+    /// خروجی با seed ثابت، قطعی است.
+    /// </summary>
+    private static List<(int Day, int Period, Subject Subject)> BuildRealisticWeekGrid(List<Subject> subjects, Random rng)
+    {
+        const int MaxDayPeriods = 6;
+        var byId = subjects.Where(s => s.IsActive).ToDictionary(s => s.Id);
+        var remaining = new Dictionary<Guid, int>();
+        foreach (var sub in byId.Values)
+            remaining[sub.Id] = RealisticWeeklyHours.TryGetValue(sub.Name, out var h) ? h : Math.Min(sub.WeeklyHours, MaxDayPeriods);
+
+        var placed = new List<(int, int, Subject)>();
+        foreach (var day in SchoolDays)
+        {
+            var usedToday = new HashSet<Guid>();
+            var period = 1;
+            foreach (var sub in byId.Values.OrderBy(_ => rng.Next()))
+            {
+                if (period > MaxDayPeriods) break;
+                if (remaining[sub.Id] <= 0 || usedToday.Contains(sub.Id)) continue;
+                placed.Add((day, period, sub));
+                usedToday.Add(sub.Id);
+                remaining[sub.Id]--;
+                period++;
+            }
+        }
+        return placed;
+    }
+    /// <summary>نقشهٔ تخصص درس→معلمان بر مبنای ترتیب فهرست معلمان (ترجیح نرم).</summary>
+    private static Dictionary<string, List<Guid>> BuildSubjectSpecialties(List<Guid> teacherIds)
+    {
+        var plans = new (string Subject, int[] TeacherSlots)[]
+        {
+            ("ریاضی", new[] { 0, 5 }),
+            ("علوم", new[] { 0, 5 }),
+            ("فارسی", new[] { 1, 2 }),
+            ("عربی", new[] { 1 }),
+            ("انگلیسی", new[] { 2, 3 }),
+            ("قرآن", new[] { 3, 1 }),
+            ("هنر", new[] { 4, 3 }),
+            ("ورزش", new[] { 4 }),
+        };
+        var map = new Dictionary<string, List<Guid>>();
+        foreach (var (subjectName, slots) in plans)
+            map[subjectName] = slots.Where(i => i >= 0 && i < teacherIds.Count).Select(i => teacherIds[i]).ToList();
+        return map;
+    }
+
+    /// <summary>انتخاب معلم: ابتدا متخصصین درس (آزاد در آن روز/زنگ)، در نبود آن‌ها هر معلم آزاد.</summary>
+    private static Guid? PickTeacher(
+        List<Guid> teachers, Dictionary<string, List<Guid>> specialty,
+        Subject subject, int day, int period,
+        HashSet<(int Day, int Period, Guid Teacher)> occupied, Random rng)
+    {
+        if (specialty.TryGetValue(subject.Name, out var preferred))
+            foreach (var t in preferred)
+                if (!occupied.Contains((day, period, t))) return t;
+        foreach (var t in teachers.OrderBy(_ => rng.Next()))
+            if (!occupied.Contains((day, period, t))) return t;
+        return null;
+    }
+
+    // ---------- پروفایل واقع‌گرایانه (Seeding:Profile=Realistic) — فقط additive ----------
+    private async Task SeedRealisticProfileAsync(School school)
+    {
+        // ۱) ساعات هفتگی واقع‌گرایانهٔ دروس موجود (به‌روزرسانی، نه حذف)
+        var subjects = await db.Subjects.IgnoreQueryFilters()
+            .Where(s => s.SchoolId == school.SchoolId).ToListAsync();
+        var hoursChanged = 0;
+        foreach (var sub in subjects)
+        {
+            if (RealisticWeeklyHours.TryGetValue(sub.Name, out var hours) && sub.WeeklyHours != hours)
+            {
+                sub.WeeklyHours = hours;
+                hoursChanged++;
+            }
+        }
+        if (hoursChanged > 0) await db.SaveChangesAsync();
+
+        // ۲) افزودن معلمان ۳ تا ۶ (کادر تدریس واقع‌گرایانه برای ۶ کلاس)
+        var teacherPlan = new (string UserName, string First, string Last, string Mobile)[]
+        {
+            ("teacher3", "امیر", "کاویانی", "09120000007"),
+            ("teacher4", "زهرا", "مقدم", "09120000008"),
+            ("teacher5", "سارا", "یاسمی", "09120000009"),
+            ("teacher6", "محمد", "امینی", "09120000010"),
+        };
+        var demoPassword = ResolvePassword("Seeding:DemoPassword");
+        foreach (var plan in teacherPlan)
+        {
+            var user = await EnsureUserAsync(plan.UserName, $"{plan.UserName}@demo-school.example",
+                plan.First, plan.Last, AppRoles.Teacher, school.SchoolId, demoPassword);
+            var exists = await db.StaffMembers.IgnoreQueryFilters()
+                .AnyAsync(s => s.UserId == user.Id && s.SchoolId == school.SchoolId);
+            if (!exists)
+                db.StaffMembers.Add(new StaffMember
+                {
+                    SchoolId = school.SchoolId,
+                    UserId = user.Id,
+                    FirstName = plan.First,
+                    LastName = plan.Last,
+                    Position = StaffPosition.Teacher,
+                    Mobile = plan.Mobile,
+                    HireDate = DateTime.UtcNow.AddYears(-1),
+                    IsActive = true,
+                });
+            var hasRole = await db.UserSchoolRoles.IgnoreQueryFilters()
+                .AnyAsync(r => r.UserId == user.Id && r.SchoolId == school.SchoolId && r.Role == AppRoles.Teacher);
+            if (!hasRole)
+                db.UserSchoolRoles.Add(new UserSchoolRole
+                {
+                    SchoolId = school.SchoolId,
+                    UserId = user.Id,
+                    Role = AppRoles.Teacher,
+                    IsActive = true,
+                });
+        }
+        await db.SaveChangesAsync();
+        logger.LogInformation(
+            "پروفایل واقع‌گرایانه اعمال شد: {HoursChanged} درس به‌روزرسانی ساعات شد؛ {Teachers} معلم افزوده شد.",
+            hoursChanged, teacherPlan.Length);
     }
 
     private async Task SeedPortalAccountsAsync(School school)

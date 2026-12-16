@@ -22,11 +22,15 @@ public class MessageService(SchoolYarDbContext db) : IMessageService
     {
         if (dedupeKey is not null)
         {
-            var exists = await db.Messages.AnyAsync(m => m.DedupeKey == dedupeKey && m.RecipientUserId == recipientUserId);
+            // IgnoreQueryFilters: بررسی یکتایی نباید تحت فیلترهای سراسری قرار گیرد
+            // (ایندکس یکتای خودش فیلتر نمی‌شود)؛ در غیر این صورت پیام موجود
+            // به‌جای skip ایدمپوتن، خطای 2601 ایجاد می‌کند.
+            var exists = await db.Messages.IgnoreQueryFilters()
+                .AnyAsync(m => m.DedupeKey == dedupeKey && m.RecipientUserId == recipientUserId);
             if (exists) return;
         }
 
-        db.Messages.Add(new AppMessage
+        var message = new AppMessage
         {
             SchoolId = schoolId,
             RecipientUserId = recipientUserId,
@@ -37,9 +41,21 @@ public class MessageService(SchoolYarDbContext db) : IMessageService
             LinkUrl = linkUrl,
             CreatedAt = DateTime.UtcNow,
             DedupeKey = dedupeKey,
-        });
-        await db.SaveChangesAsync();
+        };
+        db.Messages.Add(message);
+        try
+        {
+            await db.SaveChangesAsync();
+        }
+        catch (DbUpdateException ex) when (dedupeKey is not null && IsDuplicateKeyViolation(ex))
+        {
+            // رقابت یا باقی‌ماندهٔ tracker: ایندکس یکتا وجود پیام را تأیید می‌کند — skip ایدمپوتن
+            db.Entry(message).State = EntityState.Detached;
+        }
     }
+
+    private static bool IsDuplicateKeyViolation(DbUpdateException ex) =>
+        ex.InnerException is Microsoft.Data.SqlClient.SqlException { Number: 2601 };
 
     public async Task<int> UnreadCountAsync(Guid userId) =>
         await db.Messages.CountAsync(m => m.RecipientUserId == userId && !m.IsRead);

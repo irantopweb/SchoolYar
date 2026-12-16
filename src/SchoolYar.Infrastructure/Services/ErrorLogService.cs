@@ -35,6 +35,13 @@ public class ErrorLogService(SchoolYarDbContext db, Microsoft.Extensions.Logging
 
         try
         {
+            // در مسیر خطا، سایر تغییرات معلق tracker هرگز commit نمی‌شوند؛
+            // آن‌ها را detach کن تا این Save آن‌ها را دوباره flush نکند
+            // (مثلاً insert تکراری پیام که 2601 دوم می‌سازد و لاگ خطا را با خودش rollback می‌کند).
+            foreach (var tracked in db.ChangeTracker.Entries().ToList())
+                if (tracked.State != EntityState.Unchanged && tracked.State != EntityState.Detached)
+                    tracked.State = EntityState.Detached;
+
             db.ErrorLogs.Add(entry);
             await db.SaveChangesAsync();
         }

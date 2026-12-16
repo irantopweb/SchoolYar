@@ -115,6 +115,11 @@
                 observer: true,
                 autoClose: true,
                 initialValue: true,
+                // مقدار input شمسی است («1405-09-25»)؛ بدون این گزینه کتابخانه آن را
+                // میلادی پارس کرده و به شمسی ۷۸۴ بازنویسی می‌کند (باگ تاریخ حضور).
+                initialValueType: 'persian',
+                // ارقام input لاتین بماند تا سمت سرور قابل پارس باشد.
+                persianDigit: false,
             });
         } catch (e) {
             console.warn('datepicker init failed', e);

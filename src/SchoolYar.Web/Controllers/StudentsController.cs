@@ -307,14 +307,11 @@ public class StudentsController(
     // ---------- کمکی‌ها ----------
     private static bool TryParseBirthDate(StudentFormViewModel model, out DateTime utc)
     {
+        // تاریخ تولد فقط شمسی وارد می‌شود؛ fallback میلادیِ عمومی حذف شده
+        // چون رشتهٔ شمسی (مثل ۱۴۰۵/۰۹/۲۵) را به‌عنوان سال میلادی ۱۴۰۵ می‌پذیرفت.
         if (PersianDateHelper.TryParseJalali(model.BirthDateJalali, out var jalali))
         {
             utc = PersianDateHelper.JalaliToUtc(jalali);
-            return true;
-        }
-        if (DateTime.TryParse(model.BirthDateJalali, out var parsed))
-        {
-            utc = parsed;
             return true;
         }
         utc = default;

@@ -15,7 +15,7 @@ export default defineConfig({
         ['html', { outputFolder: 'playwright-report', open: 'never' }],
     ],
     use: {
-        baseURL: 'http://localhost:5007',
+        baseURL: process.env.E2E_BASE_URL || 'http://localhost:5007',
         viewport: { width: 1440, height: 900 },
         locale: 'fa-IR',
         actionTimeout: 15_000,
@@ -40,7 +40,20 @@ export default defineConfig({
             },
             dependencies: ['setup'],
             // تست صفحه ورود فقط در پروژه anonymous اجرا می‌شود (اینجا کاربر لاگین است)
-            testIgnore: /login-page\.spec\.ts/,
+            testIgnore: [/login-page\.spec\.ts/, /phase3-fixes\.spec\.ts/],
+        },
+        {
+            name: 'phase3-setup',
+            testMatch: /auth\.setup\.phase3\.ts/,
+        },
+        {
+            name: 'phase3',
+            use: {
+                ...devices['Desktop Chrome'],
+                storageState: '.auth-e2e/user.json',
+            },
+            dependencies: ['phase3-setup'],
+            testMatch: /phase3-fixes\.spec\.ts/,
         },
     ],
 });

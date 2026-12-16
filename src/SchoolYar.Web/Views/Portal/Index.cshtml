@@ -1,4 +1,4 @@
-@model List<SchoolYar.Domain.Entities.ScheduleSlot>
+@model PortalIndexViewModel
 @using SchoolYar.Domain.Entities
 @{
     ViewData["Title"] = "پنل من";
@@ -7,12 +7,12 @@
 }
 <div class="card-sy p-3">
     <h6 class="mb-3"><i class="bi bi-person-video3"></i> پنل معلم@(teacherName is null ? "" : " — " + teacherName)</h6>
-    @if (Model.Any())
+    @if (Model.Classes.Count > 0)
     {
         <div class="d-flex gap-2 flex-wrap mb-3">
-            @foreach (var cl in Model.Select(s => s.Classroom).Distinct())
+            @foreach (var cl in Model.Classes)
             {
-                <a href="/Portal/Roster?classroomId=@cl.Id" class="btn btn-sm btn-outline-secondary"><i class="bi bi-people"></i> رستری @cl.Name</a>
+                <a href="/Portal/Roster?classroomId=@cl.ClassroomId" class="btn btn-sm btn-outline-secondary"><i class="bi bi-people"></i> فهرست دانش‌آموزان @cl.ClassName@if (cl.SubjectNames.Count > 0) { <text> — <span class="text-muted small">(@string.Join("، ", cl.SubjectNames))</span></text> }</a>
             }
         </div>
     }
@@ -20,7 +20,7 @@
     {
         <div class="empty-state">برای این حساب پروفایل کارمندی/آموزشی یافت نشد.</div>
     }
-    else if (!Model.Any())
+    else if (Model.Slots.Count == 0)
     {
         <div class="empty-state">هنوز زنگی به این آموزش‌دهنده تخصیص داده نشده است.</div>
     }
@@ -32,7 +32,7 @@
                     <tr><th>روز</th><th>زنگ</th><th>درس</th><th>کلاس</th><th>اتاق</th></tr>
                 </thead>
                 <tbody>
-                    @foreach (var s in Model)
+                    @foreach (var s in Model.Slots)
                     {
                         <tr>
                             <td>@TimetableRules.DayFa(s.DayOfWeek)</td>
