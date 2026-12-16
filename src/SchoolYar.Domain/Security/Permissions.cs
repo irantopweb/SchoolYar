@@ -54,12 +54,16 @@ public static class Permissions
     public const string FinanceManage = "finance.manage";
     public const string ExpenseApprove = "expense.approve";
 
+    // برنامه هفتگی و دروس (فاز ۳)
+    public const string ScheduleView = "schedule.view";
+    public const string ScheduleManage = "schedule.manage";
+
     /// <summary>نگاشت پیش‌فرض نقش→مجوزها؛ قابل تغییر از پنل مدیریت (Seed اولیه).</summary>
     public static Dictionary<string, string[]> DefaultRolePermissions => new()
     {
         [AppRoles.SchoolAdmin] =
         [
-            SchoolManage, AcademicYearManage, UserManage, RoleAssign, ErrorPanelView, AuditView,
+            SchoolManage, AcademicYearManage, UserManage, RoleAssign, ErrorPanelView, AuditView, ScheduleManage, ScheduleView,
             StudentView, StudentCreate, StudentEdit, StudentDelete, StudentExport, StudentSensitiveView,
             GuardianView, GuardianCreate, GuardianEdit, GuardianDelete,
             ClassroomView, ClassroomManage,
@@ -70,7 +74,7 @@ public static class Permissions
         ],
         [AppRoles.Principal] =
         [
-            SchoolManage, AcademicYearManage, AuditView,
+            SchoolManage, AcademicYearManage, AuditView, ScheduleManage, ScheduleView,
             StudentView, StudentCreate, StudentEdit, StudentExport, StudentSensitiveView,
             GuardianView, GuardianCreate, GuardianEdit,
             ClassroomView, ClassroomManage,
@@ -93,7 +97,7 @@ public static class Permissions
         ],
         [AppRoles.Teacher] =
         [
-            StudentView, ClassroomView, AttendanceView, AttendanceManage, GradingView, GradingManage,
+            StudentView, ClassroomView, AttendanceView, AttendanceManage, GradingView, GradingManage, ScheduleView,
         ],
         [AppRoles.Counselor] =
         [

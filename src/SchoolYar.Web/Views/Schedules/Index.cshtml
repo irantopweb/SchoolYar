@@ -1,0 +1,69 @@
+@model Dictionary<int, List<SchoolYar.Web.ViewModels.ScheduleCellViewModel>>
+@using Microsoft.AspNetCore.Mvc.Rendering
+@using SchoolYar.Domain.Entities
+@{
+    ViewData["Title"] = "برنامه هفتگی";
+    ViewData["PageDescription"] = "شبکه هفتگی زنگ‌های درسی هر کلاس با آموزش‌دهنده";
+    var classrooms = ViewData["Classrooms"] as List<SelectListItem> ?? [];
+    var selected = ViewData["SelectedClassroomId"] as Guid?;
+    int[] days = [0, 1, 2, 3, 4, 5];
+}
+<div class="card-sy p-3">
+    <div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
+        <h6 class="mb-0"><i class="bi bi-calendar-week"></i> برنامه هفتگی</h6>
+        <form method="get" class="d-flex">
+            <select name="classroomId" class="form-select form-select-sm" onchange="this.form.submit()">
+                <option value="">— انتخاب کلاس —</option>
+                @foreach (var c in classrooms)
+                {
+                    <option value="@c.Value" selected="@(c.Selected == true)">@c.Text</option>
+                }
+            </select>
+        </form>
+    </div>
+    @if (selected is null)
+    {
+        <div class="empty-state">برای مشاهده شبکه هفتگی، یک کلاس انتخاب کنید.</div>
+    }
+    else
+    {
+        <div class="table-responsive">
+            <table class="table table-sy align-middle text-center">
+                <thead>
+                    <tr>
+                        <th>زنگ</th>
+                        @foreach (var d in days)
+                        {
+                            <th>@TimetableRules.DayFa(d)</th>
+                        }
+                    </tr>
+                </thead>
+                <tbody>
+                    @for (int p = 1; p <= TimetableRules.MaxPeriods; p++)
+                    {
+                        <tr>
+                            <th>@p</th>
+                            @foreach (var d in days)
+                            {
+                                var cell = Model[d][p - 1];
+                                <td>
+                                    @if (cell.SlotId is Guid sid)
+                                    {
+                                        <a href="/Schedules/Edit/@sid">
+                                            <strong>@cell.SubjectName</strong>
+                                            <br /><small class="text-muted">@(cell.TeacherName ?? "—")</small>
+                                        </a>
+                                    }
+                                    else
+                                    {
+                                        <a href="/Schedules/Create?classroomId=@selected&day=@d&period=@p" class="text-muted" title="افزودن زنگ">+</a>
+                                    }
+                                </td>
+                            }
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+</div>

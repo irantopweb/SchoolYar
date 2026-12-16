@@ -1,0 +1,71 @@
+@model SchoolYar.Web.ViewModels.ScheduleSlotFormViewModel
+@{
+    ViewData["Title"] = Model.Id is null ? "زنگ جدید" : "ویرایش زنگ";
+    var days = new Dictionary<int, string>
+    {
+        [0] = "شنبه", [1] = "یکشنبه", [2] = "دوشنبه", [3] = "سه‌شنبه",
+        [4] = "چهارشنبه", [5] = "پنجشنبه", [6] = "جمعه",
+    };
+}
+<div class="card-sy p-3" style="max-width:640px">
+    <h6 class="mb-3">@(Model.Id is null ? "افزودن زنگ به برنامه" : "ویرایش زنگ برنامه")</h6>
+    <form method="post" action="@(Model.Id is null ? "/Schedules/Create" : $"/Schedules/Edit/{Model.Id}")">
+        @Html.AntiForgeryToken()
+        <input type="hidden" name="Id" value="@Model.Id" />
+        <div asp-validation-summary="All" class="text-danger mb-2"></div>
+        <div class="mb-3">
+            <label class="form-label">کلاس</label>
+            <select name="ClassroomId" class="form-select" required>
+                @foreach (var o in Model.ClassroomOptions)
+                {
+                    <option value="@o.Value" selected="@(o.Value == Model.ClassroomId.ToString())">@o.Text</option>
+                }
+            </select>
+        </div>
+        <div class="mb-3">
+            <label class="form-label">درس</label>
+            <select name="SubjectId" class="form-select" required>
+                @foreach (var o in Model.SubjectOptions)
+                {
+                    <option value="@o.Value" selected="@(o.Value == Model.SubjectId.ToString())">@o.Text</option>
+                }
+            </select>
+        </div>
+        <div class="mb-3">
+            <label class="form-label">آموزش‌دهنده</label>
+            <select name="TeacherStaffId" class="form-select">
+                <option value="">— تعیین نشده —</option>
+                @foreach (var o in Model.TeacherOptions)
+                {
+                    <option value="@o.Value" selected="@(Model.TeacherStaffId.HasValue && o.Value == Model.TeacherStaffId.Value.ToString())">@o.Text</option>
+                }
+            </select>
+        </div>
+        <div class="row">
+            <div class="col mb-3">
+                <label class="form-label">روز</label>
+                <select name="DayOfWeek" class="form-select">
+                    @foreach (var kv in days)
+                    {
+                        <option value="@kv.Key" selected="@(kv.Key == Model.DayOfWeek)">@kv.Value</option>
+                    }
+                </select>
+            </div>
+            <div class="col mb-3">
+                <label class="form-label">زنگ</label>
+                <select name="PeriodIndex" class="form-select">
+                    @for (int p = 1; p <= SchoolYar.Domain.Entities.TimetableRules.MaxPeriods; p++)
+                    {
+                        <option value="@p" selected="@(p == Model.PeriodIndex)">زنگ @p</option>
+                    }
+                </select>
+            </div>
+        </div>
+        <div class="mb-3">
+            <label class="form-label">اتاق (اختیاری)</label>
+            <input name="Room" value="@Model.Room" class="form-control" />
+        </div>
+        <button type="submit" class="btn btn-primary"><i class="bi bi-check-lg"></i> ذخیره</button>
+        <a href="/Schedules" class="btn btn-outline-secondary">بازگشت</a>
+    </form>
+</div>

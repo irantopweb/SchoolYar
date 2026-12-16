@@ -38,6 +38,10 @@ public class SchoolYarDbContext(
     public DbSet<Exam> Exams => Set<Exam>();
     public DbSet<Score> Scores => Set<Score>();
 
+    // فاز ۳: برنامه هفتگی و دروس
+    public DbSet<Subject> Subjects => Set<Subject>();
+    public DbSet<ScheduleSlot> ScheduleSlots => Set<ScheduleSlot>();
+
     protected override void OnModelCreating(ModelBuilder builder)
     {
         base.OnModelCreating(builder);

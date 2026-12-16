@@ -101,6 +101,18 @@
                         </div>
                     </div>
                 }
+                @if (Can(Permissions.ScheduleView))
+                {
+                    <div class="nav-group">
+                        <button class="nav-group-toggle" type="button" aria-expanded="false">
+                            <i class="bi bi-calendar-week"></i><span>برنامه‌ریزی آموزشی</span><i class="bi bi-chevron-down group-arrow"></i>
+                        </button>
+                        <div class="nav-group-body">
+                            <a href="/Schedules" class="nav-subitem" data-key="برنامه هفتگی زنگ"><i class="bi bi-calendar-week"></i><span>برنامه هفتگی</span></a>
+                            <a href="/Subjects" class="nav-subitem" data-key="دروس"><i class="bi bi-journal-bookmark"></i><span>دروس</span></a>
+                        </div>
+                    </div>
+                }
                 @if (Can(Permissions.FinanceView))
                 {
                     <div class="nav-group">
