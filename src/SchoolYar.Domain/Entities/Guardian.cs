@@ -23,6 +23,8 @@ public class Guardian : AuditableEntity, ISchoolScoped
     public string? Occupation { get; set; }
     public string? Address { get; set; }
     public string? Email { get; set; }
+    /// <summary>لینک به حساب کاربری والد (ورود به پنل والدین).</summary>
+    public Guid? UserId { get; set; }
     public bool IsActive { get; set; } = true;
 
     public ICollection<StudentGuardian> StudentLinks { get; set; } = new List<StudentGuardian>();

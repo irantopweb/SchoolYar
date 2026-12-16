@@ -1,0 +1,46 @@
+@model SchoolYar.Web.ViewModels.ParentChildDetailViewModel
+@using SchoolYar.Domain.Entities
+@{
+    ViewData["Title"] = Model.FullName;
+    ViewData["PageDescription"] = "کارنامه، حضور، مالی و برنامه هفتگی فرزند";
+}
+<div class="card-sy p-3 mb-3">
+    <h6 class="mb-2"><i class="bi bi-person"></i> @Model.FullName
+        <span class="text-muted small">(@Model.FileNumber@(Model.ClassName is null ? "" : " — " + Model.ClassName))</span></h6>
+    <div class="d-flex gap-4 flex-wrap">
+        <div>معدل تقریبی: <strong>@Model.AverageScore</strong> از ۲۰</div>
+        <div>حضور: <strong>@Model.PresentCount</strong> • غیبت: <strong>@Model.AbsentCount</strong> • تأخیر: <strong>@Model.LateCount</strong></div>
+        <div>اقساط معوق: <strong>@Model.UnpaidInstallments</strong></div>
+    </div>
+</div>
+<div class="card-sy p-3 mb-3">
+    <h6 class="mb-2"><i class="bi bi-journal-text"></i> نمرات</h6>
+    @if (!Model.Grades.Any())
+    {
+        <div class="text-muted">هنوز نمره‌ای ثبت نشده است.</div>
+    }
+    else
+    {
+        <table class="table table-sy">
+            <thead><tr><th>درس</th><th>ارزیابی</th><th>نمره</th><th>از</th></tr></thead>
+            <tbody>
+                @foreach (var g in Model.Grades)
+                {
+                    <tr><td>@g.Subject</td><td>@g.ExamTitle</td><td>@g.Score</td><td>@g.MaxScore</td></tr>
+                }
+            </tbody>
+        </table>
+    }
+</div>
+<div class="card-sy p-3">
+    <h6 class="mb-2"><i class="bi bi-calendar-week"></i> برنامه هفتگی کلاس</h6>
+    <table class="table table-sy">
+        <thead><tr><th>روز</th><th>زنگ</th><th>درس</th></tr></thead>
+        <tbody>
+            @foreach (var s in Model.Schedule)
+            {
+                <tr><td>@TimetableRules.DayFa(s.Day)</td><td>@s.Period</td><td>@s.Subject</td></tr>
+            }
+        </tbody>
+    </table>
+</div>

@@ -1,0 +1,40 @@
+@model List<SchoolYar.Domain.Entities.ScheduleSlot>
+@using SchoolYar.Domain.Entities
+@{
+    ViewData["Title"] = "پنل من";
+    ViewData["PageDescription"] = "برنامه هفتگی تدریس و کلاس‌های آموزش‌دهنده";
+    var teacherName = ViewData["TeacherName"] as string;
+}
+<div class="card-sy p-3">
+    <h6 class="mb-3"><i class="bi bi-person-video3"></i> پنل معلم@(teacherName is null ? "" : " — " + teacherName)</h6>
+    @if (teacherName is null)
+    {
+        <div class="empty-state">برای این حساب پروفایل کارمندی/آموزشی یافت نشد.</div>
+    }
+    else if (!Model.Any())
+    {
+        <div class="empty-state">هنوز زنگی به این آموزش‌دهنده تخصیص داده نشده است.</div>
+    }
+    else
+    {
+        <div class="table-responsive">
+            <table class="table table-sy align-middle">
+                <thead>
+                    <tr><th>روز</th><th>زنگ</th><th>درس</th><th>کلاس</th><th>اتاق</th></tr>
+                </thead>
+                <tbody>
+                    @foreach (var s in Model)
+                    {
+                        <tr>
+                            <td>@TimetableRules.DayFa(s.DayOfWeek)</td>
+                            <td>@s.PeriodIndex</td>
+                            <td>@s.Subject.Name</td>
+                            <td>@s.Classroom.Name</td>
+                            <td>@(s.Room ?? "—")</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+</div>

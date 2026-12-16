@@ -33,6 +33,8 @@ public class DbSeeder(
         await SeedAttendanceAsync(school);
         await SeedFinanceAsync(school);
         await SeedGradingAsync(school);
+        await SeedTimetableAsync(school);
+        await SeedPortalAccountsAsync(school);
         await SeedAdmissionsAsync(school);
         await SeedMessagesAsync(school);
     }
@@ -557,6 +559,104 @@ public class DbSeeder(
             }
         }
     }
+
+    private async Task SeedTimetableAsync(School school)
+    {
+        // Additive: دروس فقط در صورت مفقود بودن ساخته می‌شوند و شبکه هفتگی هر کلاس
+        // فقط اگر خالی است؛ بنابراین پایگاه‌داده‌های موجود هم در startup بعدی برنامه می‌گیرند.
+        var subjectNames = new[] { "ریاضی", "علوم", "فارسی", "عربی", "انگلیسی", "قرآن", "هنر", "ورزش" };
+        var subjects = await db.Subjects.IgnoreQueryFilters()
+            .Where(s => s.SchoolId == school.SchoolId).ToListAsync();
+        foreach (var name in subjectNames)
+        {
+            if (subjects.Any(s => s.Name == name)) continue;
+            var sub = new Subject { SchoolId = school.SchoolId, Name = name, WeeklyHours = 4, IsActive = true };
+            db.Subjects.Add(sub);
+            subjects.Add(sub);
+        }
+        await db.SaveChangesAsync();
+
+        var staff = await db.StaffMembers.IgnoreQueryFilters()
+            .Where(s => s.SchoolId == school.SchoolId && s.IsActive)
+            .Select(s => s.Id).ToListAsync();
+        if (staff.Count == 0) return;
+
+        var classrooms = await db.Classrooms.IgnoreQueryFilters()
+            .Where(c => c.SchoolId == school.SchoolId && c.IsActive)
+            .Select(c => new { c.Id }).ToListAsync();
+
+        // برای هر (روز،زنگ) بین کلاس‌های مختلف معلم متفاوت Assign می‌شود تا
+        // تداخل آموزش‌دهنده (همان معلم، همزمان در دو کلاس) رخ ندهد.
+        int ci = 0;
+        foreach (var cl in classrooms)
+        {
+            var hasSlots = await db.ScheduleSlots.IgnoreQueryFilters()
+                .AnyAsync(s => s.SchoolId == school.SchoolId && s.ClassroomId == cl.Id);
+            if (hasSlots) continue;
+
+            for (int day = 0; day <= 5; day++)
+            {
+                for (int period = 1; period <= 6; period++)
+                {
+                    var subject = subjects[(day + period) % subjects.Count];
+                    var teacher = staff[(ci + day + period) % staff.Count];
+                    db.ScheduleSlots.Add(new ScheduleSlot
+                    {
+                        SchoolId = school.SchoolId,
+                        ClassroomId = cl.Id,
+                        SubjectId = subject.Id,
+                        TeacherStaffId = teacher,
+                        DayOfWeek = day,
+                        PeriodIndex = period,
+                    });
+                }
+            }
+            ci++;
+        }
+        await db.SaveChangesAsync();
+    }
+
+    private async Task SeedPortalAccountsAsync(School school)
+    {
+        // Additive: حساب کاربری والدین و دانش‌آموزان فقط در صورت مفقود بودن لینک ساخته می‌شود.
+        var demoPassword = ResolvePassword("Seeding:DemoPassword");
+
+        var guardians = await db.Guardians.IgnoreQueryFilters()
+            .Where(g => g.SchoolId == school.SchoolId)
+            .OrderBy(g => g.Id).ToListAsync();
+        int pi = 0;
+        foreach (var g in guardians)
+        {
+            if (g.UserId is not null) continue;
+            pi++;
+            var uname = $"parent{pi:00}";
+            var user = await EnsureUserAsync(uname, $"{uname}@demo-school.example",
+                g.FirstName, g.LastName, AppRoles.Parent, school.SchoolId, demoPassword);
+            g.UserId = user.Id;
+            var hasRole = await db.UserSchoolRoles.IgnoreQueryFilters()
+                .AnyAsync(r => r.UserId == user.Id && r.SchoolId == school.SchoolId && r.Role == AppRoles.Parent);
+            if (!hasRole)
+                db.UserSchoolRoles.Add(new UserSchoolRole { SchoolId = school.SchoolId, UserId = user.Id, Role = AppRoles.Parent, IsActive = true });
+        }
+
+        var students = await db.Students.IgnoreQueryFilters()
+            .Where(s => s.SchoolId == school.SchoolId && s.Status == StudentStatus.Active)
+            .OrderBy(s => s.FileNumber).Take(12).ToListAsync();
+        int si = 0;
+        foreach (var st in students)
+        {
+            if (st.UserId is not null) continue;
+            si++;
+            var uname = $"student{si:00}";
+            var user = await EnsureUserAsync(uname, $"{uname}@demo-school.example",
+                st.FirstName, st.LastName, AppRoles.Student, school.SchoolId, demoPassword);
+            st.UserId = user.Id;
+            var hasRole = await db.UserSchoolRoles.IgnoreQueryFilters()
+                .AnyAsync(r => r.UserId == user.Id && r.SchoolId == school.SchoolId && r.Role == AppRoles.Student);
+            if (!hasRole)
+                db.UserSchoolRoles.Add(new UserSchoolRole { SchoolId = school.SchoolId, UserId = user.Id, Role = AppRoles.Student, IsActive = true });
+        }
+
+        await db.SaveChangesAsync();
+    }
 }
-
-

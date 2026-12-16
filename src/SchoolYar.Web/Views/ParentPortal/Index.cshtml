@@ -1,0 +1,27 @@
+@model List<SchoolYar.Web.ViewModels.ParentChildRow>
+@{
+    ViewData["Title"] = "پنل والدین";
+    ViewData["PageDescription"] = "فرزندان متصل به حساب شما";
+    string RelFa(string r) => r switch { "Father" => "پدر", "Mother" => "مادر", "Guardian" => "سرپرست", _ => r };
+}
+<div class="card-sy p-3">
+    <h6 class="mb-3"><i class="bi bi-people"></i> فرزندان من</h6>
+    @if (!Model.Any())
+    {
+        <div class="empty-state">هیچ فرزندێ به حساب شما لینک نشده است.</div>
+    }
+    else
+    {
+        <div class="row g-2">
+            @foreach (var c in Model)
+            {
+                <div class="col-12 col-md-6">
+                    <a href="/ParentPortal/Child/@c.StudentId" class="card-sy d-block p-3 text-decoration-none text-reset">
+                        <strong>@c.FullName</strong>
+                        <div class="text-muted small">کلاس: @(c.ClassName ?? "—") • پرونده: @c.FileNumber • نسبت: @RelFa(c.RelationshipFa)</div>
+                    </a>
+                </div>
+            }
+        </div>
+    }
+</div>

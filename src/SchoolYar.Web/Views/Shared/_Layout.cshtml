@@ -110,8 +110,13 @@
                         <div class="nav-group-body">
                             <a href="/Schedules" class="nav-subitem" data-key="برنامه هفتگی زنگ"><i class="bi bi-calendar-week"></i><span>برنامه هفتگی</span></a>
                             <a href="/Subjects" class="nav-subitem" data-key="دروس"><i class="bi bi-journal-bookmark"></i><span>دروس</span></a>
+                            <a href="/Portal" class="nav-subitem" data-key="پنل من معلم"><i class="bi bi-person-video3"></i><span>پنل من</span></a>
                         </div>
                     </div>
+                }
+                @if (activeRole == AppRoles.Parent)
+                {
+                    <a href="/ParentPortal" class="nav-item" data-key="پنل والدین"><i class="bi bi-people"></i><span>پنل والدین</span></a>
                 }
                 @if (Can(Permissions.FinanceView))
                 {

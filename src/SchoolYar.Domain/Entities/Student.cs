@@ -39,6 +39,8 @@ public class Student : AuditableEntity, ISchoolScoped
     public string? BirthPlace { get; set; }
     public string? Address { get; set; }
     public string? PhotoPath { get; set; }
+    /// <summary>لینک به حساب کاربری دانش‌آموز (ورود به پنل دانش‌آموز).</summary>
+    public Guid? UserId { get; set; }
     public StudentStatus Status { get; set; } = StudentStatus.Pending;
 
     public Guid? AcademicYearId { get; set; }
