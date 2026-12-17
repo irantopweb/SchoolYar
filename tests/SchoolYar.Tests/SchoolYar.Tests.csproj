@@ -19,6 +19,7 @@
     <ProjectReference Include="..\..\src\SchoolYar.Domain\SchoolYar.Domain.csproj" />
     <ProjectReference Include="..\..\src\SchoolYar.Infrastructure\SchoolYar.Infrastructure.csproj" />
     <ProjectReference Include="..\..\src\SchoolYar.Web\SchoolYar.Web.csproj" />
+    <ProjectReference Include="..\..\src\SchoolYar.TimetableEngine\SchoolYar.TimetableEngine.csproj" />
   </ItemGroup>
 
 </Project>

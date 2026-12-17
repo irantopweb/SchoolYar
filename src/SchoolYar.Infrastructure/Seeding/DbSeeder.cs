@@ -100,21 +100,85 @@ public class DbSeeder(
 
     private async Task<AcademicYear> SeedAcademicYearAsync(School school)
     {
-        var year = await db.AcademicYears.IgnoreQueryFilters().FirstOrDefaultAsync(y => y.SchoolId == school.SchoolId);
-        if (year is not null) return year;
+        var years = await db.AcademicYears.IgnoreQueryFilters()
+            .Where(y => y.SchoolId == school.SchoolId)
+            .OrderBy(y => y.StartJalaliYear)
+            .ToListAsync();
 
-        year = new AcademicYear
+        // سال تحصیلی منطبق با تاریخ جاری (قرارداد دادهٔ موجود: از ۱ شهریور سال Y تا ۳۱ مرداد سال Y+۱)
+        var todayUtc = DateTime.UtcNow;
+        var pc = new System.Globalization.PersianCalendar();
+        var todayJalaliYear = pc.GetYear(PersianDateHelper.TodayInTimeZone());
+        var todayJalaliMonth = pc.GetMonth(PersianDateHelper.TodayInTimeZone());
+        int startYear = todayJalaliMonth >= 6 ? todayJalaliYear : todayJalaliYear - 1;
+
+        // خودترمیمی: ردیف‌هایی که با باگ نسخهٔ قبل، سال شمسی به‌جای میلادی ذخیره شده‌اند
+        // (امضای خراب: سال ذخیره‌شده خارج از ۱۹۰۰–۲۱۰۰) — اصلاح در جا، بدون حذف ردیف
+        var datesChanged = false;
+        foreach (var y in years.Where(y =>
+            y.StartDate.Year is < 1900 or > 2100 || y.EndDate.Year is < 1900 or > 2100))
+        {
+            y.StartDate = DateTime.SpecifyKind(pc.ToDateTime(y.StartJalaliYear, 6, 1, 0, 0, 0, 0), DateTimeKind.Utc);
+            y.EndDate = DateTime.SpecifyKind(pc.ToDateTime(y.StartJalaliYear + 1, 5, 31, 0, 0, 0, 0), DateTimeKind.Utc);
+            datesChanged = true;
+            logger.LogWarning("تاریخ‌های سال تحصیلی «{Title}» اصلاح شد (باگ ذخیرهٔ سال شمسی به‌جای میلادی در نسخهٔ قبل).", y.Title);
+        }
+        if (datesChanged) await db.SaveChangesAsync();
+
+        var covering = years.FirstOrDefault(y => y.StartDate <= todayUtc && y.EndDate >= todayUtc);
+        if (covering is not null)
+        {
+            // اصلاحی (غیرمخرب): سال فعال منقضی‌شده و ناسازگار با تاریخ جاری → به سال فراگیر منتقل می‌شود
+            var active = years.FirstOrDefault(y => y.IsCurrent);
+            if (active is not null && active.Id != covering.Id &&
+                (active.EndDate < todayUtc || active.StartDate > todayUtc))
+            {
+                using var tx = await db.Database.BeginTransactionAsync();
+                await db.AcademicYears.Where(y => y.SchoolId == school.SchoolId && y.IsCurrent && y.Id != covering.Id)
+                    .ExecuteUpdateAsync(s => s.SetProperty(y => y.IsCurrent, false));
+                covering.IsCurrent = true;
+                await db.SaveChangesAsync();
+                await tx.CommitAsync();
+                logger.LogWarning("سال تحصیلی فعال «{Old}» با تاریخ جاری سازگار نبود؛ به «{New}» اصلاح شد.",
+                    active.Title, covering.Title);
+            }
+            return covering;
+        }
+
+        // افزایشی: سال تحصیلی منطبق با تاریخ جاری وجود ندارد → ایجاد می‌شود (دادهٔ موجود حذف نمی‌شود)
+        // گارد ضدتکرار: اگر ردیفی با همین سال شروع هست (مثلاً خرابِ خودترمیم‌شده)، همان ردیف برگردانده می‌شود
+        var sameYear = years.FirstOrDefault(y => y.StartJalaliYear == startYear);
+        if (sameYear is not null) return sameYear;
+        // قرارداد موجود: تاریخ میلادی روزِ شمسی، با ۰۰:۰۰ UTC (هم‌راستا با ردیف‌های قبلی)
+        var startUtc = DateTime.SpecifyKind(pc.ToDateTime(startYear, 6, 1, 0, 0, 0, 0), DateTimeKind.Utc);
+        var endUtc = DateTime.SpecifyKind(pc.ToDateTime(startYear + 1, 5, 31, 0, 0, 0, 0), DateTimeKind.Utc);
+        var year = new AcademicYear
         {
             SchoolId = school.SchoolId,
-            Title = "۱۴۰۴-۱۴۰۵",
-            StartJalaliYear = 1404,
-            StartDate = new DateTime(2025, 8, 23, 0, 0, 0, DateTimeKind.Utc),
-            EndDate = new DateTime(2026, 8, 22, 0, 0, 0, DateTimeKind.Utc),
+            Title = ToFaDigits($"{startYear}-{startYear + 1}"),
+            StartJalaliYear = startYear,
+            StartDate = startUtc,
+            EndDate = endUtc,
             IsCurrent = true,
         };
+        using var createTx = await db.Database.BeginTransactionAsync();
+        await db.AcademicYears.Where(y => y.SchoolId == school.SchoolId && y.IsCurrent)
+            .ExecuteUpdateAsync(s => s.SetProperty(y => y.IsCurrent, false));
         db.AcademicYears.Add(year);
         await db.SaveChangesAsync();
+        await createTx.CommitAsync();
+        logger.LogInformation("سال تحصیلی «{Title}» ({Start:yyyy-MM-dd} تا {End:yyyy-MM-dd}) مطابق تاریخ جاری ایجاد و فعال شد.",
+            year.Title, year.StartDate, year.EndDate);
         return year;
+    }
+
+    /// <summary>تبدیل ارقام لاتین به فارسی (برای عنوان سال تحصیلی، هم‌قالب دادهٔ موجود).</summary>
+    private static string ToFaDigits(string input)
+    {
+        var sb = new System.Text.StringBuilder(input.Length);
+        foreach (var ch in input)
+            sb.Append(ch is >= '0' and <= '9' ? (char)('۰' + (ch - '0')) : ch);
+        return sb.ToString();
     }
 
     private string ResolvePassword(string configKey)
@@ -570,8 +634,8 @@ public class DbSeeder(
         ["عربی"] = 3, ["قرآن"] = 2, ["ورزش"] = 2, ["هنر"] = 1,
     };
 
-    // هفتهٔ تحصیلی ایران: شنبه تا پنجشنبه (جمعه تعطیل است)
-    private static readonly int[] SchoolDays = { 6, 0, 1, 2, 3, 4 };
+    // هفتهٔ تحصیلی ایران: شنبه(0) تا پنجشنبه(5) — جمعه(6) تعطیل است
+    private static readonly int[] SchoolDays = { 0, 1, 2, 3, 4, 5 };
 
     private async Task SeedTimetableAsync(School school)
     {
