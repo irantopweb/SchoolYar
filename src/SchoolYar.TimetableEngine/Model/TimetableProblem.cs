@@ -22,6 +22,23 @@ public enum SolveStatus
     ModelInvalid,
 }
 
+/// <summary>
+/// مرحلهٔ شکست — برای تفکیک «ورودی نامعتبر»، «پیش‌بررسی (کسری ظرفیت قطعی)»،
+/// «اثبات solver» و «پایان زمان جستجو». وضعیت واقعی solver در <see cref="SolveStatus"/>
+/// و نتیجهٔ پیش‌بررسی جداگانه در این فیلد و PrecheckIssuesFa ثبت می‌شوند.
+/// </summary>
+public enum SolveFailureStage
+{
+    /// <summary>شکستی رخ نداده (جواب وجود دارد یا وضعیت نامشخص است).</summary>
+    None,
+    /// <summary>اعتبارسنجی ورودی/مدل پیش از ساخت (زنگ/روز/کلاس/درس نامعتبر).</summary>
+    InputValidation,
+    /// <summary>پیش‌بررسی کسری ظرفیت — solver اصلاً اجرا نشده است.</summary>
+    Precheck,
+    /// <summary>solver با اثبات قطعی مسئله را ناممکن اعلام کرد.</summary>
+    Solver,
+}
+
 /// <summary>نوع فضای فیزیکی.</summary>
 public enum RoomType
 {

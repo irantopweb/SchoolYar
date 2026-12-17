@@ -76,4 +76,12 @@ public sealed class TimetableSolution
     public IReadOnlyList<UncoveredPair> UncoveredPairs { get; init; } = [];
     /// <summary>آیا پوشش کامل برقرار است (هیچ زنگ بدون پوششی نمانده).</summary>
     public bool FullyCovered => UncoveredPairs.Count == 0;
+    /// <summary>مرحلهٔ شکست (ورودی/پیش‌بررسی/solver) — جدا از وضعیت واقعی solver.</summary>
+    public SolveFailureStage FailureStage { get; init; } = SolveFailureStage.None;
+    /// <summary>مسائل قطعی پیش‌بررسی (کسری ظرفیت و …) — جدا از وضعیت solver ثبت می‌شوند.</summary>
+    public IReadOnlyList<string> PrecheckIssuesFa { get; init; } = [];
+    /// <summary>تعداد متغیرهای تصمیم مدل (۰ اگر solver اجرا نشده باشد).</summary>
+    public int NumVariables { get; init; }
+    /// <summary>تعداد محدودیت‌های مدل (۰ اگر solver اجرا نشده باشد).</summary>
+    public int NumConstraints { get; init; }
 }

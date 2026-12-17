@@ -47,31 +47,69 @@ public sealed class CpsatTimetableSolver
 
     public CpsatTimetableSolver(TimetableProblem problem) => _problem = problem;
     /// <summary>حل مسئله و بازگرداندن جواب + متریک‌های کیفیت.</summary>
-    public TimetableSolution Solve(CancellationToken cancellationToken = default)
+    /// <param name="cancellationToken">لغو کاربر (جستجو را متوقف می‌کند).</param>
+    /// <param name="objectiveSampler">
+    /// نمونه‌بردار اختیاری (ثانیه، مقدار فعلی هدف، کران فعلی) — در هر جواب یافت‌شده
+    /// صدا زده می‌شود؛ برای نمودارهای زندهٔ داشبورد بنچمارک (Phase 2.1 — بند ۸).
+    /// </param>
+    public TimetableSolution Solve(CancellationToken cancellationToken = default,
+        Action<double, double, double>? objectiveSampler = null)
     {
         var sw = Stopwatch.StartNew();
         BuildIndices();
 
         if (_problem.PeriodsPerDay < 1 || _problem.PeriodsPerDay > TimetableConstants.MaxPeriodsPerDay)
-            return Fail(SolveStatus.ModelInvalid, "تعداد زنگ در روز باید بین ۱ و ۸ باشد.", sw);
+            return Fail(SolveStatus.ModelInvalid, "تعداد زنگ در روز باید بین ۱ و ۸ باشد.", sw, SolveFailureStage.InputValidation);
         if (_problem.SchoolDays.Count == 0)
-            return Fail(SolveStatus.ModelInvalid, "حداقل یک روز تحصیلی لازم است.", sw);
+            return Fail(SolveStatus.ModelInvalid, "حداقل یک روز تحصیلی لازم است.", sw, SolveFailureStage.InputValidation);
         if (_problem.Classrooms.Count == 0 || _problem.Subjects.Count == 0)
-            return Fail(SolveStatus.ModelInvalid, "هیچ کلاس یا درسی تعریف نشده است.", sw);
+            return Fail(SolveStatus.ModelInvalid, "هیچ کلاس یا درسی تعریف نشده است.", sw, SolveFailureStage.InputValidation);
 
-        // پیش‌بررسی: جفت (کلاس،درس) بدون معلم واجد صلاحیت → ناممکن با گزارش صریح.
-        // استثنا: حالت اضطراری بدون پوشش — چنین جفت‌هایی به‌جای ناممکن، «کاملاً بدون پوشش» می‌شوند (Phase 2 — بخش ۵).
+        // پیش‌بررسی کسری ظرفیت — در حالت عادی (بدون مجوز زنگ بدون پوشش)، هر کسری
+        // قطعی یعنی نتیجهٔ کسب‌وکاری Infeasible و solver اجرا نمی‌شود. مسائل
+        // اضطراری (AllowUncoveredSlots) چنین جفت‌هایی را «بدون پوشش» می‌کنند.
         if (!_problem.AllowUncoveredSlots)
+        {
+            var precheckIssues = new List<string>();
+            // ۱) جفت (کلاس،درس) بدون معلم واجد صلاحیت
             foreach (var (c, s, hours) in _demandPairs)
                 if (_qualifiedTeachers[(c, s)].Count == 0)
-                    return Fail(SolveStatus.Infeasible,
-                        $"برای درس «{_problem.Subjects[s].Name}» در کلاس «{_problem.Classrooms[c].Name}» ({hours} زنگ در هفته) هیچ معلم واجد صلاحیتی وجود ندارد.", sw);
+                    precheckIssues.Add(
+                        $"برای درس «{_problem.Subjects[s].Name}» در کلاس «{_problem.Classrooms[c].Name}» ({hours} زنگ در هفته) هیچ معلم واجد صلاحیتی وجود ندارد.");
+            // ۲) تقاضای کلاس از خانه‌های زمانی بیشتر است
+            foreach (var g in _demandPairs.GroupBy(d => d.C))
+            {
+                int demand = g.Sum(d => d.Hours);
+                if (demand > _slots.Count)
+                    precheckIssues.Add(
+                        $"کلاس «{_problem.Classrooms[g.Key].Name}» به {demand} زنگ در هفته نیاز دارد اما فقط {_slots.Count} خانهٔ زمانی وجود دارد ({_problem.SchoolDays.Count} روز × {_problem.PeriodsPerDay} زنگ).");
+            }
+            // ۳) ساعات یک زوج از ظرفیت تجمیعی معلمان واجد صلاحیت بیشتر است
+            foreach (var (c, s, hours) in _demandPairs)
+            {
+                int cap = _qualifiedTeachers[(c, s)].Sum(t => _problem.Teachers[t].MaxWeeklyPeriods);
+                if (hours > cap)
+                    precheckIssues.Add(
+                        $"{hours} زنگ هفتگی درس «{_problem.Subjects[s].Name}» در کلاس «{_problem.Classrooms[c].Name}» از ظرفیت تجمیعی {_qualifiedTeachers[(c, s)].Count} معلم واجد صلاحیت ({cap} زنگ) بیشتر است.");
+            }
+            // ۴) ظرفیت تجمیعی کل معلمان از کل تقاضا کمتر است
+            int totalDemand = _demandPairs.Sum(d => d.Hours);
+            int totalCap = _problem.Teachers.Sum(t => t.MaxWeeklyPeriods);
+            if (totalDemand > totalCap)
+                precheckIssues.Add(
+                    $"مجموع تقاضای مدرسه ({totalDemand} زنگ در هفته) از ظرفیت تجمیعی همهٔ معلمان ({totalCap} زنگ) بیشتر است.");
+
+            if (precheckIssues.Count > 0)
+                return Fail(SolveStatus.Infeasible,
+                    "پیش‌بررسی کسری ظرفیت قطعی را تشخیص داد؛ solver اجرا نشد. علت‌های انسانی را در گزارش امکان‌پذیری ببینید.",
+                    sw, SolveFailureStage.Precheck, precheckIssues);
+        }
 
         var model = new CpModel();
         BuildVariables(model);
         var (hardOk, hardNotes) = AddHardConstraints(model);
         if (!hardOk)
-            return Fail(SolveStatus.ModelInvalid, string.Join("؛ ", hardNotes), sw);
+            return Fail(SolveStatus.ModelInvalid, string.Join("؛ ", hardNotes), sw, SolveFailureStage.InputValidation);
         var terms = BuildSoftConstraints(model);
         AddHints(model);
 
@@ -92,7 +130,7 @@ public sealed class CpsatTimetableSolver
         if (cancellationToken.CanBeCanceled)
             cancellationToken.Register(() => { try { solver.StopSearch(); } catch { /* solve تمام شده */ } });
 
-        var timing = new TimingCallback(sw);
+        var timing = new TimingCallback(sw, solver, objectiveSampler);
         var raw = solver.Solve(model, timing);
         sw.Stop();
         var resp = solver.Response!;
@@ -141,6 +179,9 @@ public sealed class CpsatTimetableSolver
             SoftBreakdown = ComputeSoftBreakdown(slots),
             SolverNotes = notes,
             UncoveredPairs = uncovered,
+            FailureStage = status == SolveStatus.Infeasible ? SolveFailureStage.Solver : SolveFailureStage.None,
+            NumVariables = model.Model.Variables.Count,
+            NumConstraints = model.Model.Constraints.Count,
         };
     }
 
@@ -148,7 +189,7 @@ public sealed class CpsatTimetableSolver
     /// callback جستجو: زمان اولین جواب و تعداد جواب‌های مشاهده‌شده را ثبت می‌کند
     /// (برای گزارش پیشرفت واقعی در jobهای پس‌زمینه — بند ۱۱ مأموریت).
     /// </summary>
-    private sealed class TimingCallback(Stopwatch watch) : SolutionCallback
+    private sealed class TimingCallback(Stopwatch watch, CpSolver solver, Action<double, double, double>? sampler) : SolutionCallback
     {
         public TimeSpan? FirstSolutionAt { get; private set; }
         public int SolutionCount { get; private set; }
@@ -156,6 +197,11 @@ public sealed class CpsatTimetableSolver
         {
             SolutionCount++;
             FirstSolutionAt ??= watch.Elapsed;
+            if (sampler is not null)
+            {
+                try { sampler(watch.Elapsed.TotalSeconds, solver.ObjectiveValue, solver.BestObjectiveBound); }
+                catch { /* پاسخ میانی در این لحظه قابل خواندن نیست — نمونه ثبت نمی‌شود */ }
+            }
         }
     }
     // ===================== ساخت ایندکس‌ها =====================
@@ -491,14 +537,26 @@ public sealed class CpsatTimetableSolver
                         var afterVars = teachables.Skip(i + 1).SelectMany(p => GetClassSlotX(c, di, p)).ToList();
                         if (beforeVars.Count == 0 || afterVars.Count == 0) continue;
                         int maxB = beforeVars.Count, maxA = afterVars.Count;
-                        int kSpan = maxB + maxA - 1;
                         var atExpr = Sum(atVars.Cast<LinearExpr>().ToList());
                         var beforeExpr = Sum(beforeVars.Cast<LinearExpr>().ToList());
                         var afterExpr = Sum(afterVars.Cast<LinearExpr>().ToList());
                         var g = model.NewBoolVar($"gap_c{c}_d{di}_p{teachables[i]}");
                         model.AddLinearConstraint(beforeExpr - g, 0, maxB);   // g ≤ before
                         model.AddLinearConstraint(afterExpr - g, 0, maxA);    // g ≤ after
-                        model.AddLinearConstraint(beforeExpr + afterExpr - kSpan * (LinearExpr)g, -(kSpan + 1), 1); // kSpan·g ≥ before+after−1
+                        // g = (before≥۱) ∧ (after≥۱) با نشانگرهای دودویی دقیق:
+                        //   aInd=۱ هرگاه درس قبل وجود دارد، bInd=۱ هرگاه درس بعد وجود دارد،
+                        //   g ≥ aInd+bInd−۱ و g ≤ min(aInd,bInd) و در نهایت at ≥ g.
+                        // رمزگذاری قبلی (kSpan·g ≥ before+after−۱) بیش‌محدودکننده بود:
+                        // حالت (before≥۲ ∧ after=۰) — یعنی زنگ‌های خالی انتهای روز پس از
+                        // یک بلوک درس — را ناممکن می‌کرد؛ در حالی که H10 فقط «شکاف میان
+                        // دو زنگ درس‌دار» را ممنوع می‌کند (خالی‌های ابتدا/انتها مجازند).
+                        var aInd = model.NewBoolVar($"gapBefore_c{c}_d{di}_p{teachables[i]}");
+                        var bInd = model.NewBoolVar($"gapAfter_c{c}_d{di}_p{teachables[i]}");
+                        model.AddLinearConstraint(beforeExpr - maxB * (LinearExpr)aInd, int.MinValue / 2, 0); // before≥۱ ⇒ aInd=۱
+                        model.AddLinearConstraint(afterExpr - maxA * (LinearExpr)bInd, int.MinValue / 2, 0);  // after≥۱ ⇒ bInd=۱
+                        model.AddLinearConstraint((LinearExpr)aInd + (LinearExpr)bInd - (LinearExpr)g, -1, 1); // g ≥ aInd∧bInd
+                        model.AddLinearConstraint((LinearExpr)g - (LinearExpr)aInd, int.MinValue / 2, 0);     // g ≤ aInd
+                        model.AddLinearConstraint((LinearExpr)g - (LinearExpr)bInd, int.MinValue / 2, 0);     // g ≤ bInd
                         model.AddLinearConstraint(atExpr - g, 0, 1);          // at ≥ g
                     }
                 }
@@ -872,8 +930,12 @@ public sealed class CpsatTimetableSolver
                     var dev = model.NewIntVar(0, pCount, $"bal_c{c}_d{di}");
                     var daySum = Sum(dayVars);
                     // dev ≥ daySum − ceilAvg  و  dev ≥ floorAvg − daySum → انحراف از بازهٔ مجاز
+                    // رمزگذاری قبلی (dev − daySum ≤ −floorAvg) با dev ≥ 0 معادل قید سخت
+                    // «daySum ≥ floorAvg در هر روز» بود — یعنی جریمهٔ نرم، محدودیت سخت
+                    // پنهان می‌ساخت و روزهای کم‌زنگ (مثلاً در بازبرنامه‌ریزی اضطراری با
+                    // زنگ‌های قفل‌شده) را ناممکن می‌کرد. شکل درست: daySum + dev ≥ floorAvg.
                     model.AddLinearConstraint(daySum - dev, -(pCount + 1), ceilAvg);
-                    model.AddLinearConstraint(dev - daySum, -(pCount + 1), -floorAvg);
+                    model.AddLinearConstraint(daySum + dev, floorAvg, 2 * pCount);
                     terms.Add(wb * dev);
                 }
             }
@@ -1138,11 +1200,14 @@ public sealed class CpsatTimetableSolver
         return acc;
     }
 
-    private static TimetableSolution Fail(SolveStatus status, string message, Stopwatch sw) => new()
+    private static TimetableSolution Fail(SolveStatus status, string message, Stopwatch sw,
+        SolveFailureStage stage = SolveFailureStage.None, IReadOnlyList<string>? precheckIssues = null) => new()
     {
         Status = status,
         SolveDuration = sw.Elapsed,
-        SolverNotes = [message],
+        SolverNotes = precheckIssues is { Count: > 0 } ? [.. precheckIssues, message] : [message],
+        FailureStage = stage,
+        PrecheckIssuesFa = precheckIssues ?? [],
     };
 
     // ===================== تولید برنامه‌های پیشنهادی متفاوت (بند ۶) =====================

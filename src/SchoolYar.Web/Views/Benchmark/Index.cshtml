@@ -1,0 +1,276 @@
+@{
+    ViewData["Title"] = "آزمایش موتور";
+    ViewData["PageDescription"] = "ارزیابی عملکرد موتور CP-SAT روی مدرسه‌های مصنوعی — مستقل از دادهٔ عملیاتی";
+}
+<div class="card-sy p-3 mb-3">
+    <div class="d-flex align-items-center">
+        <h5 class="mb-0"><i class="bi bi-speedometer2"></i> داشبورد آزمایش موتور — بنچمارک CP-SAT</h5>
+        <a href="/Planning" class="btn btn-outline-secondary btn-sm ms-auto"><i class="bi bi-arrow-right"></i> برنامه‌ریزی هوشمند</a>
+    </div>
+    <div class="small text-muted mt-1">
+        <i class="bi bi-shield-check"></i>
+        این صفحه فقط از <strong>دادهٔ مصنوعی</strong> استفاده می‌کند و هیچ دادهٔ عملیاتی مدرسه را تغییر نمی‌دهد
+        (بدون هیچ تماس با دیتابیس). مناسب ارزیابی عملکرد موتور توسط مدیر فنی.
+    </div>
+</div>
+
+<div class="row g-3">
+    <div class="col-lg-4">
+        <div class="card-sy p-3">
+            <h6><i class="bi bi-play-circle"></i> اجرای آزمون</h6>
+            <form id="bench-form" class="mt-2">
+                <div class="mb-2">
+                    <label class="form-label small">مدرسهٔ آزمایشی</label>
+                    <select id="dataset" class="form-select form-select-sm">
+                        <option value="small">کوچک — ۶ کلاس / ۱۵۰ دانش‌آموز / ۱۰ معلم / ۸ درس</option>
+                        <option value="medium" selected>متوسط — ۲۴ کلاس / ۶۰۰ دانش‌آموز / ۴۰ معلم / ۱۵ درس + ۵ فضا</option>
+                        <option value="large">بزرگ — ۴۸ کلاس / ۱۴۴۰ دانش‌آموز / ۸۰ معلم / ۱۵ درس + ۵ فضا</option>
+                    </select>
+                </div>
+                <div class="mb-2">
+                    <label class="form-label small">سناریوی آزمون</label>
+                    <select id="feasible" class="form-select form-select-sm">
+                        <option value="true" selected>مسئلهٔ قابل‌حل</option>
+                        <option value="false">مسئلهٔ غیرقابل‌حل (کسری ظرفیت قطعی)</option>
+                    </select>
+                </div>
+                <div class="row g-2 mb-2">
+                    <div class="col-6">
+                        <label class="form-label small">محدودیت زمانی (ثانیه)</label>
+                        <input type="number" id="limit" class="form-control form-control-sm" value="60" min="5" max="600" />
+                    </div>
+                    <div class="col-6">
+                        <label class="form-label small">تعداد Worker</label>
+                        <input type="number" id="workers" class="form-control form-control-sm" value="4" min="1" max="16" />
+                    </div>
+                </div>
+                <div class="mb-2">
+                    <label class="form-label small">Random Seed</label>
+                    <input type="number" id="seed" class="form-control form-control-sm" value="1405" />
+                </div>
+                <div class="d-flex gap-2">
+                    <button type="submit" id="btn-start" class="btn btn-primary btn-sm"><i class="bi bi-play"></i> اجرای آزمون</button>
+                    <button type="button" id="btn-stop" class="btn btn-danger btn-sm" style="display:none"><i class="bi bi-stop"></i> توقف آزمون</button>
+                </div>
+            </form>
+            <div id="bench-status" class="small mt-2 text-muted"></div>
+            <div class="progress mt-2" style="height:6px;display:none" id="bench-progress">
+                <div class="progress-bar bg-info" id="bench-progress-bar" style="width:0%"></div>
+            </div>
+        </div>
+
+        <div class="card-sy p-3 mt-3">
+            <h6><i class="bi bi-clipboard-data"></i> نتایج آخرین اجرا</h6>
+            <div id="result-table" class="small text-muted">هنوز اجرایی انجام نشده است.</div>
+        </div>
+    </div>
+
+    <div class="col-lg-8">
+        <div class="card-sy p-3 mb-3">
+            <h6><i class="bi bi-cpu"></i> مصرف CPU و RAM در طول اجرا</h6>
+            <canvas id="cpu-chart" height="90"></canvas>
+        </div>
+        <div class="card-sy p-3 mb-3">
+            <h6><i class="bi bi-graph-down"></i> تغییرات Objective و کران (Gap) در طول جستجو</h6>
+            <canvas id="obj-chart" height="90"></canvas>
+            <div id="gap-note" class="small text-muted mt-1"></div>
+        </div>
+        <div class="card-sy p-3">
+            <div class="d-flex align-items-center">
+                <h6 class="mb-0"><i class="bi bi-clock-history"></i> تاریخچهٔ آزمون‌ها</h6>
+                <button type="button" id="btn-compare" class="btn btn-outline-primary btn-sm ms-auto" disabled>مقایسهٔ دو انتخاب‌شده</button>
+            </div>
+            <div class="table-responsive mt-2">
+                <table class="table-sy" id="history-table">
+                    <thead>
+                        <tr><th></th><th>دسته</th><th>سناریو</th><th>وضعیت Solver</th><th>هدف</th><th>Gap٪</th><th>اولین جواب</th><th>کل حل</th><th>متغیر</th><th>CPU</th><th>RAM</th><th>خروجی</th></tr>
+                    </thead>
+                    <tbody></tbody>
+                </table>
+            </div>
+            <div id="compare-result" class="mt-2"></div>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+    <script src="~/lib/chartjs/chart.umd.js"></script>
+    <script>
+        (function () {
+            let currentRunId = null;
+            let pollTimer = null;
+            let cpuChart = null, objChart = null;
+            const selected = new Set();
+
+            const fmt = (v, d = 1) => (v === null || v === undefined) ? '—' : Number(v).toFixed(d);
+            const statusFa = (s) => ({ Running: 'در حال اجرا', Completed: 'تکمیل‌شده', Stopped: 'متوقف‌شده', Failed: 'ناموفق' })[s] || s;
+
+            function makeCharts() {
+                const cpuCtx = document.getElementById('cpu-chart');
+                const objCtx = document.getElementById('obj-chart');
+                if (cpuChart) cpuChart.destroy();
+                if (objChart) objChart.destroy();
+                cpuChart = new Chart(cpuCtx, {
+                    type: 'line',
+                    data: { labels: [], datasets: [
+                        { label: 'CPU (ثانیه)', data: [], borderColor: '#0d6efd', yAxisID: 'y', tension: 0.2, pointRadius: 0 },
+                        { label: 'RAM (MB)', data: [], borderColor: '#dc3545', yAxisID: 'y1', tension: 0.2, pointRadius: 0 }] },
+                    options: { responsive: true, scales: {
+                        y: { position: 'left', title: { display: true, text: 'CPU ثانیه' } },
+                        y1: { position: 'right', title: { display: true, text: 'RAM مگابایت' }, grid: { drawOnChartArea: false } } } }
+                });
+                objChart = new Chart(objCtx, {
+                    type: 'line',
+                    data: { labels: [], datasets: [
+                        { label: 'Objective', data: [], borderColor: '#198754', yAxisID: 'y', tension: 0.2, pointRadius: 1 },
+                        { label: 'Best Bound', data: [], borderColor: '#fd7e14', yAxisID: 'y', tension: 0.2, pointRadius: 0, borderDash: [4, 3] }] },
+                    options: { responsive: true }
+                });
+            }
+            makeCharts();
+
+            function renderResult(res) {
+                const el = document.getElementById('result-table');
+                if (!res) { el.innerHTML = '<span class="text-muted">نتیجه‌ای ثبت نشده است.</span>'; return; }
+                const rows = [
+                    ['وضعیت Solver', res.solverStatus], ['مرحلهٔ شکست', res.failureStage],
+                    ['تعداد متغیر', res.numVariables], ['تعداد محدودیت', res.numConstraints],
+                    ['مقدار هدف', fmt(res.objectiveValue, 0)], ['کران پایین', fmt(res.bestBound, 0)],
+                    ['Gap٪', fmt(res.gapPercent)], ['اولین جواب (ثانیه)', fmt(res.firstSolutionSeconds, 2)],
+                    ['زمان کل حل (ثانیه)', fmt(res.totalSolveSeconds, 2)], ['تعداد جواب‌ها', res.solutionsFound],
+                    ['نقض سخت', res.hardViolations], ['CPU (ثانیه)', fmt(res.cpuSeconds, 2)],
+                    ['RAM پروسه (MB)', fmt(res.processWorkingSetMB)],
+                    ['شکاف دانش‌آموز', res.studentIdleGaps ?? '—'], ['شکاف معلم', res.teacherIdleGaps ?? '—'],
+                    ['زنگ بدون پوشش', res.uncoveredSlots ?? '—'],
+                ];
+                let html = '<table class="table-sy"><tbody>';
+                for (const [k, v] of rows) html += '<tr><td class="small text-muted">' + k + '</td><td class="small"><strong>' + v + '</strong></td></tr>';
+                html += '</tbody></table>';
+                if (res.precheckIssues && res.precheckIssues.length) {
+                    html += '<div class="alert alert-warning small mt-2 py-1"><strong>مسائل پیش‌بررسی:</strong><ul class="mb-0">' +
+                        res.precheckIssues.map(i => '<li>' + i + '</li>').join('') + '</ul></div>';
+                }
+                el.innerHTML = html;
+                document.getElementById('gap-note').textContent = (res.gapPercent !== null && res.gapPercent !== undefined)
+                    ? 'Gap نهایی: ' + fmt(res.gapPercent) + '٪ — کران فقط در پایان جستجو قطعی است؛ نمودار بالا objective را در لحظهٔ هر جواب نشان می‌دهد.'
+                    : 'کران/Gap در این اجرا در دسترس نیست.';
+            }
+
+            async function poll() {
+                if (!currentRunId) return;
+                try {
+                    const r = await fetch('/Planning/Benchmark/Progress/' + currentRunId);
+                    if (!r.ok) return;
+                    const p = await r.json();
+                    document.getElementById('bench-status').textContent =
+                        'وضعیت: ' + statusFa(p.status) + (p.stageFa ? ' — ' + p.stageFa : '') +
+                        (p.errorFa ? ' — خطا: ' + p.errorFa : '');
+                    const bar = document.getElementById('bench-progress-bar');
+                    const prog = document.getElementById('bench-progress');
+                    if (p.status === 'Running' && p.spec && p.spec.timeLimitSeconds) {
+                        prog.style.display = 'block';
+                        const last = p.cpu && p.cpu.length ? p.cpu[p.cpu.length - 1].elapsedSeconds : 0;
+                        bar.style.width = Math.min(99, last / p.spec.timeLimitSeconds * 100) + '%';
+                    } else { prog.style.display = 'none'; }
+
+                    if (p.cpu && p.cpu.length) {
+                        cpuChart.data.labels = p.cpu.map(x => x.elapsedSeconds);
+                        cpuChart.data.datasets[0].data = p.cpu.map(x => x.cpuSeconds);
+                        cpuChart.data.datasets[1].data = p.cpu.map(x => x.workingSetMB);
+                        cpuChart.update('none');
+                    }
+                    if (p.objective && p.objective.length) {
+                        objChart.data.labels = p.objective.map(x => x.elapsedSeconds);
+                        objChart.data.datasets[0].data = p.objective.map(x => x.objectiveValue);
+                        objChart.data.datasets[1].data = p.objective.map(x => x.bestBound);
+                        objChart.update('none');
+                    }
+                    if (p.status !== 'Running') {
+                        clearInterval(pollTimer); pollTimer = null;
+                        document.getElementById('btn-stop').style.display = 'none';
+                        document.getElementById('btn-start').disabled = false;
+                        renderResult(p.result);
+                        loadHistory();
+                    }
+                } catch (e) { /* شبکه */ }
+            }
+
+            document.getElementById('bench-form').addEventListener('submit', async (ev) => {
+                ev.preventDefault();
+                const body = {
+                    dataset: document.getElementById('dataset').value,
+                    feasibleTarget: document.getElementById('feasible').value === 'true',
+                    timeLimitSeconds: parseInt(document.getElementById('limit').value, 10) || 60,
+                    numWorkers: parseInt(document.getElementById('workers').value, 10) || 4,
+                    randomSeed: parseInt(document.getElementById('seed').value, 10) || 1405,
+                };
+                document.getElementById('btn-start').disabled = true;
+                document.getElementById('btn-stop').style.display = 'inline-block';
+                document.getElementById('bench-status').textContent = 'در حال آغاز…';
+                makeCharts();
+                document.getElementById('result-table').innerHTML = '<span class="text-muted">در حال اجرا…</span>';
+                const r = await fetch('/Planning/Benchmark/Start', {
+                    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body)
+                });
+                const j = await r.json();
+                currentRunId = j.runId;
+                pollTimer = setInterval(poll, 1500);
+                poll();
+            });
+
+            document.getElementById('btn-stop').addEventListener('click', async () => {
+                if (!currentRunId) return;
+                await fetch('/Planning/Benchmark/Stop/' + currentRunId, { method: 'POST' });
+            });
+
+            async function loadHistory() {
+                const r = await fetch('/Planning/Benchmark/History');
+                const list = await r.json();
+                const tb = document.querySelector('#history-table tbody');
+                tb.innerHTML = '';
+                for (const h of list) {
+                    const tr = document.createElement('tr');
+                    tr.innerHTML = '<td><input type="checkbox" class="hist-check" data-id="' + h.id + '" /></td>' +
+                        '<td class="small">' + h.dataset + '</td>' +
+                        '<td class="small">' + (h.feasibleTarget ? 'قابل‌حل' : 'غیرقابل‌حل') + '</td>' +
+                        '<td class="small">' + (h.solverStatus ?? '—') + '</td>' +
+                        '<td class="small">' + fmt(h.objective, 0) + '</td>' +
+                        '<td class="small">' + fmt(h.gap) + '</td>' +
+                        '<td class="small">' + fmt(h.firstSolution, 2) + '</td>' +
+                        '<td class="small">' + fmt(h.totalSolve, 2) + '</td>' +
+                        '<td class="small">' + (h.vars ?? '—') + '</td>' +
+                        '<td class="small">' + fmt(h.cpu, 1) + '</td>' +
+                        '<td class="small">' + fmt(h.memMB) + '</td>' +
+                        '<td class="actions-cell"><a class="btn btn-sm btn-outline-secondary" title="JSON" href="/Planning/Benchmark/Export/' + h.id + '?format=json"><i class="bi bi-file-earmark-code"></i></a> ' +
+                        '<a class="btn btn-sm btn-outline-secondary" title="Excel" href="/Planning/Benchmark/Export/' + h.id + '?format=xlsx"><i class="bi bi-file-earmark-spreadsheet"></i></a></td>';
+                    tb.appendChild(tr);
+                }
+                tb.querySelectorAll('.hist-check').forEach(cb => cb.addEventListener('change', (e) => {
+                    const id = e.target.dataset.id;
+                    if (e.target.checked) {
+                        selected.add(id);
+                        if (selected.size > 2) { const it = selected.values().next(); selected.delete(it.value); }
+                    } else { selected.delete(id); }
+                    tb.querySelectorAll('.hist-check').forEach(x => { x.checked = selected.has(x.dataset.id); });
+                    document.getElementById('btn-compare').disabled = selected.size !== 2;
+                }));
+            }
+
+            document.getElementById('btn-compare').addEventListener('click', async () => {
+                const ids = [...selected];
+                if (ids.length !== 2) return;
+                const r = await fetch('/Planning/Benchmark/Compare?a=' + ids[0] + '&b=' + ids[1]);
+                const c = await r.json();
+                const keys = ['dataset', 'feasibleTarget', 'timeLimit', 'workers', 'seed', 'solverStatus', 'objective', 'gap', 'firstSolution', 'totalSolve', 'vars', 'consts', 'cpu', 'memMB', 'violations'];
+                let html = '<table class="table-sy"><thead><tr><th>متریک</th><th>اجرای A</th><th>اجرای B</th></tr></thead><tbody>';
+                for (const k of keys) {
+                    html += '<tr><td class="small text-muted">' + k + '</td><td class="small">' + (c.a[k] ?? '—') + '</td><td class="small">' + (c.b[k] ?? '—') + '</td></tr>';
+                }
+                html += '</tbody></table>';
+                document.getElementById('compare-result').innerHTML = html;
+            });
+
+            loadHistory();
+        })();
+    </script>
+}

@@ -279,7 +279,8 @@ public class EmergencyController(
     }
 
     /// <summary>جزئیات اجرا: دامنهٔ اثر، سه سناریو، مقایسه Side-by-Side، تأیید و انتشار.</summary>
-    [HttpGet]
+    [HttpGet("Emergency/RunDetails")]
+    [HttpGet("Emergency/RunDetails/{runId:guid}")]
     [HasPermission(Permissions.ScheduleView)]
     public async Task<IActionResult> RunDetails(Guid runId, Guid? classroomId)
     {

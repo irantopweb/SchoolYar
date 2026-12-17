@@ -1,0 +1,40 @@
+{
+  "dataset": "medium",
+  "feasibleTarget": true,
+  "scale": {
+    "classrooms": 24,
+    "students": 600,
+    "teachers": 40,
+    "subjects": 15,
+    "rooms": 5,
+    "cellsPerWeek": 36
+  },
+  "precheckErrors": [
+    "فضای «Gym» کسری دارد: 48 زنگ در هفته نیاز است، ظرفیت هفتگی فضاها 36 (1 فضا × 36 خانه)."
+  ],
+  "solver": {
+    "status": "Unknown",
+    "failureStage": "None",
+    "precheckIssues": [],
+    "numVariables": 289152,
+    "numConstraints": 813054,
+    "objectiveValue": 3403000,
+    "bestBound": null,
+    "gapPercent": null,
+    "firstSolutionSeconds": null,
+    "totalSolveSeconds": 185.62,
+    "solutionsFound": 0,
+    "hardViolations": 0,
+    "notes": [
+      "Symmetry Breaking (ترتیب بار معلمان یکسان) روی 38 جفت اعمال شد؛ هیچ جواب بهینه‌ای حذف نمی‌شود.",
+      "متغیرهای دودویی: 285618، زمان حل: 180.92s"
+    ]
+  },
+  "resources": {
+    "cpuSeconds": 829.19,
+    "managedHeapDeltaMB": 449.6,
+    "processWorkingSetMB": 567.9,
+    "processPeakWorkingSetMB": 5578.8
+  },
+  "kpis": null
+}

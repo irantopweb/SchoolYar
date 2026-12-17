@@ -417,12 +417,20 @@ public class TimetablePlanningService(
         if (!solution.HasSolution)
         {
             plan.Status = TimetablePlanStatus.Failed;
-            plan.FailureReasonFa = solution.Status switch
+            plan.FailureReasonFa = solution.FailureStage switch
             {
-                SolveStatus.Infeasible => "مسئله با محدودیت‌های فعلی ناممکن است (اثبات قطعی solver). گزارش امکان‌پذیری را ببینید.",
-                SolveStatus.ModelInvalid => "ورودی مسئله نامعتبر بود؛ یادداشت‌های solver را ببینید.",
-                SolveStatus.Cancelled => "اجرا لغو شد.",
-                _ => "در زمان مجاز جوابی یافت نشد. زمان حل را افزایش دهید یا محدودیت‌ها را کاهش دهید.",
+                // پیش‌بررسی کسری ظرفیت قطعی — solver اجرا نشده (ثبت جدا از وضعیت solver)
+                SolveFailureStage.Precheck =>
+                    "کسری ظرفیت در پیش‌بررسی قطعی تشخیص داده شد؛ solver اجرا نشد. جزئیات در یادداشت‌ها و گزارش امکان‌پذیری.",
+                SolveFailureStage.InputValidation =>
+                    "ورودی مسئله نامعتبر بود؛ یادداشت‌های solver را ببینید.",
+                _ => solution.Status switch
+                {
+                    SolveStatus.Infeasible => "مسئله با محدودیت‌های فعلی ناممکن است (اثبات قطعی solver). گزارش امکان‌پذیری را ببینید.",
+                    SolveStatus.ModelInvalid => "ورودی مسئله نامعتبر بود؛ یادداشت‌های solver را ببینید.",
+                    SolveStatus.Cancelled => "اجرا لغو شد.",
+                    _ => "در زمان مجاز جوابی یافت نشد. زمان حل را افزایش دهید یا محدودیت‌ها را کاهش دهید.",
+                },
             };
             return;
         }

@@ -1,0 +1,204 @@
+<!DOCTYPE html>
+<html lang="fa" dir="rtl" data-bs-theme="dark">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>&#x646;&#x62A;&#x6CC;&#x62C;&#x647;&#x654; &#x634;&#x628;&#x6CC;&#x647;&#x200C;&#x633;&#x627;&#x632;&#x6CC; What-If | مدرسه‌یار</title>
+    <link rel="icon" href="/favicon.ico" />
+    <link rel="stylesheet" href="/lib/vazirmatn/css/vazirmatn.css" />
+    <link rel="stylesheet" href="/lib/bootstrap/css/bootstrap.rtl.min.css" />
+    <link rel="stylesheet" href="/lib/bootstrap-icons/css/bootstrap-icons.min.css" />
+    <link rel="stylesheet" href="/lib/persian-datepicker/css/persian-datepicker.min.css" />
+    <link rel="stylesheet" href="/css/site.css?v=jb4rHV2TkNd0kUsIArR36stY5vKc-fgXYnnYL-3AkeA" />
+    
+</head>
+<body>
+    <div class="app-shell">
+        <aside class="app-sidebar" id="appSidebar" aria-label="منوی اصلی">
+            <div class="sidebar-brand">
+                <i class="bi bi-mortarboard-fill brand-icon"></i>
+                <span class="brand-text">مدرسه‌یار</span>
+            </div>
+            <div class="sidebar-search">
+                <input type="search" id="menuSearch" class="form-control form-control-sm" placeholder="جستجوی منو…" autocomplete="off" aria-label="جستجوی منو" />
+            </div>
+            <nav class="sidebar-nav" id="sidebarNav">
+                <a href="/" class="nav-item nav-link-sy" data-key="داشبورد خانه">
+                    <i class="bi bi-speedometer2"></i><span>داشبورد</span>
+                </a>
+                    <div class="nav-group">
+                        <button class="nav-group-toggle" type="button" aria-expanded="false">
+                            <i class="bi bi-people"></i><span>دانش‌آموزان و پذیرش</span><i class="bi bi-chevron-down group-arrow"></i>
+                        </button>
+                        <div class="nav-group-body">
+                            <a href="/Students" class="nav-subitem" data-key="دانش‌آموزان پرونده"><i class="bi bi-mortarboard"></i><span>دانش‌آموزان</span></a>
+                            <a href="/Admissions" class="nav-subitem" data-key="پذیرش ثبت‌نام"><i class="bi bi-clipboard-check"></i><span>پذیرش و ثبت‌نام</span></a>
+                            <a href="/Guardians" class="nav-subitem" data-key="والدین اولیا سرپرست"><i class="bi bi-person-hearts"></i><span>والدین</span></a>
+                        </div>
+                    </div>
+                    <div class="nav-group">
+                        <button class="nav-group-toggle" type="button" aria-expanded="false">
+                            <i class="bi bi-diagram-3"></i><span>امور آموزشی</span><i class="bi bi-chevron-down group-arrow"></i>
+                        </button>
+                        <div class="nav-group-body">
+                            <a href="/Classrooms" class="nav-subitem" data-key="کلاس‌ها پایه‌ها"><i class="bi bi-door-open"></i><span>کلاس‌ها</span></a>
+                            <a href="/AcademicYears" class="nav-subitem" data-key="سال تحصیلی"><i class="bi bi-calendar3"></i><span>سال‌های تحصیلی</span></a>
+                        </div>
+                    </div>
+                    <div class="nav-group">
+                        <button class="nav-group-toggle" type="button" aria-expanded="false">
+                            <i class="bi bi-calendar-check"></i><span>عملیات روزانه</span><i class="bi bi-chevron-down group-arrow"></i>
+                        </button>
+                        <div class="nav-group-body">
+                            <a href="/Attendance/Mark" class="nav-subitem" data-key="حضور غیاب ثبت"><i class="bi bi-calendar-check"></i><span>حضور و غیاب</span></a>
+                            <a href="/Attendance/Report" class="nav-subitem" data-key="گزارش حضور غیبت"><i class="bi bi-clipboard-data"></i><span>گزارش حضور</span></a>
+                                <a href="/Grading" class="nav-subitem" data-key="نمرات امتحانات کارنامه"><i class="bi bi-journal-text"></i><span>نمرات و امتحانات</span></a>
+                                <a href="/ReportCards" class="nav-subitem" data-key="کارنامه نمرات معدل"><i class="bi bi-award"></i><span>کارنامه</span></a>
+                        </div>
+                    </div>
+                    <div class="nav-group">
+                        <button class="nav-group-toggle" type="button" aria-expanded="false">
+                            <i class="bi bi-calendar-week"></i><span>برنامه‌ریزی آموزشی</span><i class="bi bi-chevron-down group-arrow"></i>
+                        </button>
+                        <div class="nav-group-body">
+                            <a href="/Schedules" class="nav-subitem" data-key="برنامه هفتگی زنگ"><i class="bi bi-calendar-week"></i><span>برنامه هفتگی</span></a>
+                            <a href="/Planning" class="nav-subitem" data-key="برنامه‌ریزی هوشمند تولید CP-SAT"><i class="bi bi-cpu"></i><span>برنامه‌ریزی هوشمند</span></a>
+                            <a href="/Emergency" class="nav-subitem" data-key="بازبرنامه‌ریزی اضطراری رخداد غیبت تعطیلی سناریو جایگزین"><i class="bi bi-arrow-repeat"></i><span>بازبرنامه‌ریزی اضطراری</span></a>
+                            <a href="/WhatIf" class="nav-subitem" data-key="شبیه‌ساز What-If سناریوی فرضی تغییر معلم کلاس روز ساعت"><i class="bi bi-sliders"></i><span>شبیه‌ساز What-If</span></a>
+                            <a href="/Planning/Benchmark" class="nav-subitem" data-key="آزمایش موتور بنچمارک CP-SAT عملکرد فنی"><i class="bi bi-speedometer2"></i><span>آزمایش موتور</span></a>
+                            <a href="/Subjects" class="nav-subitem" data-key="دروس"><i class="bi bi-journal-bookmark"></i><span>دروس</span></a>
+                            <a href="/Portal" class="nav-subitem" data-key="پنل من معلم"><i class="bi bi-person-video3"></i><span>پنل من</span></a>
+                        </div>
+                    </div>
+                    <div class="nav-group">
+                        <button class="nav-group-toggle" type="button" aria-expanded="false">
+                            <i class="bi bi-cash-coin"></i><span>امور مالی</span><i class="bi bi-chevron-down group-arrow"></i>
+                        </button>
+                        <div class="nav-group-body">
+                            <a href="/Finance" class="nav-subitem" data-key="شهریه صورت‌حساب اقساط"><i class="bi bi-receipt"></i><span>شهریه و صورت‌حساب‌ها</span></a>
+                            <a href="/Expenses" class="nav-subitem" data-key="هزینه‌ها"><i class="bi bi-cash-stack"></i><span>هزینه‌ها</span></a>
+                        </div>
+                    </div>
+                    <a href="/Staff" class="nav-item" data-key="کارکنان معلمان پرسنل"><i class="bi bi-briefcase"></i><span>کارکنان</span></a>
+                <a href="/Messages" class="nav-item" data-key="صندوق پیام اعلان">
+                    <i class="bi bi-envelope"></i><span>صندوق پیام</span>
+                        <span class="badge rounded-pill bg-danger">10</span>
+                </a>
+                    <a href="/Users" class="nav-item" data-key="کاربران حساب‌ها نقش‌ها"><i class="bi bi-person-badge"></i><span>کاربران</span></a>
+                    <a href="/Audit" class="nav-item" data-key="تاریخچه ممیزی رویدادها"><i class="bi bi-clock-history"></i><span>تاریخچه تغییرات</span></a>
+                    <a href="/Errors" class="nav-item" data-key="خطاها پنل فنی"><i class="bi bi-bug"></i><span>پنل خطاها</span></a>
+            </nav>
+        </aside>
+
+        <div class="app-main">
+            <header class="app-header">
+                <button class="btn btn-link sidebar-toggle d-lg-none" type="button" id="sidebarToggle" aria-label="باز و بسته کردن منو">
+                    <i class="bi bi-list fs-4"></i>
+                </button>
+                <nav aria-label="مسیر" class="d-none d-sm-block">
+                    <ol class="breadcrumb mb-0 small">
+                        <li class="breadcrumb-item"><a href="/">خانه</a></li>
+                        <li class="breadcrumb-item active" aria-current="page">&#x646;&#x62A;&#x6CC;&#x62C;&#x647;&#x654; &#x634;&#x628;&#x6CC;&#x647;&#x200C;&#x633;&#x627;&#x632;&#x6CC; What-If</li>
+                    </ol>
+                </nav>
+                <div class="header-spacer"></div>
+                <a href="/Messages" class="btn btn-link header-icon-btn position-relative" title="صندوق پیام" aria-label="صندوق پیام">
+                    <i class="bi bi-envelope"></i>
+                        <span class="badge rounded-pill bg-danger header-badge">10</span>
+                </a>
+                <button class="btn btn-link header-icon-btn" type="button" id="themeToggle" title="تغییر تم" aria-label="تغییر تم روشن و تاریک">
+                    <i class="bi bi-moon-stars"></i>
+                </button>
+                <div class="dropdown">
+                    <button class="btn btn-link user-menu-btn dropdown-toggle" data-bs-toggle="dropdown" type="button" aria-expanded="false">
+                        <i class="bi bi-person-circle fs-5"></i>
+                        <span class="d-none d-md-inline">&#x645;&#x647;&#x62F;&#x6CC; &#x645;&#x62D;&#x645;&#x62F;&#x6CC;</span>
+                            <span class="badge text-bg-light role-badge d-none d-lg-inline">&#x645;&#x62F;&#x6CC;&#x631; &#x645;&#x62F;&#x631;&#x633;&#x647;</span>
+                    </button>
+                    <ul class="dropdown-menu dropdown-menu-start">
+                        <li><a class="dropdown-item" href="/Account/Profile"><i class="bi bi-person"></i> پروفایل من</a></li>
+                        <li><a class="dropdown-item" href="/Account/ChangePassword"><i class="bi bi-key"></i> تغییر رمز عبور</a></li>
+                        <li><hr class="dropdown-divider" /></li>
+                        <li>
+                            <form method="post" action="/Account/Logout">
+                                
+                                <button type="submit" class="dropdown-item text-danger"><i class="bi bi-box-arrow-right"></i> خروج از سامانه</button>
+                            <input name="__RequestVerificationToken" type="hidden" value="CfDJ8OLr-Cyy-qNCqW4UdBaPQd8os-tCcwatlMCyzwqdFowYZblk8ZexbSwiHsD5o0LhwkDLaLiL_dHegbMyeFfiV7HrNZTGP0fpOHhsjFuySxXfktRRtT3C8-RV7Xm5eAJY21qpql2_BCdPMwFB4fd81VL8c5EtevKPyYmRFuVwr7psJZsGaWoN3BkkGzTbpnKTcg" /></form>
+                        </li>
+                    </ul>
+                </div>
+            </header>
+
+            <div class="page-info-bar" id="pageInfoBar">
+                <div class="page-info-text">
+                    <strong>&#x646;&#x62A;&#x6CC;&#x62C;&#x647;&#x654; &#x634;&#x628;&#x6CC;&#x647;&#x200C;&#x633;&#x627;&#x632;&#x6CC; What-If</strong>
+                </div>
+                <button type="button" class="btn-close btn-close-sm page-info-close" aria-label="بستن نوار توضیح"></button>
+            </div>
+
+            <main class="app-content">
+                <div class="card-sy p-3 mb-3">
+    <div class="d-flex align-items-center">
+        <h5 class="mb-0"><i class="bi bi-clipboard-data"></i> گزارش مقایسه‌ای شبیه‌سازی</h5>
+        <a href="/WhatIf?yearId=bbc35ff0-f4fa-4e30-9443-9072a0319398" class="btn btn-outline-secondary btn-sm ms-auto">
+            <i class="bi bi-arrow-repeat"></i> شبیه‌سازی جدید
+        </a>
+    </div>
+    <div class="small text-muted mt-1">
+        وضعیت Solver: <strong>&#x642;&#x627;&#x628;&#x644;&#x200C;&#x642;&#x628;&#x648;&#x644; (&#x632;&#x645;&#x627;&#x646; &#x62C;&#x633;&#x62A;&#x62C;&#x648; &#x62A;&#x645;&#x627;&#x645; &#x634;&#x62F;)</strong> — زمان حل: 20.21 ثانیه.
+        این نتیجه صرفاً فرضی است و وارد برنامهٔ عملیاتی نمی‌شود.
+    </div>
+</div>
+
+<div class="card-sy p-3 mb-3">
+    <h6><i class="bi bi-arrow-left-right"></i> تغییرات شناسایی‌شده (مقایسهٔ مقدار اولیه با جدید)</h6>
+        <div class="alert alert-success py-2 mb-0 small">
+            <i class="bi bi-check-circle"></i> هیچ تغییری وارد نشد — <strong>صفر تغییر</strong> (مقادیر ورودی با مقدار فعلی یکسان بود).
+        </div>
+</div>
+
+
+<div class="card-sy mb-3">
+    <div class="p-3 pb-0"><h6><i class="bi bi-bar-chart"></i> مقایسهٔ KPI: برنامهٔ جاری در برابر شبیه‌سازی</h6></div>
+    <div class="table-responsive">
+        <table class="table-sy">
+            <thead>
+                <tr><th>KPI</th><th>برنامهٔ جاری</th><th>شبیه‌سازی فرضی</th></tr>
+            </thead>
+            <tbody>
+                    <tr><td class="small">&#x632;&#x646;&#x6AF;&#x200C;&#x647;&#x627;&#x6CC; Place&#x200C;&#x634;&#x62F;&#x647;</td><td class="small">156</td><td class="small">156</td></tr>
+                    <tr><td class="small">&#x67E;&#x648;&#x634;&#x634;</td><td class="small">%100.0</td><td class="small">%100.0</td></tr>
+                    <tr><td class="small">&#x632;&#x646;&#x6AF; &#x628;&#x62F;&#x648;&#x646; &#x67E;&#x648;&#x634;&#x634;</td><td class="small">0</td><td class="small">0</td></tr>
+                    <tr><td class="small">&#x62A;&#x639;&#x627;&#x631;&#x636;&#x200C;&#x647;&#x627;</td><td class="small">6</td><td class="small">0</td></tr>
+                    <tr><td class="small">&#x634;&#x6A9;&#x627;&#x641; &#x645;&#x639;&#x644;&#x645;&#x627;&#x646;</td><td class="small">0</td><td class="small">0</td></tr>
+                    <tr><td class="small">&#x634;&#x6A9;&#x627;&#x641; &#x62F;&#x627;&#x646;&#x634;&#x200C;&#x622;&#x645;&#x648;&#x632;&#x627;&#x646;</td><td class="small">6</td><td class="small">0</td></tr>
+                    <tr><td class="small">&#x633;&#x627;&#x639;&#x627;&#x62A; &#x627;&#x636;&#x627;&#x641;&#x647;&#x200C;&#x6A9;&#x627;&#x631;&#x6CC;</td><td class="small">12</td><td class="small">12</td></tr>
+                    <tr><td class="small">&#x647;&#x632;&#x6CC;&#x646;&#x647;&#x654; &#x62A;&#x62E;&#x645;&#x6CC;&#x646;&#x6CC;</td><td class="small">12</td><td class="small">12</td></tr>
+                    <tr><td class="small">&#x628;&#x6CC;&#x634;&#x6CC;&#x646;&#x647;&#x654; &#x628;&#x627;&#x631; &#x645;&#x639;&#x644;&#x645;</td><td class="small">28</td><td class="small">28</td></tr>
+                    <tr><td class="small">&#x627;&#x646;&#x62D;&#x631;&#x627;&#x641; &#x645;&#x639;&#x6CC;&#x627;&#x631; &#x628;&#x627;&#x631;</td><td class="small">1.15</td><td class="small">1.15</td></tr>
+                    <tr><td class="small">&#x62F;&#x631;&#x635;&#x62F; &#x62D;&#x641;&#x638; &#x628;&#x631;&#x646;&#x627;&#x645;&#x647;</td><td class="small">%100.0</td><td class="small">%58.3</td></tr>
+            </tbody>
+        </table>
+    </div>
+</div>
+
+
+            </main>
+
+            <footer class="app-footer">
+                <span>مدرسه‌یار — سامانه جامع مدیریت هوشمند مدارس</span>
+                <span class="text-muted small">نسخه 0.5.0 — build 16 (d502886) — 2026-12-17 22:43 UTC</span>
+            </footer>
+        </div>
+    </div>
+    <div class="sidebar-backdrop" id="sidebarBackdrop"></div>
+
+<script src="/lib/jquery/dist/jquery.min.js"></script>
+<script src="/lib/bootstrap/js/bootstrap.bundle.min.js"></script>
+<script src="/lib/persian-datepicker/js/persian-date.min.js"></script>
+<script src="/lib/persian-datepicker/js/persian-datepicker.min.js"></script>
+<script src="/js/site.js?v=WduS1bL3sI4k6TfO7d7kNP-eMSho--oGlexbIK-o39U"></script>
+<script src="/js/persian-digits.js?v=glDnWvScOcAko1Pzza6cQKPymfpUlBMpqos_1qzaV_g"></script>
+
+</body>
+</html>

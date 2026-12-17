@@ -49,6 +49,63 @@ public class Phase2EngineTests(Xunit.Abstractions.ITestOutputHelper output)
         output.WriteLine($"GAPFREE slots={kpis.TotalSlots} clusters={kpis.SameDayClusters} coverage={kpis.CoveragePercent}");
     }
 
+    // بخش ۱ — H10 فقط «شکاف میان درس‌ها» را ممنوع می‌کند: زنگ‌های خالی ابتدا/انتها
+    // روز (بلوک درس که به دیوارهٔ روز نمی‌رسد) مجازند. رمزگذاری قبلی
+    // (kSpan·g ≥ before+after−۱) الگوی (before≥۲ ∧ after=۰) را ناممکن می‌کرد و
+    // ۳ زنگ در ۴ اسلات را بی‌جواب می‌گذارد؛ این آزمون مستقیماً همان را می‌سنجد.
+    [Fact]
+    public void NoIntermediateGaps_AllowsBlockNotTouchingDayEdge()
+    {
+        var subjA = Guid.NewGuid();
+        var subjB = Guid.NewGuid();
+        var classId = Guid.NewGuid();
+        var teacherId = Guid.NewGuid();
+        var problem = new TimetableProblem
+        {
+            SchoolDays = [0],
+            PeriodsPerDay = 4,
+            Classrooms =
+            [
+                new ClassroomInput
+                {
+                    Id = classId,
+                    Name = "کلاس آزمون H10",
+                    RequiredHours = new Dictionary<Guid, int> { [subjA] = 2, [subjB] = 1 },
+                },
+            ],
+            Subjects =
+            [
+                new SubjectInput { Id = subjA, Name = "درس الف" },
+                new SubjectInput { Id = subjB, Name = "درس ب" },
+            ],
+            Teachers =
+            [
+                new TeacherInput
+                {
+                    Id = teacherId,
+                    Name = "معلم آزمون",
+                    QualifiedSubjectIds = new HashSet<Guid> { subjA, subjB },
+                    MaxWeeklyPeriods = 10,
+                },
+            ],
+            IdlePolicy = new StudentIdlePolicy { NoIntermediateGaps = true },
+            TimeLimitSeconds = 20,
+        };
+        var solution = new CpsatTimetableSolver(problem).Solve();
+        Assert.True(solution.Status is SolveStatus.Optimal or SolveStatus.Feasible,
+            $"وضعیت: {solution.Status} — {string.Join(" | ", solution.SolverNotes)}");
+        Assert.Equal(3, solution.Slots.Count);
+
+        // هیچ شکاف میانی نباید وجود داشته باشد: بین اولین و آخرین زنگ درس‌دار،
+        // همهٔ زنگ‌ها درس‌دار باشند (اعتبارسنج مستقل H10 را هم راستی‌آزمایی می‌کند).
+        var violations = IndependentValidator.Validate(problem, solution);
+        Assert.True(violations.Count == 0, ViolationReport(violations));
+        var periods = solution.Slots.Select(s => s.PeriodIndex).OrderBy(p => p).ToList();
+        for (int p = periods[0]; p <= periods[^1]; p++)
+            Assert.Contains(p, periods);
+        output.WriteLine($"BLOCK slots=[{string.Join(",", periods)}] violations={violations.Count}");
+    }
+
     // بخش ۱ — حداقل/حداکثر زنگ روزانه اعمال می‌شود
     [Fact]
     public void DailyPeriodBounds_AreEnforced()

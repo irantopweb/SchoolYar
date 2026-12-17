@@ -61,6 +61,10 @@ builder.Services.AddResponseCompression();
 
 builder.Services.AddMemoryCache();
 
+// Phase 2.1 (بند ۸): داشبورد آزمایش موتور — بنچمارک مصنوعی مستقل از دادهٔ عملیاتی
+builder.Services.AddSingleton<SchoolYar.Web.Services.BenchmarkRunStore>();
+builder.Services.AddSingleton<SchoolYar.Web.Services.BenchmarkRunner>();
+
 var app = builder.Build();
 
 // ساخت/به‌روزرسانی دیتابیس و Seed در Development (بند 03.04) — در Production فقط Migration

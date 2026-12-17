@@ -110,6 +110,9 @@
                         <div class="nav-group-body">
                             <a href="/Schedules" class="nav-subitem" data-key="برنامه هفتگی زنگ"><i class="bi bi-calendar-week"></i><span>برنامه هفتگی</span></a>
                             <a href="/Planning" class="nav-subitem" data-key="برنامه‌ریزی هوشمند تولید CP-SAT"><i class="bi bi-cpu"></i><span>برنامه‌ریزی هوشمند</span></a>
+                            <a href="/Emergency" class="nav-subitem" data-key="بازبرنامه‌ریزی اضطراری رخداد غیبت تعطیلی سناریو جایگزین"><i class="bi bi-arrow-repeat"></i><span>بازبرنامه‌ریزی اضطراری</span></a>
+                            <a href="/WhatIf" class="nav-subitem" data-key="شبیه‌ساز What-If سناریوی فرضی تغییر معلم کلاس روز ساعت"><i class="bi bi-sliders"></i><span>شبیه‌ساز What-If</span></a>
+                            <a href="/Planning/Benchmark" class="nav-subitem" data-key="آزمایش موتور بنچمارک CP-SAT عملکرد فنی"><i class="bi bi-speedometer2"></i><span>آزمایش موتور</span></a>
                             <a href="/Subjects" class="nav-subitem" data-key="دروس"><i class="bi bi-journal-bookmark"></i><span>دروس</span></a>
                             <a href="/Portal" class="nav-subitem" data-key="پنل من معلم"><i class="bi bi-person-video3"></i><span>پنل من</span></a>
                         </div>
@@ -244,7 +247,7 @@
 
             <footer class="app-footer">
                 <span>مدرسه‌یار — سامانه جامع مدیریت هوشمند مدارس</span>
-                <span class="text-muted small">نسخه @(typeof(Program).Assembly.GetName().Version?.ToString(3) ?? "0.1.0")</span>
+                <span class="text-muted small">نسخه @BuildInfo.Version — build @BuildInfo.BuildNumber (@BuildInfo.GitCommit) — @BuildInfo.BuildDateUtc UTC</span>
             </footer>
         </div>
     </div>

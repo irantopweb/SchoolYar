@@ -1,0 +1,8 @@
+LOGIN OK
+/Planning/Benchmark => ERR The remote server returned an error: (500) Internal Server Error.
+/Planning/Benchmark/History => 200 len=2
+/Emergency => 200 len=78053
+/Emergency/NewEvent => 200 len=19358
+/WhatIf => 200 len=18385
+/Planning => 200 len=41496
+/Planning/Preview?id=FB039A4B-EB6F-42FD-91EE-3E647CB35957 => 200 len=30740

@@ -1,8 +1,19 @@
 @model WhatIfResult
 @using SchoolYar.Infrastructure.Services
+@using SchoolYar.TimetableEngine.Model
 @{
     ViewData["Title"] = "نتیجهٔ شبیه‌سازی What-If";
     var yearId = (Guid?)ViewData["YearId"];
+    static string StatusFa(SolveStatus s) => s switch
+    {
+        SolveStatus.Optimal => "بهینهٔ قطعی",
+        SolveStatus.Feasible => "قابل‌قبول (زمان جستجو تمام شد)",
+        SolveStatus.Infeasible => "ناممکن (اثبات قطعی solver)",
+        SolveStatus.Unknown => "نامشخص (بدون جواب در زمان مجاز)",
+        SolveStatus.Cancelled => "لغوشده",
+        SolveStatus.ModelInvalid => "ورودی/مدل نامعتبر",
+        _ => s.ToString(),
+    };
 }
 <div class="card-sy p-3 mb-3">
     <div class="d-flex align-items-center">
@@ -12,9 +23,44 @@
         </a>
     </div>
     <div class="small text-muted mt-1">
-        وضعیت حل شبیه‌سازی: <strong>@Model.SimulatedStatus</strong> — زمان حل: @Model.SolveSeconds.ToString("F2") ثانیه.
+        وضعیت Solver: <strong>@StatusFa(Model.SimulatedStatus)</strong> — زمان حل: @Model.SolveSeconds.ToString("F2") ثانیه.
         این نتیجه صرفاً فرضی است و وارد برنامهٔ عملیاتی نمی‌شود.
     </div>
+</div>
+
+@* تغییرات واقعی ورودی: مقدار قبلی، مقدار جدید و میزان تأثیر *@
+<div class="card-sy p-3 mb-3">
+    <h6><i class="bi bi-arrow-left-right"></i> تغییرات شناسایی‌شده (مقایسهٔ مقدار اولیه با جدید)</h6>
+    @if (Model.ChangesFa.Count == 0)
+    {
+        <div class="alert alert-success py-2 mb-0 small">
+            <i class="bi bi-check-circle"></i> هیچ تغییری وارد نشد — <strong>صفر تغییر</strong> (مقادیر ورودی با مقدار فعلی یکسان بود).
+        </div>
+    }
+    else
+    {
+        <div class="table-responsive">
+            <table class="table-sy">
+                <thead>
+                    <tr><th>#</th><th>دسته</th><th>مورد</th><th>مقدار قبلی</th><th>مقدار جدید</th><th>میزان تأثیر</th></tr>
+                </thead>
+                <tbody>
+                @for (int i = 0; i < Model.ChangesFa.Count; i++)
+                {
+                    var ch = Model.ChangesFa[i];
+                    <tr>
+                        <td>@(i + 1)</td>
+                        <td class="small">@ch.CategoryFa</td>
+                        <td class="small"><strong>@ch.ItemFa</strong></td>
+                        <td class="small text-muted">@ch.OldValueFa</td>
+                        <td class="small text-danger">@ch.NewValueFa</td>
+                        <td class="small">@ch.ImpactFa</td>
+                    </tr>
+                }
+                </tbody>
+            </table>
+        </div>
+    }
 </div>
 
 @if (Model.NotesFa.Count > 0)

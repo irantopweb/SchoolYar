@@ -33,6 +33,7 @@ public static class DependencyInjection
         services.AddSingleton<EmergencyRescheduleQueue>();
         services.AddScoped<EmergencyReschedulingService>();
         services.AddHostedService<EmergencyRescheduleWorker>();
+        services.AddHostedService<ExpiredEmergencyRunWatcher>();
 
         // Phase 2: شبیه‌ساز What-If (محیط مستقل — بدون اثر بر داده‌های عملیاتی)
         services.AddScoped<WhatIfSimulator>();

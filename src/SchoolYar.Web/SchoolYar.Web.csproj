@@ -4,8 +4,41 @@
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <UserSecretsId>SchoolYar-Web-Dev</UserSecretsId>
-    <Version>0.4.1</Version>
+    <Version>0.5.0</Version>
   </PropertyGroup>
+
+  <!-- Phase 2.1 (بند ۹): مدیریت واقعی و خودکار نسخه — Git commit، شماره Build
+       (تعداد کامیت‌ها) و تاریخ Build هر بار در زمان کامپایل تولید می‌شوند. -->
+  <Target Name="GenerateBuildInfo" BeforeTargets="CoreCompile">
+    <Exec Command="git rev-parse --short HEAD" ContinueOnError="True" ConsoleToMsBuild="True" StandardOutputImportance="High">
+      <Output TaskParameter="ConsoleOutput" PropertyName="GitCommitRaw" />
+    </Exec>
+    <Exec Command="git rev-list --count HEAD" ContinueOnError="True" ConsoleToMsBuild="True" StandardOutputImportance="High">
+      <Output TaskParameter="ConsoleOutput" PropertyName="GitBuildNumberRaw" />
+    </Exec>
+    <PropertyGroup>
+      <GitCommit Condition="'$(GitCommitRaw)' != ''">$(GitCommitRaw.Trim())</GitCommit>
+      <GitCommit Condition="'$(GitCommit)' == ''">unknown</GitCommit>
+      <GitBuildNumber Condition="'$(GitBuildNumberRaw)' != ''">$(GitBuildNumberRaw.Trim())</GitBuildNumber>
+      <GitBuildNumber Condition="'$(GitBuildNumber)' == ''">0</GitBuildNumber>
+      <BuildDateUtc>$([System.DateTime]::UtcNow.ToString('yyyy-MM-dd HH:mm'))</BuildDateUtc>
+    </PropertyGroup>
+    <ItemGroup>
+      <BuildInfoLine Include="// Auto-generated at build time - do not edit manually." />
+      <BuildInfoLine Include="namespace SchoolYar.Web%3B" />
+      <BuildInfoLine Include="public static class BuildInfo {" />
+      <BuildInfoLine Include="    public const string Version = &quot;$(Version)&quot;%3B" />
+      <BuildInfoLine Include="    public const string GitCommit = &quot;$(GitCommit)&quot;%3B" />
+      <BuildInfoLine Include="    public const string BuildNumber = &quot;$(GitBuildNumber)&quot;%3B" />
+      <BuildInfoLine Include="    public const string BuildDateUtc = &quot;$(BuildDateUtc)&quot;%3B" />
+      <BuildInfoLine Include="}" />
+    </ItemGroup>
+    <MakeDir Directories="$(IntermediateOutputPath)" />
+    <WriteLinesToFile File="$(IntermediateOutputPath)BuildInfo.g.cs" Lines="@(BuildInfoLine)" Overwrite="True" Encoding="UTF-8" />
+    <ItemGroup>
+      <Compile Include="$(IntermediateOutputPath)BuildInfo.g.cs" />
+    </ItemGroup>
+  </Target>
 
   <ItemGroup>
     <PackageReference Include="Microsoft.EntityFrameworkCore.Design" Version="10.0.16">

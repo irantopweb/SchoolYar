@@ -709,6 +709,11 @@ public class EmergencyReschedulingService(
         BuildEmergencyProblemAsync(Guid runId, Guid schoolId, Guid academicYearId, CancellationToken ct)
     {
         var problem = await planning.BuildProblemAsync(schoolId, academicYearId, ct);
+        // Phase 2.1: سیاست مدرسه (سیاست زنگ خالی + وزن‌های جریمهٔ سیاست) اعمال شود —
+        // پیش‌تر این فراخوانی جا افتاده بود و بازبرنامه‌ریزی اضطراری به‌خاطرش
+        // بی‌سروصدا با سیاست پیش‌فرض Permissive (نه سیاست پیکربندی‌شدهٔ مدرسه) حل
+        // می‌شد. NoIntermediateGaps همچنان عمداً در پایین به جریمهٔ نرم تنزل می‌یابد.
+        problem = await planning.ApplyPolicyAsync(schoolId, problem, ct);
         List<PreviousSlot> baseSlots = [.. problem.PreviousPlan];
 
         var run = await db.RescheduleRuns.IgnoreQueryFilters()

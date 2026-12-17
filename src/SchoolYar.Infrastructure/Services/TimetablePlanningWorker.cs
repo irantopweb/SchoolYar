@@ -47,6 +47,38 @@ public class EmergencyRescheduleWorker(
 }
 
 /// <summary>
+/// watcher دوره‌ای ران‌های اضطراری منقضی (Phase 2.1 — بند ۶، سناریوی بازگشت خودکار):
+/// هر ۳۰ ثانیه <see cref="EmergencyReschedulingService.ProcessExpiredRunsAsync"/> را صدا
+/// می‌زند تا «بازگشت خودکار پس از پایان اعتبار» واقعاً خودکار باشد (نه فقط در startup
+/// یا هنگام ساخت ران جدید).
+/// </summary>
+public sealed class ExpiredEmergencyRunWatcher(
+    IServiceScopeFactory scopeFactory,
+    ILogger<ExpiredEmergencyRunWatcher> logger) : BackgroundService
+{
+    protected override async Task ExecuteAsync(CancellationToken stoppingToken)
+    {
+        while (!stoppingToken.IsCancellationRequested)
+        {
+            try { await Task.Delay(TimeSpan.FromSeconds(30), stoppingToken); }
+            catch (OperationCanceledException) { break; }
+            try
+            {
+                using var scope = scopeFactory.CreateScope();
+                var service = scope.ServiceProvider.GetRequiredService<EmergencyReschedulingService>();
+                var restored = await service.ProcessExpiredRunsAsync(stoppingToken);
+                if (restored > 0)
+                    logger.LogInformation("{Count} ران اضطراری منقضی شد؛ به برنامهٔ پایه بازگردانده شد.", restored);
+            }
+            catch (Exception ex)
+            {
+                logger.LogWarning(ex, "بررسی دوره‌ای ران‌های منقضی اضطراری ناموفق بود");
+            }
+        }
+    }
+}
+
+/// <summary>
 /// worker پس‌زمینهٔ تولید برنامهٔ هوشمند: مصرف‌کنندهٔ تک‌نفرهٔ صف.
 /// هر job با CTS لینک‌شده اجرا می‌شود تا لغو کاربر به solver منتقل گردد (بند ۱۱).
 /// DbContext به ازای هر job از scope جدید ساخته می‌شود (worker singleton است).
