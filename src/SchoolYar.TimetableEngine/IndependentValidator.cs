@@ -259,6 +259,21 @@ public static class IndependentValidator
                             });
         }
 
+        // H-BLOCKED: زنگی در اسلات مسدود قرار نداشته باشد (صحت برنامهٔ اضطراری — بخش ۱۰)
+        foreach (var slot in slots)
+            foreach (var blocked in problem.BlockedSlots)
+            {
+                if (blocked.DayOfWeek != slot.DayOfWeek || blocked.PeriodIndex != slot.PeriodIndex) continue;
+                if (blocked.ClassroomId is Guid bc && bc != slot.ClassroomId) continue;
+                if (blocked.SubjectId is Guid bs && bs != slot.SubjectId) continue;
+                violations.Add(new Violation
+                {
+                    Code = "H-BLOCKED",
+                    MessageFa = $"زنگ {slot.SubjectName} در کلاس {slot.ClassroomName} در اسلات مسدود قرار دارد ({blocked.ReasonFa}).",
+                    Details = $"Day={slot.DayOfWeek}, Period={slot.PeriodIndex}",
+                });
+            }
+
         // H-ROOMS: کسری فضاهای فیزیکی (لازمهٔ هفتگی — تخصیص فضا در v1 انجام نمی‌شود)
         if (problem.Rooms.Count > 0)
             foreach (var roomType in Enum.GetValues<RoomType>())

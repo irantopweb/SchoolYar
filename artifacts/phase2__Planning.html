@@ -1,0 +1,367 @@
+﻿<!DOCTYPE html>
+<html lang="fa" dir="rtl" data-bs-theme="light">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>&#x628;&#x631;&#x646;&#x627;&#x645;&#x647;&#x200C;&#x631;&#x6CC;&#x632;&#x6CC; &#x647;&#x648;&#x634;&#x645;&#x646;&#x62F; | مدرسه‌یار</title>
+    <link rel="icon" href="/favicon.ico" />
+    <link rel="stylesheet" href="/lib/vazirmatn/css/vazirmatn.css" />
+    <link rel="stylesheet" href="/lib/bootstrap/css/bootstrap.rtl.min.css" />
+    <link rel="stylesheet" href="/lib/bootstrap-icons/css/bootstrap-icons.min.css" />
+    <link rel="stylesheet" href="/lib/persian-datepicker/css/persian-datepicker.min.css" />
+    <link rel="stylesheet" href="/css/site.css?v=jb4rHV2TkNd0kUsIArR36stY5vKc-fgXYnnYL-3AkeA" />
+    
+</head>
+<body>
+    <div class="app-shell">
+        <aside class="app-sidebar" id="appSidebar" aria-label="منوی اصلی">
+            <div class="sidebar-brand">
+                <i class="bi bi-mortarboard-fill brand-icon"></i>
+                <span class="brand-text">مدرسه‌یار</span>
+            </div>
+            <div class="sidebar-search">
+                <input type="search" id="menuSearch" class="form-control form-control-sm" placeholder="جستجوی منو…" autocomplete="off" aria-label="جستجوی منو" />
+            </div>
+            <nav class="sidebar-nav" id="sidebarNav">
+                <a href="/" class="nav-item nav-link-sy" data-key="داشبورد خانه">
+                    <i class="bi bi-speedometer2"></i><span>داشبورد</span>
+                </a>
+                    <div class="nav-group">
+                        <button class="nav-group-toggle" type="button" aria-expanded="false">
+                            <i class="bi bi-people"></i><span>دانش‌آموزان و پذیرش</span><i class="bi bi-chevron-down group-arrow"></i>
+                        </button>
+                        <div class="nav-group-body">
+                            <a href="/Students" class="nav-subitem" data-key="دانش‌آموزان پرونده"><i class="bi bi-mortarboard"></i><span>دانش‌آموزان</span></a>
+                            <a href="/Admissions" class="nav-subitem" data-key="پذیرش ثبت‌نام"><i class="bi bi-clipboard-check"></i><span>پذیرش و ثبت‌نام</span></a>
+                            <a href="/Guardians" class="nav-subitem" data-key="والدین اولیا سرپرست"><i class="bi bi-person-hearts"></i><span>والدین</span></a>
+                        </div>
+                    </div>
+                    <div class="nav-group">
+                        <button class="nav-group-toggle" type="button" aria-expanded="false">
+                            <i class="bi bi-diagram-3"></i><span>امور آموزشی</span><i class="bi bi-chevron-down group-arrow"></i>
+                        </button>
+                        <div class="nav-group-body">
+                            <a href="/Classrooms" class="nav-subitem" data-key="کلاس‌ها پایه‌ها"><i class="bi bi-door-open"></i><span>کلاس‌ها</span></a>
+                            <a href="/AcademicYears" class="nav-subitem" data-key="سال تحصیلی"><i class="bi bi-calendar3"></i><span>سال‌های تحصیلی</span></a>
+                        </div>
+                    </div>
+                    <div class="nav-group">
+                        <button class="nav-group-toggle" type="button" aria-expanded="false">
+                            <i class="bi bi-calendar-check"></i><span>عملیات روزانه</span><i class="bi bi-chevron-down group-arrow"></i>
+                        </button>
+                        <div class="nav-group-body">
+                            <a href="/Attendance/Mark" class="nav-subitem" data-key="حضور غیاب ثبت"><i class="bi bi-calendar-check"></i><span>حضور و غیاب</span></a>
+                            <a href="/Attendance/Report" class="nav-subitem" data-key="گزارش حضور غیبت"><i class="bi bi-clipboard-data"></i><span>گزارش حضور</span></a>
+                                <a href="/Grading" class="nav-subitem" data-key="نمرات امتحانات کارنامه"><i class="bi bi-journal-text"></i><span>نمرات و امتحانات</span></a>
+                                <a href="/ReportCards" class="nav-subitem" data-key="کارنامه نمرات معدل"><i class="bi bi-award"></i><span>کارنامه</span></a>
+                        </div>
+                    </div>
+                    <div class="nav-group">
+                        <button class="nav-group-toggle" type="button" aria-expanded="false">
+                            <i class="bi bi-calendar-week"></i><span>برنامه‌ریزی آموزشی</span><i class="bi bi-chevron-down group-arrow"></i>
+                        </button>
+                        <div class="nav-group-body">
+                            <a href="/Schedules" class="nav-subitem" data-key="برنامه هفتگی زنگ"><i class="bi bi-calendar-week"></i><span>برنامه هفتگی</span></a>
+                            <a href="/Planning" class="nav-subitem" data-key="برنامه‌ریزی هوشمند تولید CP-SAT"><i class="bi bi-cpu"></i><span>برنامه‌ریزی هوشمند</span></a>
+                            <a href="/Subjects" class="nav-subitem" data-key="دروس"><i class="bi bi-journal-bookmark"></i><span>دروس</span></a>
+                            <a href="/Portal" class="nav-subitem" data-key="پنل من معلم"><i class="bi bi-person-video3"></i><span>پنل من</span></a>
+                        </div>
+                    </div>
+                    <div class="nav-group">
+                        <button class="nav-group-toggle" type="button" aria-expanded="false">
+                            <i class="bi bi-cash-coin"></i><span>امور مالی</span><i class="bi bi-chevron-down group-arrow"></i>
+                        </button>
+                        <div class="nav-group-body">
+                            <a href="/Finance" class="nav-subitem" data-key="شهریه صورت‌حساب اقساط"><i class="bi bi-receipt"></i><span>شهریه و صورت‌حساب‌ها</span></a>
+                            <a href="/Expenses" class="nav-subitem" data-key="هزینه‌ها"><i class="bi bi-cash-stack"></i><span>هزینه‌ها</span></a>
+                        </div>
+                    </div>
+                    <a href="/Staff" class="nav-item" data-key="کارکنان معلمان پرسنل"><i class="bi bi-briefcase"></i><span>کارکنان</span></a>
+                <a href="/Messages" class="nav-item" data-key="صندوق پیام اعلان">
+                    <i class="bi bi-envelope"></i><span>صندوق پیام</span>
+                        <span class="badge rounded-pill bg-danger">10</span>
+                </a>
+                    <a href="/Users" class="nav-item" data-key="کاربران حساب‌ها نقش‌ها"><i class="bi bi-person-badge"></i><span>کاربران</span></a>
+                    <a href="/Audit" class="nav-item" data-key="تاریخچه ممیزی رویدادها"><i class="bi bi-clock-history"></i><span>تاریخچه تغییرات</span></a>
+                    <a href="/Errors" class="nav-item" data-key="خطاها پنل فنی"><i class="bi bi-bug"></i><span>پنل خطاها</span></a>
+            </nav>
+        </aside>
+
+        <div class="app-main">
+            <header class="app-header">
+                <button class="btn btn-link sidebar-toggle d-lg-none" type="button" id="sidebarToggle" aria-label="باز و بسته کردن منو">
+                    <i class="bi bi-list fs-4"></i>
+                </button>
+                <nav aria-label="مسیر" class="d-none d-sm-block">
+                    <ol class="breadcrumb mb-0 small">
+                        <li class="breadcrumb-item"><a href="/">خانه</a></li>
+                        <li class="breadcrumb-item active" aria-current="page">&#x628;&#x631;&#x646;&#x627;&#x645;&#x647;&#x200C;&#x631;&#x6CC;&#x632;&#x6CC; &#x647;&#x648;&#x634;&#x645;&#x646;&#x62F;</li>
+                    </ol>
+                </nav>
+                <div class="header-spacer"></div>
+                <a href="/Messages" class="btn btn-link header-icon-btn position-relative" title="صندوق پیام" aria-label="صندوق پیام">
+                    <i class="bi bi-envelope"></i>
+                        <span class="badge rounded-pill bg-danger header-badge">10</span>
+                </a>
+                <button class="btn btn-link header-icon-btn" type="button" id="themeToggle" title="تغییر تم" aria-label="تغییر تم روشن و تاریک">
+                    <i class="bi bi-moon-stars"></i>
+                </button>
+                <div class="dropdown">
+                    <button class="btn btn-link user-menu-btn dropdown-toggle" data-bs-toggle="dropdown" type="button" aria-expanded="false">
+                        <i class="bi bi-person-circle fs-5"></i>
+                        <span class="d-none d-md-inline">&#x645;&#x647;&#x62F;&#x6CC; &#x645;&#x62D;&#x645;&#x62F;&#x6CC;</span>
+                            <span class="badge text-bg-light role-badge d-none d-lg-inline">&#x645;&#x62F;&#x6CC;&#x631; &#x645;&#x62F;&#x631;&#x633;&#x647;</span>
+                    </button>
+                    <ul class="dropdown-menu dropdown-menu-start">
+                        <li><a class="dropdown-item" href="/Account/Profile"><i class="bi bi-person"></i> پروفایل من</a></li>
+                        <li><a class="dropdown-item" href="/Account/ChangePassword"><i class="bi bi-key"></i> تغییر رمز عبور</a></li>
+                        <li><hr class="dropdown-divider" /></li>
+                        <li>
+                            <form method="post" action="/Account/Logout">
+                                
+                                <button type="submit" class="dropdown-item text-danger"><i class="bi bi-box-arrow-right"></i> خروج از سامانه</button>
+                            <input name="__RequestVerificationToken" type="hidden" value="CfDJ8OLr-Cyy-qNCqW4UdBaPQd-xo-Fp_pLP4g1SlbLqXnA3MfLURsgZ1KSfHYhPaUKuwN1bTqMuts2q3UBO_XBqfojP1d5wa-l9UfXBMcnt-tweCFAS-hOmEZyVXJb13LEWjX6jzLECBXYLAZLkkfD2oyLJCv2hh0y_JaSehpcHppXvIIe9O9iAHpU66prg5irm4Q" /></form>
+                        </li>
+                    </ul>
+                </div>
+            </header>
+
+            <div class="page-info-bar" id="pageInfoBar">
+                <div class="page-info-text">
+                    <strong>&#x628;&#x631;&#x646;&#x627;&#x645;&#x647;&#x200C;&#x631;&#x6CC;&#x632;&#x6CC; &#x647;&#x648;&#x634;&#x645;&#x646;&#x62F;</strong>
+                        <span class="page-info-desc">&#x62A;&#x648;&#x644;&#x6CC;&#x62F; &#x62E;&#x648;&#x62F;&#x6A9;&#x627;&#x631; &#x628;&#x631;&#x646;&#x627;&#x645;&#x647; &#x647;&#x641;&#x62A;&#x6AF;&#x6CC; &#x628;&#x627; &#x645;&#x648;&#x62A;&#x648;&#x631; &#x628;&#x647;&#x6CC;&#x646;&#x647;&#x200C;&#x633;&#x627;&#x632;&#x6CC; CP-SAT&#x61B; &#x62A;&#x62D;&#x644;&#x6CC;&#x644; &#x627;&#x645;&#x6A9;&#x627;&#x646;&#x200C;&#x67E;&#x630;&#x6CC;&#x631;&#x6CC;&#x60C; &#x633;&#x647; &#x628;&#x631;&#x646;&#x627;&#x645;&#x647; &#x67E;&#x6CC;&#x634;&#x646;&#x647;&#x627;&#x62F;&#x6CC; &#x648; &#x627;&#x646;&#x62A;&#x634;&#x627;&#x631; &#x6CC;&#x6A9;&#x200C;&#x6A9;&#x644;&#x6CC;&#x6A9;&#x6CC;</span>
+                </div>
+                <button type="button" class="btn-close btn-close-sm page-info-close" aria-label="بستن نوار توضیح"></button>
+            </div>
+
+            <main class="app-content">
+                <div class="card-sy p-3 mb-3">
+    <div class="d-flex flex-wrap gap-3 align-items-center">
+        <div>
+            <h6 class="mb-1"><i class="bi bi-cpu"></i> تولید هوشمند برنامه هفتگی</h6>
+            <div class="small text-muted">
+                ورودی‌ها:
+                6 کلاس، 8 درس، 6 آموزش‌دهنده،
+                13 صلاحیت ثبت‌شده
+            </div>
+        </div>
+        <div class="ms-auto d-flex gap-2 align-items-center">
+            <a href="/Planning/Analysis?yearId=bbc35ff0-f4fa-4e30-9443-9072a0319398" class="btn btn-outline-secondary btn-sm">
+                <i class="bi bi-clipboard-data"></i> تحلیل امکان‌پذیری
+            </a>
+            <a href="/Planning/Inputs" class="btn btn-outline-secondary btn-sm">
+                <i class="bi bi-sliders"></i> ورودی‌های موتور
+            </a>
+                <form method="post" class="d-inline" onsubmit="return confirm('تولید سه برنامه پیشنهادی آغاز شود؟ (ممکن است تا چند دقیقه طول بکشد)');" action="/Planning/Generate?yearId=bbc35ff0-f4fa-4e30-9443-9072a0319398">
+                    
+                    <input type="hidden" name="yearId" value="bbc35ff0-f4fa-4e30-9443-9072a0319398" />
+                    <button type="submit" class="btn btn-primary btn-sm">
+                        <i class="bi bi-magic"></i> شروع تولید
+                    </button>
+                <input name="__RequestVerificationToken" type="hidden" value="CfDJ8OLr-Cyy-qNCqW4UdBaPQd-xo-Fp_pLP4g1SlbLqXnA3MfLURsgZ1KSfHYhPaUKuwN1bTqMuts2q3UBO_XBqfojP1d5wa-l9UfXBMcnt-tweCFAS-hOmEZyVXJb13LEWjX6jzLECBXYLAZLkkfD2oyLJCv2hh0y_JaSehpcHppXvIIe9O9iAHpU66prg5irm4Q" /></form>
+        </div>
+    </div>
+</div>
+
+<div class="card-sy">
+    <div class="p-3 pb-0"><h6 class="mb-0"><i class="bi bi-clock-history"></i> برنامه‌های تولیدشده</h6></div>
+        <div class="table-responsive">
+            <table class="table-sy">
+                <thead>
+                    <tr>
+                        <th>عنوان برنامه</th><th>سال تحصیلی</th><th>وضعیت</th>
+                        <th>زنگ‌ها</th><th>امتیاز</th><th>اولین جواب</th><th>تاریخ</th><th>عملیات</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <tr>
+                        <td>
+                            &#x628;&#x631;&#x646;&#x627;&#x645;&#x647;&#x654; &#x647;&#x648;&#x634;&#x645;&#x646;&#x62F; &#x6F1;&#x6F4;&#x6F0;&#x6F5;-&#x6F1;&#x6F4;&#x6F0;&#x6F6; &#x2014; B &#x2014; &#x631;&#x636;&#x627;&#x6CC;&#x62A; &#x648; &#x628;&#x647;&#x631;&#x647;&#x200C;&#x648;&#x631;&#x6CC; &#x645;&#x639;&#x644;&#x645;&#x627;&#x646;
+                        </td>
+                        <td>&#x6F1;&#x6F4;&#x6F0;&#x6F5;-&#x6F1;&#x6F4;&#x6F0;&#x6F6;</td>
+                        <td>
+                            <span class="status-badge status-info">&#x62A;&#x648;&#x644;&#x6CC;&#x62F; &#x634;&#x62F;&#x647;</span>
+                        </td>
+                        <td>156</td>
+                        <td>3000</td>
+                        <td>0.3 &#x62B;&#x627;&#x646;&#x6CC;&#x647;</td>
+                        <td class="small">1405/09/26 - 13:52</td>
+                        <td class="actions-cell">
+                            <a href="/Planning/Preview/1e6e183b-f567-4c37-b29b-1ab8d0994288" class="btn btn-sm btn-outline-primary">
+                                <i class="bi bi-eye"></i> &#x67E;&#x6CC;&#x634;&#x200C;&#x646;&#x648;&#x6CC;&#x633;
+                            </a>
+                        </td>
+                    </tr>
+                    <tr>
+                        <td>
+                            &#x628;&#x631;&#x646;&#x627;&#x645;&#x647;&#x654; &#x647;&#x648;&#x634;&#x645;&#x646;&#x62F; &#x6F1;&#x6F4;&#x6F0;&#x6F5;-&#x6F1;&#x6F4;&#x6F0;&#x6F6; &#x2014; A &#x2014; &#x6A9;&#x6CC;&#x641;&#x6CC;&#x62A; &#x622;&#x645;&#x648;&#x632;&#x634;&#x6CC;
+                        </td>
+                        <td>&#x6F1;&#x6F4;&#x6F0;&#x6F5;-&#x6F1;&#x6F4;&#x6F0;&#x6F6;</td>
+                        <td>
+                            <span class="status-badge status-active">&#x645;&#x646;&#x62A;&#x634;&#x631; &#x634;&#x62F;&#x647;</span>
+                        </td>
+                        <td>156</td>
+                        <td>67350</td>
+                        <td>0.4 &#x62B;&#x627;&#x646;&#x6CC;&#x647;</td>
+                        <td class="small">1405/09/26 - 13:55</td>
+                        <td class="actions-cell">
+                            <a href="/Planning/Preview/fb039a4b-eb6f-42fd-91ee-3e647cb35957" class="btn btn-sm btn-outline-primary">
+                                <i class="bi bi-eye"></i> &#x645;&#x634;&#x627;&#x647;&#x62F;&#x647;
+                            </a>
+                        </td>
+                    </tr>
+                    <tr>
+                        <td>
+                            &#x628;&#x631;&#x646;&#x627;&#x645;&#x647;&#x654; &#x647;&#x648;&#x634;&#x645;&#x646;&#x62F; &#x6F1;&#x6F4;&#x6F0;&#x6F5;-&#x6F1;&#x6F4;&#x6F0;&#x6F6; &#x2014; C &#x2014; &#x627;&#x633;&#x62A;&#x641;&#x627;&#x62F;&#x647;&#x654; &#x628;&#x647;&#x6CC;&#x646;&#x647; &#x627;&#x632; &#x645;&#x646;&#x627;&#x628;&#x639;
+                        </td>
+                        <td>&#x6F1;&#x6F4;&#x6F0;&#x6F5;-&#x6F1;&#x6F4;&#x6F0;&#x6F6;</td>
+                        <td>
+                            <span class="status-badge status-info">&#x62A;&#x648;&#x644;&#x6CC;&#x62F; &#x634;&#x62F;&#x647;</span>
+                        </td>
+                        <td>156</td>
+                        <td>27800</td>
+                        <td>0.7 &#x62B;&#x627;&#x646;&#x6CC;&#x647;</td>
+                        <td class="small">1405/09/26 - 13:52</td>
+                        <td class="actions-cell">
+                            <a href="/Planning/Preview/722271e2-f64c-4320-b55d-703f07fd1257" class="btn btn-sm btn-outline-primary">
+                                <i class="bi bi-eye"></i> &#x67E;&#x6CC;&#x634;&#x200C;&#x646;&#x648;&#x6CC;&#x633;
+                            </a>
+                        </td>
+                    </tr>
+                    <tr>
+                        <td>
+                            &#x628;&#x631;&#x646;&#x627;&#x645;&#x647;&#x654; &#x647;&#x648;&#x634;&#x645;&#x646;&#x62F; &#x6F1;&#x6F4;&#x6F0;&#x6F5;-&#x6F1;&#x6F4;&#x6F0;&#x6F6; &#x2014; A &#x2014; &#x6A9;&#x6CC;&#x641;&#x6CC;&#x62A; &#x622;&#x645;&#x648;&#x632;&#x634;&#x6CC;
+                        </td>
+                        <td>&#x6F1;&#x6F4;&#x6F0;&#x6F5;-&#x6F1;&#x6F4;&#x6F0;&#x6F6;</td>
+                        <td>
+                            <span class="status-badge status-danger">&#x646;&#x627;&#x645;&#x648;&#x641;&#x642;</span>
+                                <div class="small text-muted" title="&#x648;&#x631;&#x648;&#x62F;&#x6CC; &#x645;&#x633;&#x626;&#x644;&#x647; &#x646;&#x627;&#x645;&#x639;&#x62A;&#x628;&#x631; &#x628;&#x648;&#x62F;&#x61B; &#x6CC;&#x627;&#x62F;&#x62F;&#x627;&#x634;&#x62A;&#x200C;&#x647;&#x627;&#x6CC; solver &#x631;&#x627; &#x628;&#x628;&#x6CC;&#x646;&#x6CC;&#x62F;."><i class="bi bi-info-circle"></i> &#x648;&#x631;&#x648;&#x62F;&#x6CC; &#x645;&#x633;&#x626;&#x644;&#x647; &#x646;&#x627;&#x645;&#x639;&#x62A;&#x628;&#x631; &#x628;&#x648;&#x62F;&#x61B; &#x6CC;&#x627;&#x62F;&#x62F;&#x627;&#x634;&#x62A;&#x200C;&#x647;&#x627;&#x6CC; solver &#x631;&#x627; &#x628;&#x628;&#x6CC;&#x646;&#x6CC;&#x62F;.</div>
+                        </td>
+                        <td>&#x2014;</td>
+                        <td>&#x2014;</td>
+                        <td>&#x2014;</td>
+                        <td class="small">1405/09/26 - 13:31</td>
+                        <td class="actions-cell">
+                            <a href="/Planning/Preview/40021903-caec-4852-9cf6-c2308dc241fe" class="btn btn-sm btn-outline-primary">
+                                <i class="bi bi-eye"></i> &#x67E;&#x6CC;&#x634;&#x200C;&#x646;&#x648;&#x6CC;&#x633;
+                            </a>
+                        </td>
+                    </tr>
+                    <tr>
+                        <td>
+                            &#x628;&#x631;&#x646;&#x627;&#x645;&#x647;&#x654; &#x647;&#x648;&#x634;&#x645;&#x646;&#x62F; &#x6F1;&#x6F4;&#x6F0;&#x6F5;-&#x6F1;&#x6F4;&#x6F0;&#x6F6; &#x2014; B &#x2014; &#x631;&#x636;&#x627;&#x6CC;&#x62A; &#x648; &#x628;&#x647;&#x631;&#x647;&#x200C;&#x648;&#x631;&#x6CC; &#x645;&#x639;&#x644;&#x645;&#x627;&#x646;
+                        </td>
+                        <td>&#x6F1;&#x6F4;&#x6F0;&#x6F5;-&#x6F1;&#x6F4;&#x6F0;&#x6F6;</td>
+                        <td>
+                            <span class="status-badge status-danger">&#x646;&#x627;&#x645;&#x648;&#x641;&#x642;</span>
+                                <div class="small text-muted" title="&#x648;&#x631;&#x648;&#x62F;&#x6CC; &#x645;&#x633;&#x626;&#x644;&#x647; &#x646;&#x627;&#x645;&#x639;&#x62A;&#x628;&#x631; &#x628;&#x648;&#x62F;&#x61B; &#x6CC;&#x627;&#x62F;&#x62F;&#x627;&#x634;&#x62A;&#x200C;&#x647;&#x627;&#x6CC; solver &#x631;&#x627; &#x628;&#x628;&#x6CC;&#x646;&#x6CC;&#x62F;."><i class="bi bi-info-circle"></i> &#x648;&#x631;&#x648;&#x62F;&#x6CC; &#x645;&#x633;&#x626;&#x644;&#x647; &#x646;&#x627;&#x645;&#x639;&#x62A;&#x628;&#x631; &#x628;&#x648;&#x62F;&#x61B; &#x6CC;&#x627;&#x62F;&#x62F;&#x627;&#x634;&#x62A;&#x200C;&#x647;&#x627;&#x6CC; solver &#x631;&#x627; &#x628;&#x628;&#x6CC;&#x646;&#x6CC;&#x62F;.</div>
+                        </td>
+                        <td>&#x2014;</td>
+                        <td>&#x2014;</td>
+                        <td>&#x2014;</td>
+                        <td class="small">1405/09/26 - 13:31</td>
+                        <td class="actions-cell">
+                            <a href="/Planning/Preview/0ee4ae4f-2ae5-401b-9127-3690bbe26ee1" class="btn btn-sm btn-outline-primary">
+                                <i class="bi bi-eye"></i> &#x67E;&#x6CC;&#x634;&#x200C;&#x646;&#x648;&#x6CC;&#x633;
+                            </a>
+                        </td>
+                    </tr>
+                    <tr>
+                        <td>
+                            &#x628;&#x631;&#x646;&#x627;&#x645;&#x647;&#x654; &#x647;&#x648;&#x634;&#x645;&#x646;&#x62F; &#x6F1;&#x6F4;&#x6F0;&#x6F5;-&#x6F1;&#x6F4;&#x6F0;&#x6F6; &#x2014; C &#x2014; &#x627;&#x633;&#x62A;&#x641;&#x627;&#x62F;&#x647;&#x654; &#x628;&#x647;&#x6CC;&#x646;&#x647; &#x627;&#x632; &#x645;&#x646;&#x627;&#x628;&#x639;
+                        </td>
+                        <td>&#x6F1;&#x6F4;&#x6F0;&#x6F5;-&#x6F1;&#x6F4;&#x6F0;&#x6F6;</td>
+                        <td>
+                            <span class="status-badge status-danger">&#x646;&#x627;&#x645;&#x648;&#x641;&#x642;</span>
+                                <div class="small text-muted" title="&#x648;&#x631;&#x648;&#x62F;&#x6CC; &#x645;&#x633;&#x626;&#x644;&#x647; &#x646;&#x627;&#x645;&#x639;&#x62A;&#x628;&#x631; &#x628;&#x648;&#x62F;&#x61B; &#x6CC;&#x627;&#x62F;&#x62F;&#x627;&#x634;&#x62A;&#x200C;&#x647;&#x627;&#x6CC; solver &#x631;&#x627; &#x628;&#x628;&#x6CC;&#x646;&#x6CC;&#x62F;."><i class="bi bi-info-circle"></i> &#x648;&#x631;&#x648;&#x62F;&#x6CC; &#x645;&#x633;&#x626;&#x644;&#x647; &#x646;&#x627;&#x645;&#x639;&#x62A;&#x628;&#x631; &#x628;&#x648;&#x62F;&#x61B; &#x6CC;&#x627;&#x62F;&#x62F;&#x627;&#x634;&#x62A;&#x200C;&#x647;&#x627;&#x6CC; solver &#x631;&#x627; &#x628;&#x628;&#x6CC;&#x646;&#x6CC;&#x62F;.</div>
+                        </td>
+                        <td>&#x2014;</td>
+                        <td>&#x2014;</td>
+                        <td>&#x2014;</td>
+                        <td class="small">1405/09/26 - 13:31</td>
+                        <td class="actions-cell">
+                            <a href="/Planning/Preview/8e3cdc81-1530-4025-a79c-5eb5e7539463" class="btn btn-sm btn-outline-primary">
+                                <i class="bi bi-eye"></i> &#x67E;&#x6CC;&#x634;&#x200C;&#x646;&#x648;&#x6CC;&#x633;
+                            </a>
+                        </td>
+                    </tr>
+                    <tr>
+                        <td>
+                            &#x628;&#x631;&#x646;&#x627;&#x645;&#x647;&#x654; &#x647;&#x648;&#x634;&#x645;&#x646;&#x62F; &#x6F1;&#x6F4;&#x6F0;&#x6F5;-&#x6F1;&#x6F4;&#x6F0;&#x6F6; &#x2014; A &#x2014; &#x6A9;&#x6CC;&#x641;&#x6CC;&#x62A; &#x622;&#x645;&#x648;&#x632;&#x634;&#x6CC;
+                        </td>
+                        <td>&#x6F1;&#x6F4;&#x6F0;&#x6F5;-&#x6F1;&#x6F4;&#x6F0;&#x6F6;</td>
+                        <td>
+                            <span class="status-badge status-danger">&#x646;&#x627;&#x645;&#x648;&#x641;&#x642;</span>
+                                <div class="small text-muted" title="&#x648;&#x631;&#x648;&#x62F;&#x6CC; &#x645;&#x633;&#x626;&#x644;&#x647; &#x646;&#x627;&#x645;&#x639;&#x62A;&#x628;&#x631; &#x628;&#x648;&#x62F;&#x61B; &#x6CC;&#x627;&#x62F;&#x62F;&#x627;&#x634;&#x62A;&#x200C;&#x647;&#x627;&#x6CC; solver &#x631;&#x627; &#x628;&#x628;&#x6CC;&#x646;&#x6CC;&#x62F;."><i class="bi bi-info-circle"></i> &#x648;&#x631;&#x648;&#x62F;&#x6CC; &#x645;&#x633;&#x626;&#x644;&#x647; &#x646;&#x627;&#x645;&#x639;&#x62A;&#x628;&#x631; &#x628;&#x648;&#x62F;&#x61B; &#x6CC;&#x627;&#x62F;&#x62F;&#x627;&#x634;&#x62A;&#x200C;&#x647;&#x627;&#x6CC; solver &#x631;&#x627; &#x628;&#x628;&#x6CC;&#x646;&#x6CC;&#x62F;.</div>
+                        </td>
+                        <td>&#x2014;</td>
+                        <td>&#x2014;</td>
+                        <td>&#x2014;</td>
+                        <td class="small">1405/09/26 - 13:24</td>
+                        <td class="actions-cell">
+                            <a href="/Planning/Preview/4a8d6b07-c28c-44b8-83c7-5096c61b21e9" class="btn btn-sm btn-outline-primary">
+                                <i class="bi bi-eye"></i> &#x67E;&#x6CC;&#x634;&#x200C;&#x646;&#x648;&#x6CC;&#x633;
+                            </a>
+                        </td>
+                    </tr>
+                    <tr>
+                        <td>
+                            &#x628;&#x631;&#x646;&#x627;&#x645;&#x647;&#x654; &#x647;&#x648;&#x634;&#x645;&#x646;&#x62F; &#x6F1;&#x6F4;&#x6F0;&#x6F5;-&#x6F1;&#x6F4;&#x6F0;&#x6F6; &#x2014; B &#x2014; &#x631;&#x636;&#x627;&#x6CC;&#x62A; &#x648; &#x628;&#x647;&#x631;&#x647;&#x200C;&#x648;&#x631;&#x6CC; &#x645;&#x639;&#x644;&#x645;&#x627;&#x646;
+                        </td>
+                        <td>&#x6F1;&#x6F4;&#x6F0;&#x6F5;-&#x6F1;&#x6F4;&#x6F0;&#x6F6;</td>
+                        <td>
+                            <span class="status-badge status-danger">&#x646;&#x627;&#x645;&#x648;&#x641;&#x642;</span>
+                                <div class="small text-muted" title="&#x648;&#x631;&#x648;&#x62F;&#x6CC; &#x645;&#x633;&#x626;&#x644;&#x647; &#x646;&#x627;&#x645;&#x639;&#x62A;&#x628;&#x631; &#x628;&#x648;&#x62F;&#x61B; &#x6CC;&#x627;&#x62F;&#x62F;&#x627;&#x634;&#x62A;&#x200C;&#x647;&#x627;&#x6CC; solver &#x631;&#x627; &#x628;&#x628;&#x6CC;&#x646;&#x6CC;&#x62F;."><i class="bi bi-info-circle"></i> &#x648;&#x631;&#x648;&#x62F;&#x6CC; &#x645;&#x633;&#x626;&#x644;&#x647; &#x646;&#x627;&#x645;&#x639;&#x62A;&#x628;&#x631; &#x628;&#x648;&#x62F;&#x61B; &#x6CC;&#x627;&#x62F;&#x62F;&#x627;&#x634;&#x62A;&#x200C;&#x647;&#x627;&#x6CC; solver &#x631;&#x627; &#x628;&#x628;&#x6CC;&#x646;&#x6CC;&#x62F;.</div>
+                        </td>
+                        <td>&#x2014;</td>
+                        <td>&#x2014;</td>
+                        <td>&#x2014;</td>
+                        <td class="small">1405/09/26 - 13:24</td>
+                        <td class="actions-cell">
+                            <a href="/Planning/Preview/3e0eefc4-88ac-465b-9aa2-2c31afe1077f" class="btn btn-sm btn-outline-primary">
+                                <i class="bi bi-eye"></i> &#x67E;&#x6CC;&#x634;&#x200C;&#x646;&#x648;&#x6CC;&#x633;
+                            </a>
+                        </td>
+                    </tr>
+                    <tr>
+                        <td>
+                            &#x628;&#x631;&#x646;&#x627;&#x645;&#x647;&#x654; &#x647;&#x648;&#x634;&#x645;&#x646;&#x62F; &#x6F1;&#x6F4;&#x6F0;&#x6F5;-&#x6F1;&#x6F4;&#x6F0;&#x6F6; &#x2014; C &#x2014; &#x627;&#x633;&#x62A;&#x641;&#x627;&#x62F;&#x647;&#x654; &#x628;&#x647;&#x6CC;&#x646;&#x647; &#x627;&#x632; &#x645;&#x646;&#x627;&#x628;&#x639;
+                        </td>
+                        <td>&#x6F1;&#x6F4;&#x6F0;&#x6F5;-&#x6F1;&#x6F4;&#x6F0;&#x6F6;</td>
+                        <td>
+                            <span class="status-badge status-danger">&#x646;&#x627;&#x645;&#x648;&#x641;&#x642;</span>
+                                <div class="small text-muted" title="&#x648;&#x631;&#x648;&#x62F;&#x6CC; &#x645;&#x633;&#x626;&#x644;&#x647; &#x646;&#x627;&#x645;&#x639;&#x62A;&#x628;&#x631; &#x628;&#x648;&#x62F;&#x61B; &#x6CC;&#x627;&#x62F;&#x62F;&#x627;&#x634;&#x62A;&#x200C;&#x647;&#x627;&#x6CC; solver &#x631;&#x627; &#x628;&#x628;&#x6CC;&#x646;&#x6CC;&#x62F;."><i class="bi bi-info-circle"></i> &#x648;&#x631;&#x648;&#x62F;&#x6CC; &#x645;&#x633;&#x626;&#x644;&#x647; &#x646;&#x627;&#x645;&#x639;&#x62A;&#x628;&#x631; &#x628;&#x648;&#x62F;&#x61B; &#x6CC;&#x627;&#x62F;&#x62F;&#x627;&#x634;&#x62A;&#x200C;&#x647;&#x627;&#x6CC; solver &#x631;&#x627; &#x628;&#x628;&#x6CC;&#x646;&#x6CC;&#x62F;.</div>
+                        </td>
+                        <td>&#x2014;</td>
+                        <td>&#x2014;</td>
+                        <td>&#x2014;</td>
+                        <td class="small">1405/09/26 - 13:24</td>
+                        <td class="actions-cell">
+                            <a href="/Planning/Preview/1de8c31c-d002-4efe-b05d-32c414ad1d2d" class="btn btn-sm btn-outline-primary">
+                                <i class="bi bi-eye"></i> &#x67E;&#x6CC;&#x634;&#x200C;&#x646;&#x648;&#x6CC;&#x633;
+                            </a>
+                        </td>
+                    </tr>
+                </tbody>
+            </table>
+        </div>
+</div>
+            </main>
+
+            <footer class="app-footer">
+                <span>مدرسه‌یار — سامانه جامع مدیریت هوشمند مدارس</span>
+                <span class="text-muted small">نسخه 0.4.1</span>
+            </footer>
+        </div>
+    </div>
+    <div class="sidebar-backdrop" id="sidebarBackdrop"></div>
+
+<script src="/lib/jquery/dist/jquery.min.js"></script>
+<script src="/lib/bootstrap/js/bootstrap.bundle.min.js"></script>
+<script src="/lib/persian-datepicker/js/persian-date.min.js"></script>
+<script src="/lib/persian-datepicker/js/persian-datepicker.min.js"></script>
+<script src="/js/site.js?v=WduS1bL3sI4k6TfO7d7kNP-eMSho--oGlexbIK-o39U"></script>
+<script src="/js/persian-digits.js?v=glDnWvScOcAko1Pzza6cQKPymfpUlBMpqos_1qzaV_g"></script>
+
+</body>
+</html>

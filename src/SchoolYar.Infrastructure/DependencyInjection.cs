@@ -29,6 +29,14 @@ public static class DependencyInjection
         services.AddScoped<TimetablePlanningService>();
         services.AddHostedService<TimetablePlanningWorker>();
 
+        // Phase 2: بازبرنامه‌ریزی اضطراری — صف، سرویس و worker اضطراری
+        services.AddSingleton<EmergencyRescheduleQueue>();
+        services.AddScoped<EmergencyReschedulingService>();
+        services.AddHostedService<EmergencyRescheduleWorker>();
+
+        // Phase 2: شبیه‌ساز What-If (محیط مستقل — بدون اثر بر داده‌های عملیاتی)
+        services.AddScoped<WhatIfSimulator>();
+
         return services;
     }
 }

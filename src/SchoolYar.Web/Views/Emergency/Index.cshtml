@@ -1,0 +1,226 @@
+@model SchoolYar.Web.ViewModels.PlanStatusViewModel
+@using SchoolYar.Domain.Services
+@using SchoolYar.Domain.Entities
+@{
+    ViewData["Title"] = "مرکز مدیریت برنامه‌ریزی هوشمند";
+    ViewData["PageDescription"] = "وضعیت لحظه‌ای برنامه، ثبت رخداد و بازبرنامه‌ریزی اضطراری با سه سناریو، انتشار موقت و بازگشت به برنامهٔ پایه";
+}
+
+<div class="card-sy p-3 mb-3">
+    <div class="d-flex flex-wrap gap-3 align-items-center">
+        <div>
+            <h5 class="mb-1"><i class="bi bi-broadcast"></i> مرکز مدیریت برنامه‌ریزی هوشمند</h5>
+            <div class="small text-muted">پایش لحظه‌ای برنامه، مدیریت رخدادهای اضطراری و بازبرنامه‌ریزی هوشمند</div>
+        </div>
+        <div class="ms-auto d-flex gap-2 align-items-center">
+            <form method="get" class="d-flex gap-2">
+                <select name="yearId" class="form-select form-select-sm" onchange="this.form.submit()">
+                    @foreach (var y in Model.YearOptions)
+                    {
+                        <option value="@y.Value" selected="@(y.Selected ? "selected" : null)">@y.Text</option>
+                    }
+                </select>
+            </form>
+            <a href="/Planning" class="btn btn-outline-secondary btn-sm"><i class="bi bi-cpu"></i> برنامه‌ریزی هوشمند</a>
+        </div>
+    </div>
+</div>
+
+@if (TempData["Success"] is string ok)
+{
+    <div class="alert alert-success py-2"><i class="bi bi-check-circle"></i> @ok</div>
+}
+@if (TempData["Error"] is string err)
+{
+    <div class="alert alert-danger py-2"><i class="bi bi-exclamation-octagon"></i> @err</div>
+}
+
+<div class="row g-3">
+    <div class="col-lg-8">
+        @* وضعیت لحظه‌ای برنامه *@
+        <div class="card-sy p-3 mb-3">
+            <h6><i class="bi bi-activity"></i> وضعیت لحظه‌ای برنامه</h6>
+            @if (Model.EmergencyActive && Model.EmergencyRunId is Guid rid)
+            {
+                <div class="alert alert-warning py-2 mb-2">
+                    <i class="bi bi-exclamation-triangle"></i>
+                    <strong>برنامهٔ اضطراری فعال است</strong> — سناریوی «@Model.EmergencyScenarioFa».
+                    اعتبار: از <strong>@PersianDateHelper.ToJalaliDateTimeString(Model.EmergencyValidFrom ?? DateTime.UtcNow)</strong>
+                    تا <strong>@PersianDateHelper.ToJalaliDateTimeString(Model.EmergencyValidUntil ?? DateTime.UtcNow)</strong>.
+                    پس از پایان اعتبار، بازگشت خودکار به برنامهٔ پایه انجام می‌شود.
+                </div>
+                <div class="d-flex gap-2">
+                    <a href="/Emergency/RunDetails/@rid" class="btn btn-sm btn-outline-primary"><i class="bi bi-eye"></i> جزئیات اجرا</a>
+                    <form method="post" asp-action="RestoreBase" asp-route-runId="@rid"
+                          onsubmit="return confirm('بازگشت به برنامهٔ پایه انجام شود؟');">
+                        @Html.AntiForgeryToken()
+                        <button type="submit" class="btn btn-sm btn-outline-danger"><i class="bi bi-arrow-counterclockwise"></i> بازگشت به برنامهٔ پایه</button>
+                    </form>
+                </div>
+            }
+            else
+            {
+                <div class="alert alert-success py-2 mb-2">
+                    <i class="bi bi-check-circle"></i> برنامهٔ پایه فعال است.
+                </div>
+                @if (Model.HasBasePlan)
+                {
+                    <div class="small text-muted">برنامهٔ پایه: @Model.BasePlanTitle</div>
+                }
+                else
+                {
+                    <div class="small text-danger">
+                        <i class="bi bi-exclamation-triangle"></i>
+                        هیچ برنامهٔ پایهٔ منتشرشده‌ای وجود ندارد؛ ابتدا از بخش
+                        <a href="/Planning">برنامه‌ریزی هوشمند</a> برنامه تولید و منتشر کنید.
+                    </div>
+                }
+            }
+        </div>
+
+        @* تقویم/فهرست رخدادها *@
+        <div class="card-sy mb-3">
+            <div class="p-3 pb-0 d-flex align-items-center">
+                <h6 class="mb-0"><i class="bi bi-calendar-event"></i> رخدادهای فعال</h6>
+                <a href="/Emergency/NewEvent?yearId=@Model.SelectedYearId" class="btn btn-primary btn-sm ms-auto">
+                    <i class="bi bi-plus-lg"></i> ثبت رخداد
+                </a>
+            </div>
+            @if (Model.OpenEvents.Count == 0)
+            {
+                <div class="empty-state"><i class="bi bi-inbox"></i>رخداد فعالی ثبت نشده است.</div>
+            }
+            else
+            {
+                <div class="table-responsive">
+                    <table class="table-sy">
+                        <thead>
+                            <tr><th></th><th>نوع</th><th>علت</th><th>از</th><th>تا</th><th>اولویت</th><th>وضعیت</th><th>عملیات</th></tr>
+                        </thead>
+                        <tbody>
+                        @foreach (var e in Model.OpenEvents)
+                        {
+                            <tr>
+                                <td>
+                                    @if (e.Status is SchoolEventStatus.Open or SchoolEventStatus.Acknowledged && Model.HasBasePlan)
+                                    {
+                                        <input type="checkbox" name="eventIds" value="@e.Id" form="reschedule-form" />
+                                    }
+                                </td>
+                                <td><strong>@e.TypeFa</strong></td>
+                                <td class="small">@e.ReasonFa</td>
+                                <td class="small">@PersianDateHelper.ToJalaliDateTimeString(e.StartAt)</td>
+                                <td class="small">@(e.EndAt is DateTime end ? PersianDateHelper.ToJalaliDateTimeString(end) : "—")</td>
+                                <td><span class="status-badge status-info">@e.PriorityFa</span></td>
+                                <td><span class="status-badge status-warning">@e.StatusFa</span></td>
+                                <td class="actions-cell">
+                                    <form method="post" asp-action="CancelEvent" asp-route-id="@e.Id" asp-route-yearId="@Model.SelectedYearId"
+                                          onsubmit="return confirm('این رخداد لغو شود؟');">
+                                        @Html.AntiForgeryToken()
+                                        <button type="submit" class="btn btn-sm btn-outline-secondary" title="لغو رخداد"><i class="bi bi-x-lg"></i></button>
+                                    </form>
+                                </td>
+                            </tr>
+                        }
+                        </tbody>
+                    </table>
+                </div>
+            }
+            <form id="reschedule-form" method="post" asp-action="StartReschedule"
+                  onsubmit="return confirm('بازبرنامه‌ریزی اضطراری با رخدادهای انتخاب‌شده آغاز شود؟');"
+                  class="p-3 border-top d-flex align-items-center gap-2">
+                @Html.AntiForgeryToken()
+                <input type="hidden" name="yearId" value="@Model.SelectedYearId" />
+                <button type="submit" class="btn btn-primary btn-sm" disabled="@(Model.OpenEvents.Count == 0 || !Model.HasBasePlan)">
+                    <i class="bi bi-arrow-repeat"></i> بازبرنامه‌ریزی اضطراری (رخداد‌های انتخاب‌شده)
+                </button>
+                <span class="small text-muted">رخداد‌های انتخاب‌شده در سه سناریو تحلیل می‌شوند.</span>
+            </form>
+        </div>
+
+        @* تاریخچه عملیات موتور *@
+        <div class="card-sy">
+            <div class="p-3 pb-0"><h6><i class="bi bi-clock-history"></i> تاریخچه عملیات موتور</h6></div>
+            @if (Model.History.Count == 0)
+            {
+                <div class="empty-state"><i class="bi bi-inbox"></i>هنوز عملیات اضطراری‌ای انجام نشده است.</div>
+            }
+            else
+            {
+                <div class="table-responsive">
+                    <table class="table-sy">
+                        <thead><tr><th>تاریخ</th><th>وضعیت</th><th>سناریوی منتخب</th><th>اعتبار تا</th><th>جزئیات</th></tr></thead>
+                        <tbody>
+                        @foreach (var h in Model.History)
+                        {
+                            <tr>
+                                <td class="small">@PersianDateHelper.ToJalaliDateTimeString(h.CreatedAt)</td>
+                                <td><span class="status-badge @(h.Status is RescheduleRunStatus.Published ? "status-active" : h.Status is RescheduleRunStatus.Failed or RescheduleRunStatus.Cancelled ? "status-danger" : "status-info")">@h.StatusFa</span></td>
+                                <td class="small">@(h.SelectedScenarioFa ?? "—")</td>
+                                <td class="small">@(h.ValidUntil is DateTime vu ? PersianDateHelper.ToJalaliDateTimeString(vu) : "—")</td>
+                                <td><a href="/Emergency/RunDetails/@h.Id" class="btn btn-sm btn-outline-primary"><i class="bi bi-eye"></i></a></td>
+                            </tr>
+                        }
+                        </tbody>
+                    </table>
+                </div>
+            }
+        </div>
+    </div>
+
+    <div class="col-lg-4">
+        @* ظرفیت آزاد معلمان *@
+        <div class="card-sy mb-3">
+            <div class="p-3 pb-0"><h6><i class="bi bi-people"></i> ظرفیت آزاد معلمان</h6></div>
+            <div class="table-responsive" style="max-height:280px;overflow-y:auto">
+                <table class="table-sy">
+                    <thead><tr><th>معلم</th><th>بار فعلی</th><th>ظرفیت آزاد</th></tr></thead>
+                    <tbody>
+                    @foreach (var t in Model.TeacherLoads)
+                    {
+                        int free = (t.MaxTeachingPeriods ?? 28) - t.CurrentLoad;
+                        <tr>
+                            <td class="small">@t.Name</td>
+                            <td>@t.CurrentLoad</td>
+                            <td>
+                                <span class="status-badge @(free > 3 ? "status-active" : free > 0 ? "status-warning" : "status-danger")">@free</span>
+                            </td>
+                        </tr>
+                    }
+                    </tbody>
+                </table>
+            </div>
+        </div>
+
+        @* فضاهای فیزیکی *@
+        <div class="card-sy mb-3">
+            <div class="p-3 pb-0"><h6><i class="bi bi-door-open"></i> فضاهای فیزیکی</h6></div>
+            <div class="table-responsive">
+                <table class="table-sy">
+                    <thead><tr><th>فضا</th><th>نوع</th><th>ظرفیت</th></tr></thead>
+                    <tbody>
+                    @foreach (var s in Model.Spaces)
+                    {
+                        <tr><td class="small">@s.Name</td><td class="small">@s.TypeFa</td><td>@s.Capacity</td></tr>
+                    }
+                    </tbody>
+                </table>
+            </div>
+        </div>
+
+        @* سیاست زنگ خالی *@
+        @if (Model.Policy is SchoolTimetablePolicyViewModel pol)
+        {
+            <div class="card-sy">
+                <div class="p-3 pb-0"><h6><i class="bi bi-sliders"></i> سیاست زنگ خالی و ریتم روزانه</h6></div>
+                <ul class="list-unstyled p-3 small mb-0">
+                    <li><i class="bi @(pol.NoIntermediateGaps ? "bi-check-circle text-success" : "bi-circle text-muted")"></i> ممنوعیت زنگ خالی میانی: @(pol.NoIntermediateGaps ? "سخت" : "آزاد")</li>
+                    <li><i class="bi @(pol.StartFromFirstPeriod ? "bi-check-circle text-success" : "bi-circle text-muted")"></i> الزام آغاز از زنگ اول: @(pol.StartFromFirstPeriod ? "بله" : "خیر")</li>
+                    <li><i class="bi @(pol.BalancedDailyHours ? "bi-check-circle text-success" : "bi-circle text-muted")"></i> توزیع متعادل ساعات: @(pol.BalancedDailyHours ? "بله" : "خیر")</li>
+                    <li><i class="bi @(pol.NoSinglePeriodDays ? "bi-check-circle text-success" : "bi-circle text-muted")"></i> بدون روز تک‌زنگ: @(pol.NoSinglePeriodDays ? "بله" : "خیر")</li>
+                    <li><i class="bi bi-cup-straw text-warning"></i> زنگ تفریح رسمی: @(string.IsNullOrWhiteSpace(pol.BreakPeriodsCsv) ? "—" : pol.BreakPeriodsCsv)</li>
+                </ul>
+            </div>
+        }
+    </div>
+</div>

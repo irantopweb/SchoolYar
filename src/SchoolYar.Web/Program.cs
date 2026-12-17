@@ -80,6 +80,12 @@ using (var scope = app.Services.CreateScope())
         var planningService = scope.ServiceProvider
             .GetRequiredService<SchoolYar.Infrastructure.Services.TimetablePlanningService>();
         await planningService.RecoverStaleJobsAsync();
+
+        // Phase 2: بازیابی اجرای‌های اضطراری بلوکه‌مانده + بازگشت خودکار برنامه‌های منقضی
+        var emergencyService = scope.ServiceProvider
+            .GetRequiredService<SchoolYar.Infrastructure.Services.EmergencyReschedulingService>();
+        await emergencyService.RecoverStaleRunsAsync();
+        await emergencyService.ProcessExpiredRunsAsync();
     }
 }
 

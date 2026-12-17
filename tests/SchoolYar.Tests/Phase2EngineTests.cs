@@ -145,7 +145,7 @@ public class Phase2EngineTests(Xunit.Abstractions.ITestOutputHelper output)
 
         var scenarios = CpsatTimetableSolver.GenerateEmergencyScenarios(emergencyProblem);
         Assert.Equal(3, scenarios.Count);
-        foreach (var (name, solution) in scenarios)
+        foreach (var (name, solution, _) in scenarios)
         {
             Assert.True(solution.HasSolution, $"سناریوی «{name}» جوابی ندارد: {solution.Status}");
             var violations = IndependentValidator.Validate(emergencyProblem, solution, allowUncovered: true);
@@ -157,5 +157,75 @@ public class Phase2EngineTests(Xunit.Abstractions.ITestOutputHelper output)
             output.WriteLine($"SCENARIO {name}: retention={kpis.RetentionPercent}% changed={kpis.ChangedSlots} " +
                 $"replacements={kpis.TeacherReplacements} uncovered={kpis.UncoveredSlots} firstSol={kpis.FirstSolutionSeconds?.ToString("F2") ?? "-"}s");
         }
+    }
+
+    // بخش ۵ — رگرسیون S10: برنامهٔ کاملاً قفل‌شده باید با SoftGapPenalty فعال هم
+    // قابل حل بماند. رمزگذاری قدیمی (جمع خام before+after−at−g ≤ 1 با g بولین)
+    // عملاً یک قید سخت بود: وقتی روزِ یک کلاس ≥۲ زنگ قبل و بعد از یک زنگ خالی
+    // داشت، مدل در presolve ناممکن می‌شد (با DIAG حالت اضطراری کشف شد — هر سه
+    // سناریو Infeasible با صفر متغیر بولین). رمزگذاری اصلاح‌شده از اندیکاتورها
+    // (hasBefore/hasAfter/atInd) استفاده می‌کند و g را فقط در شکاف واقعی مجبور می‌کند.
+    [Fact]
+    public void EmergencyLockedPlan_WithSoftGapPenalty_StaysFeasible()
+    {
+        Guid classId = Guid.Parse("00000000-0000-0000-0000-000000000101");
+        Guid mathId = Guid.Parse("00000000-0000-0000-0000-000000000001");
+        Guid teacherId = Guid.Parse("00000000-0000-0000-0000-000000000201");
+
+        // یک کلاس × یک روز × ۵ زنگ؛ ریاضی ۴ زنگ لازم دارد — زنگ‌های ۱، ۲، ۴، ۵ قفل‌اند
+        // و زنگ ۳ تنها زنگ خالیِ میان دو درس است (شکاف واقعی). H1' (Σx + بدون‌پوشش
+        // == ۴) با قفل‌ها ⇒ همهٔ xها تثبیت ⇒ رمزگذاری قدیمی در زنگ ۳ ناممکن بود
+        // (۲+۲−۰−g ≤ 1 یعنی g ≥ 3 در حالی که g بولین است).
+        var problem = new TimetableProblem
+        {
+            SchoolDays = [1],
+            PeriodsPerDay = 5,
+            Classrooms =
+            [
+                new ClassroomInput
+                {
+                    Id = classId,
+                    Name = "کلاس آزمون",
+                    RequiredHours = new Dictionary<Guid, int> { [mathId] = 4 },
+                },
+            ],
+            Subjects = [new SubjectInput { Id = mathId, Name = "ریاضی" }],
+            Teachers =
+            [
+                new TeacherInput
+                {
+                    Id = teacherId,
+                    Name = "معلم آزمون",
+                    QualifiedSubjectIds = new HashSet<Guid> { mathId },
+                    MaxWeeklyPeriods = 10,
+                },
+            ],
+            AllowUncoveredSlots = true,
+            LockedSlots = new[] { 1, 2, 4, 5 }.Select(p => new LockedSlot
+            {
+                ClassroomId = classId,
+                SubjectId = mathId,
+                TeacherId = teacherId,
+                DayOfWeek = 1,
+                PeriodIndex = p,
+            }).ToList(),
+            Weights = new SoftConstraintWeights { SoftGapPenalty = 50 },
+            TimeLimitSeconds = 20,
+            NumWorkers = 1,
+        };
+
+        var solution = new CpsatTimetableSolver(problem).Solve();
+        Assert.True(solution.HasSolution,
+            $"قفل کامل برنامه باید با SoftGapPenalty فعال هم قابل حل باشد: {solution.Status} — {string.Join(" | ", solution.SolverNotes)}");
+
+        // برنامهٔ قفل‌شده تنها جواب است: هر ۴ زنگ حفظ و بدون‌پوشش صفر است.
+        Assert.Equal(4, solution.Slots.Count);
+        foreach (int p in new[] { 1, 2, 4, 5 })
+            Assert.Contains(solution.Slots, s => s.DayOfWeek == 1 && s.PeriodIndex == p);
+        Assert.Equal(0, solution.UncoveredPairs.Sum(u => u.UncoveredCount));
+
+        var violations = IndependentValidator.Validate(problem, solution, allowUncovered: true);
+        Assert.True(violations.Count == 0, ViolationReport(violations));
+        output.WriteLine($"GAPTRAP status={solution.Status} slots={solution.Slots.Count}");
     }
 }

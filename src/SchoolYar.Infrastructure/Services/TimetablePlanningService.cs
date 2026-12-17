@@ -251,6 +251,50 @@ public class TimetablePlanningService(
         return FeasibilityAnalyzer.Analyze(problem);
     }
 
+    /// <summary>سیاست مدرسه (Phase 2) در صورت وجود روی مسئله اعمال می‌شود (سیاست سخت + جریمه‌های نرم وزن‌ها).</summary>
+    public async Task<TimetableProblem> ApplyPolicyAsync(Guid schoolId, TimetableProblem problem, CancellationToken ct)
+    {
+        var policy = await db.SchoolTimetablePolicies.IgnoreQueryFilters()
+            .FirstOrDefaultAsync(p => p.SchoolId == schoolId && !p.IsDeleted, ct);
+        if (policy is null) return problem;
+        var withIdle = problem with
+        {
+            IdlePolicy = new StudentIdlePolicy
+            {
+                NoIntermediateGaps = policy.NoIntermediateGaps,
+                StartFromFirstPeriod = policy.StartFromFirstPeriod,
+                MaxPeriodsPerDay = policy.MaxPeriodsPerDay,
+                MinPeriodsPerDay = policy.MinPeriodsPerDay,
+                BalancedDailyHours = policy.BalancedDailyHours,
+                NoSinglePeriodDays = policy.NoSinglePeriodDays,
+                BreakPeriods = policy.BreakPeriodsCsv
+                    .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+                    .Select(p => int.TryParse(p, out var v) ? v : 0)
+                    .Where(v => v is > 0 and <= 8)
+                    .ToHashSet(),
+            },
+        };
+        return withIdle with
+        {
+            Weights = new SoftConstraintWeights
+            {
+                TeacherIdleGap = withIdle.Weights.TeacherIdleGap,
+                SameDaySubjectCluster = withIdle.Weights.SameDaySubjectCluster,
+                HeavySubjectCluster = withIdle.Weights.HeavySubjectCluster,
+                MorningPreferred = withIdle.Weights.MorningPreferred,
+                LastPeriodFatigue = withIdle.Weights.LastPeriodFatigue,
+                TeacherPreference = withIdle.Weights.TeacherPreference,
+                TeacherContinuity = withIdle.Weights.TeacherContinuity,
+                PreviousSlotRetention = withIdle.Weights.PreviousSlotRetention,
+                UncoveredSlotPenalty = withIdle.Weights.UncoveredSlotPenalty,
+                SoftGapPenalty = policy.SoftGapPenalty ?? withIdle.Weights.SoftGapPenalty,
+                DailyBalancePenalty = policy.DailyBalancePenalty ?? withIdle.Weights.DailyBalancePenalty,
+                SinglePeriodDayPenalty = policy.SinglePeriodDayPenalty ?? withIdle.Weights.SinglePeriodDayPenalty,
+                OvertimePenalty = withIdle.Weights.OvertimePenalty,
+            },
+        };
+    }
+
     // ===================== صف و اجرای تولید =====================
 
     /// <summary>
@@ -301,6 +345,9 @@ public class TimetablePlanningService(
         {
             store.Update(groupId, "ساخت مسئله از پایگاه‌داده…", 1);
             var problem = await BuildProblemAsync(request.SchoolId, request.AcademicYearId, ct);
+
+            // سیاست زنگ خالی و ریتم روزانهٔ مدرسه (Phase 2) — از SchoolTimetablePolicies
+            problem = await ApplyPolicyAsync(request.SchoolId, problem, ct);
 
             store.Update(groupId, "حل با موتور CP-SAT — برنامه‌های پیشنهادی A/B/C…", 2);
             var plans = await db.TimetablePlans.IgnoreQueryFilters()
@@ -442,12 +489,55 @@ public class TimetablePlanningService(
         var hasEntries = await db.TimetablePlanEntries.IgnoreQueryFilters()
             .AnyAsync(e => e.PlanId == planId && !e.IsDeleted);
         if (!hasEntries) return false;
+        // رد کردن صریح: پیش از تأیید، اعتبارسنجی مستقل اجرا می‌شود —
+        // هیچ برنامه‌ای بدون تأیید Validator منتشر نمی‌شود (Phase 2 — بخش ۱۰)
+        var validation = await ValidateIndependentlyAsync(planId, schoolId);
+        if (validation > 0) return false;
         TimetablePlanRules.AssertTransition(plan.Status, TimetablePlanStatus.Approved);
         plan.Status = TimetablePlanStatus.Approved;
         await db.SaveChangesAsync();
         await auditService.LogAsync(nameof(TimetablePlan), planId.ToString(), AuditAction.Update,
             summaryFa: $"برنامهٔ «{plan.Title}» برای انتشار تأیید شد.", schoolId: schoolId);
         return true;
+    }
+
+    /// <summary>
+    /// اعتبارسنجی مستقل یک برنامهٔ تولیدشده (برای گارد Approve و مرکز فرماندهی):
+    /// زنگ‌های برنامه با ورودی فعلی مسئله بازسازی و با IndependentValidator بررسی می‌شوند.
+    /// </summary>
+    public async Task<int> ValidateIndependentlyAsync(Guid planId, Guid schoolId, CancellationToken ct = default)
+    {
+        var plan = await db.TimetablePlans.IgnoreQueryFilters()
+            .FirstOrDefaultAsync(p => p.Id == planId && p.SchoolId == schoolId && !p.IsDeleted, ct);
+        if (plan is null) return 0;
+        var problem = await BuildProblemAsync(schoolId, plan.AcademicYearId, ct);
+        // سیاست مدرسه در اعتبارسنجی اعمال می‌شود (هماهنگ با تولید)
+        var policy = await db.SchoolTimetablePolicies.IgnoreQueryFilters()
+            .FirstOrDefaultAsync(p => p.SchoolId == schoolId && !p.IsDeleted, ct);
+        if (policy is not null && policy.NoIntermediateGaps)
+            problem = problem with { IdlePolicy = StudentIdlePolicy.DemoSchool };
+
+        var entries = await db.TimetablePlanEntries.IgnoreQueryFilters()
+            .Where(e => e.PlanId == planId && !e.IsDeleted)
+            .ToListAsync(ct);
+        var solution = new TimetableSolution
+        {
+            Status = SolveStatus.Optimal,
+            Slots = entries.Select(e => new SlotAssignment
+            {
+                ClassroomId = e.ClassroomId,
+                ClassroomName = problem.Classrooms.FirstOrDefault(c => c.Id == e.ClassroomId)?.Name ?? string.Empty,
+                SubjectId = e.SubjectId,
+                SubjectName = problem.Subjects.FirstOrDefault(s => s.Id == e.SubjectId)?.Name ?? string.Empty,
+                TeacherId = e.TeacherStaffId ?? Guid.Empty,
+                TeacherName = string.Empty,
+                DayOfWeek = e.DayOfWeek,
+                PeriodIndex = e.PeriodIndex,
+            }).ToList(),
+            UncoveredPairs = [],
+        };
+        var violations = IndependentValidator.Validate(problem, solution, allowUncovered: false);
+        return violations.Count;
     }
 
     /// <summary>

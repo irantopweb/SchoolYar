@@ -1,0 +1,314 @@
+@model SchoolYar.Web.ViewModels.EmergencyRunDetailsViewModel
+@using SchoolYar.Domain.Services
+@using SchoolYar.Domain.Entities
+@using SchoolYar.Infrastructure.Services
+@{
+    ViewData["Title"] = "جزئیات بازبرنامه‌ریزی اضطراری";
+    ViewData["PageDescription"] = "مقایسهٔ Side-by-Side سناریوها پیش از تأیید و انتشار موقت";
+    var runId = Model.RunId;
+    var defaultValidUntil = DateTime.UtcNow.AddDays(1);
+    string DayName(int d) => PersianDateHelper.DayOfWeekFa((DayOfWeek)(((d + 6) % 7)));
+}
+
+<div class="card-sy p-3 mb-3">
+    <div class="d-flex flex-wrap align-items-center gap-2">
+        <div>
+            <h5 class="mb-1"><i class="bi bi-arrow-repeat"></i> بازبرنامه‌ریزی اضطراری — @Model.StatusFa</h5>
+            <div class="small text-muted">برنامهٔ پایه: @Model.BasePlanTitle</div>
+        </div>
+        <div class="ms-auto d-flex gap-2">
+            <a href="/Emergency" class="btn btn-outline-secondary btn-sm"><i class="bi bi-arrow-right"></i> مرکز فرماندهی</a>
+            @if (Model.Status is SchoolYar.Domain.Entities.RescheduleRunStatus.Queued or SchoolYar.Domain.Entities.RescheduleRunStatus.Solving)
+            {
+                <form method="post" asp-action="CancelRun" asp-route-runId="@runId">
+                    @Html.AntiForgeryToken()
+                    <button type="submit" class="btn btn-outline-danger btn-sm"><i class="bi bi-x-lg"></i> لغو اجرا</button>
+                </form>
+            }
+        </div>
+    </div>
+    @if (Model.Status is SchoolYar.Domain.Entities.RescheduleRunStatus.Queued or SchoolYar.Domain.Entities.RescheduleRunStatus.Solving)
+    {
+        <div class="alert alert-info py-2 mt-2 mb-0" id="progress-box">
+            <i class="bi bi-hourglass-split"></i>
+            <span id="progress-stage">در حال آماده‌سازی…</span>
+            <div class="progress mt-1" style="height:6px"><div class="progress-bar" id="progress-bar" style="width:0%"></div></div>
+        </div>
+        <script>
+            setInterval(async () => {
+                try {
+                    const r = await fetch('/Emergency/RunProgress?runId=@runId');
+                    const d = await r.json();
+                    document.getElementById('progress-stage').textContent = d.stageFa || '—';
+                    document.getElementById('progress-bar').style.width = (d.percent || 0) + '%';
+                    if (!d.running) location.reload();
+                } catch { /* poll after reload */ }
+            }, 1500);
+        </script>
+    }
+    @if (Model.FailureReasonFa is string fail && !string.IsNullOrWhiteSpace(fail))
+    {
+        <div class="alert alert-danger py-2 mt-2 mb-0"><i class="bi bi-exclamation-octagon"></i> @fail</div>
+    }
+    @if (TempData["Success"] is string ok)
+    {
+        <div class="alert alert-success py-2 mt-2 mb-0"><i class="bi bi-check-circle"></i> @ok</div>
+    }
+    @if (TempData["Error"] is string err)
+    {
+        <div class="alert alert-danger py-2 mt-2 mb-0"><i class="bi bi-exclamation-octagon"></i> @err</div>
+    }
+</div>
+
+@if (Model.Impact is ImpactSummary impact)
+{
+    <div class="card-sy p-3 mb-3">
+        <h6><i class="bi bi-bullseye"></i> دامنهٔ اثر رخداد</h6>
+        <div class="row g-2 small">
+            <div class="col-md-3"><strong>کلاس‌های متأثر:</strong> @impact.AffectedClassrooms.Count</div>
+            <div class="col-md-3"><strong>معلمان درگیر:</strong> @impact.AffectedTeachers.Count</div>
+            <div class="col-md-3"><strong>دانش‌آموزان متأثر (یکتا):</strong> @impact.AffectedStudentCount</div>
+            <div class="col-md-3"><strong>زنگ‌های مختل:</strong> @impact.DisturbedSlotCount</div>
+            <div class="col-md-6"><strong>منابع خارج از دسترس:</strong> @(impact.UnavailableResources.Count == 0 ? "—" : string.Join("، ", impact.UnavailableResources))</div>
+            <div class="col-md-6"><strong>قفل‌شده/آزاد:</strong> @impact.LockedSlotCount قفل، @impact.FreeSlotCount آزاد</div>
+        </div>
+        @if (impact.ReplacementOptions.Count > 0)
+        {
+            <hr />
+            <h6 class="small"><i class="bi bi-person-check"></i> گزینه‌های جایگزینی معلم</h6>
+            @foreach (var opt in impact.ReplacementOptions)
+            {
+                <div class="mb-2">
+                    <div class="small mb-1"><strong>@opt.AbsentTeacherName</strong> (غایب):</div>
+                    <ul class="small mb-0">
+                        @foreach (var s in opt.Suggestions)
+                        {
+                            <li>
+                                <strong>@s.TeacherName</strong> — امتیاز @s.Score: @s.ReasonFa
+                            </li>
+                        }
+                    </ul>
+                </div>
+            }
+        }
+    </div>
+}
+
+@if (Model.Scenarios.Count > 0)
+{
+    <div class="card-sy mb-3">
+        <div class="p-3 pb-0"><h6><i class="bi bi-bar-chart"></i> مقایسهٔ سناریوها (KPI مشترک — نه امتیاز تابع هدف)</h6></div>
+        <div class="table-responsive">
+            <table class="table-sy">
+                <thead>
+                    <tr>
+                        <th>KPI</th>
+                        @foreach (var s in Model.Scenarios)
+                        {
+                            <th>@s.NameFa @(s.HasValidSolution ? "" : "⚠")</th>
+                        }
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var (label, selector) in new (string, Func<ScenarioKpiRow, string>)[]
+                    {
+                        ("زنگ‌های Place‌شده", s => s.Kpis.TotalSlots.ToString()),
+                        ("پوشش", s => $"%{s.Kpis.CoveragePercent:F1}"),
+                        ("زنگ بدون پوشش", s => s.Kpis.UncoveredSlots.ToString()),
+                        ("تعارض‌ها", s => s.Kpis.Conflicts.ToString()),
+                        ("شکاف معلمان", s => s.Kpis.TeacherIdleGaps.ToString()),
+                        ("شکاف دانش‌آموزان", s => s.Kpis.StudentIdleGaps.ToString()),
+                        ("زنگ‌های تغییر یافته", s => s.Kpis.ChangedSlots.ToString()),
+                        ("معلمان جایگزین", s => s.Kpis.TeacherReplacements.ToString()),
+                        ("کلاس‌های جابه‌جا شده", s => s.Kpis.MovedClassrooms.ToString()),
+                        ("دانش‌آموزان متأثر (یکتا)", s => s.Kpis.AffectedStudentsUnique.ToString()),
+                        ("هزینهٔ تخمینی", s => s.Kpis.EstimatedCost.ToString()),
+                        ("ساعات اضافه‌کاری", s => s.Kpis.OvertimePeriods.ToString()),
+                        ("درصد حفظ برنامهٔ پایه", s => $"%{s.Kpis.RetentionPercent:F1}"),
+                        ("زمان محاسبه (ثانیه)", s => s.Kpis.SolveSeconds.ToString("F2")),
+                        ("اولین جواب معتبر (ثانیه)", s => s.Kpis.FirstSolutionSeconds?.ToString("F2") ?? "—"),
+                        ("اعتبارسنجی مستقل", s => s.ValidationViolations == 0 ? "✓ تمیز" : $"{s.ValidationViolations} نقض"),
+                        ("ممیزی تابع هدف", s => s.AuditWithinTolerance ? $"✓ (Δ={s.AuditDiff})" : $"✗ (Δ={s.AuditDiff})"),
+                    })
+                    {
+                        <tr>
+                            <td class="small">@label</td>
+                            @foreach (var s in Model.Scenarios)
+                            {
+                                <td class="small">@selector(s)</td>
+                            }
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+        @foreach (var s in Model.Scenarios.Where(s => s.UncoveredCount > 0))
+        {
+            <div class="alert alert-warning py-2 mx-3 mt-2 mb-0 small">
+                <strong>@s.NameFa</strong> — @s.UncoveredCount زنگ بدون پوشش (صریحاً گزارش می‌شود؛ برنامهٔ ناقص به‌عنوان برنامهٔ معتبر کامل منتشر نمی‌شود مگر با اذعان صریح):
+                @string.Join("، ", s.UncoveredDetails)
+            </div>
+        }
+        @foreach (var s in Model.Scenarios.Where(s => s.ValidationViolations > 0))
+        {
+            <div class="alert alert-danger py-2 mx-3 mt-2 mb-0 small">
+                <strong>@s.NameFa</strong> — اعتبارسنجی مستقل رد کرد:
+                @string.Join(" | ", s.ValidationMessages.Take(5))
+            </div>
+        }
+    </div>
+}
+
+@if (Model.ScenarioGrids.Count > 0)
+{
+    <div class="card-sy mb-3">
+        <div class="p-3 pb-0 d-flex flex-wrap align-items-center gap-2">
+            <h6 class="mb-0"><i class="bi bi-layout-three-columns"></i> مقایسهٔ Side-by-Side: برنامهٔ پایه در برابر سناریوی جدید</h6>
+            <form method="get" class="ms-auto">
+                <input type="hidden" name="runId" value="@Model.RunId" />
+                <select name="classroomId" class="form-select form-select-sm" onchange="this.form.submit()">
+                    @foreach (var c in Model.ClassroomOptions)
+                    {
+                        <option value="@c.Value" selected="@(c.Selected ? "selected" : null)">@c.Text</option>
+                    }
+                </select>
+            </form>
+        </div>
+        <div class="p-3 small d-flex flex-wrap gap-3 border-bottom">
+            <span><span class="badge bg-success">✓</span> زنگ معتبر و بدون تغییر</span>
+            <span><span class="badge bg-primary">⇄</span> زنگ جابه‌جا شده</span>
+            <span><span class="badge bg-warning text-dark">⟳</span> معلم جایگزین</span>
+            <span><span class="badge bg-danger">✕</span> تعارض یا زنگ بدون پوشش</span>
+            <span><span class="badge bg-secondary">🔒</span> زنگ قفل‌شده (پایه)</span>
+        </div>
+        @if (Model.SelectedClassroomId is Guid selClass
+             && Model.BaseGrids.TryGetValue(selClass, out var baseGrid)
+             && Model.ScenarioGrids.TryGetValue(selClass, out var scenGrid))
+        {
+            <div class="table-responsive">
+                <table class="table-sy">
+                    <thead>
+                        <tr>
+                            <th>روز / زنگ</th>
+                            @for (int p = 1; p <= TimetableRules.MaxPeriods; p++)
+                            {
+                                <th>زنگ @p (پایه)</th>
+                                <th>زنگ @p (جدید)</th>
+                            }
+                        </tr>
+                    </thead>
+                    <tbody>
+                    @foreach (var day in Enumerable.Range(0, 7))
+                    {
+                        <tr>
+                            <td class="small"><strong>@DayName(day)</strong></td>
+                            @for (int p = 0; p < TimetableRules.MaxPeriods; p++)
+                            {
+                                var b = baseGrid[day][p];
+                                var n = scenGrid[day][p];
+                                <td class="small">
+                                    @if (b.HasSlot)
+                                    {
+                                        <span class="badge bg-secondary">🔒</span> @b.SubjectName
+                                    }
+                                </td>
+                                <td class="small">
+                                    @if (n.HasSlot)
+                                    {
+                                        var (badge, icon) = n.ChangeType switch
+                                        {
+                                            RescheduleChangeType.Unchanged => ("bg-success", "✓"),
+                                            RescheduleChangeType.Moved => ("bg-primary", "⇄"),
+                                            RescheduleChangeType.TeacherReplaced => ("bg-warning text-dark", "⟳"),
+                                            RescheduleChangeType.Removed => ("bg-danger", "✕"),
+                                            RescheduleChangeType.Added => ("bg-primary", "+"),
+                                            _ => ("bg-success", "✓"),
+                                        };
+                                        <span class="badge @badge">@icon</span> @n.SubjectName
+                                        @if (n.TeacherName is string tn)
+                                        {
+                                            <div class="text-muted" style="font-size:0.7rem">@tn</div>
+                                        }
+                                    }
+                                </td>
+                            }
+                        </tr>
+                    }
+                    </tbody>
+                </table>
+            </div>
+        }
+    </div>
+}
+
+@if (Model.Status is SchoolYar.Domain.Entities.RescheduleRunStatus.Completed)
+{
+    <div class="card-sy p-3 mb-3">
+        <h6><i class="bi bi-check2-square"></i> تأیید و انتشار موقت</h6>
+        <div class="small text-muted mb-2">
+            پیش از انتشار، تمام تغییرات را در جدول بالا مشاهده کنید. انتشار با تاریخ اعتبار انجام می‌شود
+            و پس از پایان اعتبار، بازگشت خودکار به برنامهٔ پایه صورت می‌گیرد.
+        </div>
+        @foreach (var s in Model.Scenarios.Where(s => s.HasValidSolution))
+        {
+            <form method="post" asp-action="PublishScenario" asp-route-runId="@Model.RunId"
+                  class="d-flex flex-wrap align-items-center gap-2 mb-2 p-2 border rounded"
+                  onsubmit="return confirm('سناریوی «@s.NameFa» منتشر شود؟');">
+                @Html.AntiForgeryToken()
+                <input type="hidden" name="scenarioFa" value="@s.NameFa" />
+                <strong class="small">@s.NameFa</strong>
+                <label class="small mb-0">اعتبار تا:</label>
+                <input type="date" name="validUntilUtc" class="form-control form-control-sm" style="width:auto"
+                       value="@defaultValidUntil.ToString("yyyy-MM-dd")" required />
+                @if (s.UncoveredCount > 0)
+                {
+                    <label class="small mb-0 text-danger">
+                        <input type="checkbox" name="acknowledgeUncovered" value="true" />
+                        اذعان به پوشش ناقص (@s.UncoveredCount زنگ بدون پوشش)
+                    </label>
+                }
+                <button type="submit" class="btn btn-sm btn-success">
+                    <i class="bi bi-send"></i> انتشار موقت این سناریو
+                </button>
+            </form>
+        }
+        @foreach (var s in Model.Scenarios.Where(s => !s.HasValidSolution))
+        {
+            <div class="small text-muted p-2 border rounded mb-2">
+                <strong>@s.NameFa</strong> — غیرقابل انتشار (جواب معتبر یا اعتبارسنجی تمیز ندارد).
+            </div>
+        }
+    </div>
+}
+
+@if (Model.Status is SchoolYar.Domain.Entities.RescheduleRunStatus.Published)
+{
+    <div class="card-sy p-3 mb-3">
+        <h6><i class="bi bi-send-check"></i> برنامهٔ اضطراری منتشر شده</h6>
+        <div class="small">
+            سناریو: <strong>@Model.SelectedScenarioFa</strong> —
+            اعتبار: از <strong>@(Model.ValidFrom is DateTime vf ? PersianDateHelper.ToJalaliDateTimeString(vf) : "—")</strong>
+            تا <strong>@(Model.ValidUntil is DateTime vu ? PersianDateHelper.ToJalaliDateTimeString(vu) : "—")</strong>
+        </div>
+        <form method="post" asp-action="RestoreBase" asp-route-runId="@Model.RunId" class="mt-2"
+              onsubmit="return confirm('بازگشت به برنامهٔ پایه انجام شود؟');">
+            @Html.AntiForgeryToken()
+            <button type="submit" class="btn btn-sm btn-outline-danger">
+                <i class="bi bi-arrow-counterclockwise"></i> بازگشت دستی به برنامهٔ پایه
+            </button>
+        </form>
+    </div>
+}
+
+@if (Model.SolverNotes.Count > 0)
+{
+    <div class="card-sy p-3">
+        <h6><i class="bi bi-info-circle"></i> یادداشت‌ها</h6>
+        <ul class="small mb-0">
+            @foreach (var note in Model.SolverNotes)
+            {
+                <li>@note</li>
+            }
+        </ul>
+    </div>
+}

@@ -38,6 +38,7 @@ public class DbSeeder(
         await SeedGradingAsync(school);
         await SeedTimetableAsync(school);
         await SeedSmartPlanningInputsAsync(school);
+        await SeedPhase2Async(school);
         await SeedPortalAccountsAsync(school);
         await SeedAdmissionsAsync(school);
         await SeedMessagesAsync(school);
@@ -983,6 +984,75 @@ public class DbSeeder(
             "ورودی‌های برنامه‌ریزی هوشمند اعمال شد: {Flags} پرچم درس، {Quals} صلاحیت، {Unavails} زنگ غیرقابل تدریس، {Prefs} ترجیح.",
             flagsChanged, qualsAdded, unavailAdded, prefsAdded);
     }
+
+    // ---------- Phase 2: فضاهای فیزیکی، سیاست زنگ خالی، نیاز فضایی دروس (additive) ----------
+    /// <summary>
+    /// افزودن ورودی‌های Phase 2 تا مدرسهٔ دمو بی‌درنگ از مرکز فرماندهی و
+    /// بازبرنامه‌ریزی اضطراری استفاده کند: فضاهای فیزیکی نمونه، سیاست
+    /// زنگ خالی (مدرسهٔ نمایشی: زنگ خالی میانی = محدودیت سخت) و نیاز فضایی دروس.
+    /// کاملاً additive — هیچ دادهٔ موجودی حذف یا بازنویسی نمی‌شود.
+    /// </summary>
+    private async Task SeedPhase2Async(School school)
+    {
+        // ۱) فضاهای فیزیکی نمونه (فقط در صورت مفقود بودن)
+        if (!await db.PhysicalSpaces.IgnoreQueryFilters().AnyAsync(p => p.SchoolId == school.SchoolId))
+        {
+            db.PhysicalSpaces.AddRange(
+                new PhysicalSpace { SchoolId = school.SchoolId, Name = "آزمایشگاه علوم ۱", Type = SpaceType.Lab, Capacity = 30 },
+                new PhysicalSpace { SchoolId = school.SchoolId, Name = "آزمایشگاه علوم ۲", Type = SpaceType.Lab, Capacity = 30 },
+                new PhysicalSpace { SchoolId = school.SchoolId, Name = "سالن ورزش", Type = SpaceType.Gym, Capacity = 40 },
+                new PhysicalSpace { SchoolId = school.SchoolId, Name = "کارگاه هنر", Type = SpaceType.Workshop, Capacity = 25 });
+            await db.SaveChangesAsync();
+        }
+
+        // ۲) سیاست زنگ خالی مدرسه (یک ردیف به‌ازای هر مدرسه)
+        var policy = await db.SchoolTimetablePolicies.IgnoreQueryFilters()
+            .FirstOrDefaultAsync(p => p.SchoolId == school.SchoolId);
+        if (policy is null)
+        {
+            policy = new SchoolTimetablePolicy
+            {
+                SchoolId = school.SchoolId,
+                // الزام Phase 2: در مدرسهٔ نمایشی، زنگ خالی میانی محدودیت سخت است
+                NoIntermediateGaps = true,
+                StartFromFirstPeriod = false,
+                MaxPeriodsPerDay = null,
+                MinPeriodsPerDay = null,
+                BalancedDailyHours = true,
+                NoSinglePeriodDays = true,
+                BreakPeriodsCsv = string.Empty,
+                SoftGapPenalty = null,
+                DailyBalancePenalty = 1.0,
+                SinglePeriodDayPenalty = 2.0,
+            };
+            db.SchoolTimetablePolicies.Add(policy);
+            await db.SaveChangesAsync();
+            logger.LogInformation("سیاست زنگ خالی مدرسه ایجاد شد (زنگ خالی میانی: سخت).");
+        }
+
+        // ۳) نیاز فضایی دروس (فقط در صورت مفقود بودن)
+        var spacePlan = new (string SubjectName, SpaceType Type)[]
+        {
+            ("علوم", SpaceType.Lab),
+            ("ورزش", SpaceType.Gym),
+        };
+        var subjects = await db.Subjects.IgnoreQueryFilters()
+            .Where(s => s.SchoolId == school.SchoolId && !s.IsDeleted).ToListAsync();
+        var spaceChanged = 0;
+        foreach (var (subjectName, spaceType) in spacePlan)
+        {
+            var subject = subjects.FirstOrDefault(s => s.Name == subjectName);
+            if (subject is null || subject.RequiredSpaceType is not null) continue;
+            subject.RequiredSpaceType = spaceType;
+            spaceChanged++;
+        }
+        if (spaceChanged > 0)
+        {
+            await db.SaveChangesAsync();
+            logger.LogInformation("{Count} درس نیاز فضایی یافت.", spaceChanged);
+        }
+    }
+
     private async Task SeedPortalAccountsAsync(School school)
     {
         // Additive: حساب کاربری والدین و دانش‌آموزان فقط در صورت مفقود بودن لینک ساخته می‌شود.

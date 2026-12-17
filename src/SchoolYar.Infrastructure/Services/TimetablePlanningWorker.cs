@@ -6,6 +6,47 @@ using SchoolYar.Domain.Common;
 namespace SchoolYar.Infrastructure.Services;
 
 /// <summary>
+/// worker پس‌زمینهٔ بازبرنامه‌ریزی اضطراری (Phase 2): مصرف‌کنندهٔ تک‌نفرهٔ صف
+/// اضطراری. هر job با CTS لینک‌شده اجرا می‌شود تا لغو کاربر به solver منتقل گردد.
+/// </summary>
+public class EmergencyRescheduleWorker(
+    EmergencyRescheduleQueue queue,
+    TimetableJobStore store,
+    IServiceScopeFactory scopeFactory,
+    ILogger<EmergencyRescheduleWorker> logger) : BackgroundService
+{
+    protected override async Task ExecuteAsync(CancellationToken stoppingToken)
+    {
+        logger.LogInformation("worker بازبرنامه‌ریزی اضطراری فعال شد.");
+        await foreach (var request in queue.ReadAllAsync(stoppingToken))
+        {
+            using var cts = CancellationTokenSource.CreateLinkedTokenSource(stoppingToken);
+            store.RegisterCancellation(request.RunId, cts);
+            try
+            {
+                using var scope = scopeFactory.CreateScope();
+                var service = scope.ServiceProvider.GetRequiredService<EmergencyReschedulingService>();
+                await service.RunJobAsync(request, cts.Token);
+            }
+            catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
+            {
+                logger.LogInformation("worker اضطراری هنگام خاموش‌شدن متوقف شد (run {RunId}).", request.RunId);
+                break;
+            }
+            catch (Exception ex)
+            {
+                logger.LogError(ex, "خطای غيرمنتظره در worker بازبرنامه‌ریزی اضطراری (run {RunId}).", request.RunId);
+                store.Complete(request.RunId, "خطا در اجرا");
+            }
+            finally
+            {
+                store.DisposeCancellation(request.RunId);
+            }
+        }
+    }
+}
+
+/// <summary>
 /// worker پس‌زمینهٔ تولید برنامهٔ هوشمند: مصرف‌کنندهٔ تک‌نفرهٔ صف.
 /// هر job با CTS لینک‌شده اجرا می‌شود تا لغو کاربر به solver منتقل گردد (بند ۱۱).
 /// DbContext به ازای هر job از scope جدید ساخته می‌شود (worker singleton است).

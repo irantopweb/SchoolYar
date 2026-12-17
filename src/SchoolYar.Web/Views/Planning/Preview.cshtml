@@ -36,7 +36,7 @@
             }
             @if (Model.Status == TimetablePlanStatus.Published)
             {
-                <span class="small text-success"><i class="bi bi-check2-circle"></i> منتشر شده در @Model.PublishedAt?.ToString("yyyy/MM/dd HH:mm") — @Model.PublishedSlotCount زنگ</span>
+                <span class="small text-success"><i class="bi bi-check2-circle"></i> منتشر شده در @(Model.PublishedAt is DateTime pub ? SchoolYar.Domain.Services.PersianDateHelper.ToJalaliDateTimeString(pub) : "—") — @Model.PublishedSlotCount زنگ</span>
             }
         </div>
     </div>

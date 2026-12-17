@@ -1,0 +1,66 @@
+@using SchoolYar.Infrastructure.Services
+@using SchoolYar.Domain.Services
+@{
+    ViewData["Title"] = "شبیه‌ساز What-If";
+    var yearId = (Guid?)ViewData["YearId"];
+    var teachers = (System.Collections.IEnumerable)ViewData["Teachers"]!;
+    var subjects = (System.Collections.IEnumerable)ViewData["Subjects"]!;
+}
+<div class="card-sy p-3 mb-3">
+    <h5 class="mb-1"><i class="bi bi-beaker"></i> شبیه‌ساز What-If — سناریوهای فرضی</h5>
+    <div class="small text-muted">
+        تغییرات فقط روی یک کپی از مسئله اعمال می‌شوند؛ هیچ دادهٔ عملیاتی تغییر نمی‌کند
+        و نتیجه تا تأیید صریح مدیر وارد برنامهٔ عملیاتی نمی‌شود.
+    </div>
+</div>
+
+<div class="card-sy p-3">
+    <form method="post" asp-action="Simulate">
+        @Html.AntiForgeryToken()
+        <input type="hidden" name="yearId" value="@yearId" />
+        <div class="row g-3">
+            <div class="col-md-4">
+                <label class="form-label">تغییر تعداد معلمان (مثلاً −۲ یا +۱)</label>
+                <input type="number" name="teacherDelta" class="form-control" value="0" min="-10" max="10" />
+            </div>
+            <div class="col-md-8">
+                <label class="form-label">خروج یک معلم از برنامه</label>
+                <select name="removedTeacherIds" class="form-select" multiple size="3">
+                    @foreach (dynamic t in teachers)
+                    {
+                        <option value="@t.Id">@t.Name</option>
+                    }
+                </select>
+            </div>
+            <div class="col-md-4">
+                <label class="form-label">روزهای تعطیل (چندانتخابی)</label>
+                <select name="closedDays" class="form-select" multiple size="3">
+                    <option value="0">شنبه</option><option value="1">یکشنبه</option>
+                    <option value="2">دوشنبه</option><option value="3">سه‌شنبه</option>
+                    <option value="4">چهارشنبه</option><option value="5">پنجشنبه</option>
+                </select>
+            </div>
+            <div class="col-md-8">
+                <label class="form-label">کلاس‌های افزوده (هر خط یک نام)</label>
+                <textarea name="addedClassroomNames" class="form-control" rows="3" placeholder="دهم الف&#10;دهم ب"></textarea>
+            </div>
+            <div class="col-12">
+                <label class="form-label">ساعات هفتگی دروس (خالی = بدون تغییر)</label>
+                <div class="row g-2">
+                    @foreach (dynamic s in subjects)
+                    {
+                        <div class="col-md-3">
+                            <label class="small text-muted">@s.Name</label>
+                            <input type="number" name="subjectHours[@s.Id]" class="form-control form-control-sm"
+                                   value="@s.WeeklyHours" min="0" max="10" />
+                        </div>
+                    }
+                </div>
+            </div>
+        </div>
+        <div class="mt-3 d-flex gap-2">
+            <button type="submit" class="btn btn-primary"><i class="bi bi-play"></i> اجرای شبیه‌سازی</button>
+            <a href="/Emergency" class="btn btn-outline-secondary">بازگشت به مرکز فرماندهی</a>
+        </div>
+    </form>
+</div>

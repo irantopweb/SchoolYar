@@ -286,6 +286,31 @@ public sealed class CpsatTimetableSolver
             }
         }
 
+        // H-BLOCKED: اسلات‌های مسدود (تعطیلی کلاس/فضا/روز — Phase 2 اضطراری)
+        foreach (var blocked in _problem.BlockedSlots)
+        {
+            if (!_slotIndex.TryGetValue((blocked.DayOfWeek, blocked.PeriodIndex), out int slot)) continue;
+            int? classFilter = null;
+            if (blocked.ClassroomId is Guid bc)
+            {
+                if (!_classIdx.TryGetValue(bc, out int cIdx)) continue; // کلاس نامعتبر: بی‌اثر
+                classFilter = cIdx;
+            }
+            int? subjectFilter = null;
+            if (blocked.SubjectId is Guid bs)
+            {
+                if (!_subjectIdx.TryGetValue(bs, out int sIdx)) continue; // درس نامعتبر: بی‌اثر
+                subjectFilter = sIdx;
+            }
+            foreach (var (c, s, _) in _demandPairs)
+            {
+                if (classFilter is int cf && cf != c) continue;
+                if (subjectFilter is int sf && sf != s) continue;
+                if (!_x.TryGetValue((c, s), out var xs)) continue;
+                model.AddLinearConstraint(xs[slot], 0, 0);
+            }
+        }
+
         // H4: هر (کلاس،درس) دقیقاً یک معلمِ واجد صلاحیت
         foreach (var (c, s, _) in _demandPairs)
         {
@@ -491,6 +516,12 @@ public sealed class CpsatTimetableSolver
     /// </summary>
     private void AddTeacherSymmetryBreaking(CpModel model)
     {
+        // حالت اضطراری/قفل‌دار: زنگ‌های قفل‌شده، بار هر معلم را عیناً تثبیت می‌کنند.
+        // ترتیب‌بندی تقارن بر مبنای Σy (زنگ‌های Place‌شده) ممکن است با توزیع
+        // قفل‌شدهٔ برنامهٔ پایه (که در حالت عادی با Σ hours×z ساخته شده) ناسازگار
+        // باشد و مسئله را بی‌جهت ناممکن کند؛ تقارن‌شکنی فقط در جستجوی آزاد ارزش
+        // دارد، پس با وجود قفل غیرفعال می‌شود.
+        if (_problem.LockedSlots.Count > 0) return;
         int applied = 0;
         var groups = _problem.Teachers
             .Select((t, i) => (i, key: GlobalTeacherProfileKey(i)))
@@ -645,18 +676,23 @@ public sealed class CpsatTimetableSolver
             }
         }
 
-        // S2: تجمع چند زنگ یک درس در یک روز (جریمهٔ پلکانی: over ≥ Σ−1)
+        // S2: تجمع چند زنگ یک درس در یک روز (جریمهٔ پلکانی)
         if (w.SameDaySubjectCluster > 0)
         {
             int wc = TimetableConstants.ScaleWeight(w.SameDaySubjectCluster);
             foreach (var ((c, dayIdx), lst) in _byClassDay)
                 foreach (var grp in lst.GroupBy(g => g.S))
                 {
-                    // over صحیح است نه بولین: Σ−over ≤ 1 یعنی over ≥ Σ−1 (مازاد بیش از ۱ در روز)
-                    var over = model.NewIntVar(0, pCount, $"clus_c{c}_s{grp.Key}_d{dayIdx}");
-                    var sum = Sum(grp.Select(g => (LinearExpr)g.Var).ToList());
-                    model.AddLinearConstraint(sum - over, -(pCount + 1), 1);
-                    terms.Add(wc * over);
+                    // پلکانی دقیق: has = OR زنگ‌های درس در روز (AddMaxEquality) و جریمه = Σ − has
+                    // یعنی max(0, Σ−1) — مقدارش در هر جوابی (حتی Feasible با اتمام زمان)
+                    // دقیقاً از خود جواب محاسبه می‌شود. نسخهٔ قدیمی (IntVar با قید
+                    // یک‌طرفهٔ over ≥ Σ−1) در جواب‌های time-limit می‌توانست over را
+                    // بالاتر از کران پایین نگه دارد و امتیاز مدل را با بازمحاسبهٔ
+                    // مستقل (ObjectiveAuditor) واگرا کند (آزمون UncoveredMode کشف کرد).
+                    var grpVars = grp.Select(g => (LinearExpr)g.Var).ToList();
+                    var has = model.NewBoolVar($"has_c{c}_s{grp.Key}_d{dayIdx}");
+                    model.AddMaxEquality(has, grpVars);
+                    terms.Add(wc * (Sum(grpVars) - (LinearExpr)has));
                 }
         }
 
@@ -671,9 +707,11 @@ public sealed class CpsatTimetableSolver
                 var heavyVars = lst.Where(g => heavySubjectIdx.Contains(g.S))
                     .Select(g => (LinearExpr)g.Var).ToList();
                 if (heavyVars.Count < 2) continue;
-                var overH = model.NewIntVar(0, heavyVars.Count, $"heavy_c{c}_d{dayIdx}");
-                model.AddLinearConstraint(Sum(heavyVars) - overH, -(heavyVars.Count * pCount + 1), 1);
-                terms.Add(wh * overH);
+                // پلکانی دقیق (مانند S2): جریمه = Σ − OR = max(0, Σ−1) در هر جواب،
+                // بدون وابستگی به کران‌پایانی که در جستجوی time-limit شل می‌ماند.
+                var hasH = model.NewBoolVar($"hasH_c{c}_d{dayIdx}");
+                model.AddMaxEquality(hasH, heavyVars);
+                terms.Add(wh * (Sum(heavyVars) - (LinearExpr)hasH));
             }
         }
         // S4: دروس نیازمند تمرکز در زنگ‌های ابتدایی روز
@@ -753,9 +791,19 @@ public sealed class CpsatTimetableSolver
                 var loadTerms = TeacherLoadTerms(t);
                 if (loadTerms.Count == 0) continue;
                 int baseline = Math.Min(TimetableConstants.DefaultFullTimeWeeklyPeriods, teacher.MaxWeeklyPeriods);
-                var ot = model.NewIntVar(0, teacher.MaxWeeklyPeriods, $"ot_t{t}");
-                // ot ≥ load − baseline (کمینه‌سازی، نامساوی را تنگ می‌کند)
-                model.AddLinearConstraint(Sum(loadTerms) - ot, -(teacher.MaxWeeklyPeriods + 1), baseline);
+                int maxP = teacher.MaxWeeklyPeriods;
+                var ot = model.NewIntVar(0, maxP, $"ot_t{t}");
+                var load = Sum(loadTerms);
+                // e ⟺ load ≥ baseline+1: دوقطبی‌سازی تا ot دقیقاً max(0, load−baseline) شود.
+                // قید یک‌طرفهٔ قدیمی (ot ≥ load−baseline) در جواب‌های time-limit می‌توانست
+                // ot را بالاتر از کران پایین نگه دارد و امتیاز مدل را با بازمحاسبهٔ مستقل
+                // (ObjectiveAuditor) واگرا کند — با DIAG ممیزی اضطراری کشف شد.
+                var e = model.NewBoolVar($"otb_t{t}");
+                model.AddLinearConstraint(load - (baseline + 1) * (LinearExpr)e, 0, maxP + 1);                        // e=1 → load ≥ baseline+1
+                model.AddLinearConstraint(load + (maxP - baseline) * (LinearExpr)e, -(maxP + 1), maxP);               // e=0 → load ≤ baseline
+                model.AddLinearConstraint(load - ot, -(maxP + 1), baseline);                                          // ot ≥ load − baseline
+                model.AddLinearConstraint(ot - load + (maxP + 1) * (LinearExpr)e, -(2 * maxP + 2), baseline + maxP + 1); // e=1 → ot ≤ load−baseline
+                model.AddLinearConstraint(ot - (maxP + 1) * (LinearExpr)e, -(maxP + 1), 0);                           // e=0 → ot = 0
                 terms.Add(wo * ot);
             }
         }
@@ -776,14 +824,29 @@ public sealed class CpsatTimetableSolver
                         var afterVars = teachables.Skip(i + 1).SelectMany(p => GetClassSlotX(c, di, p)).ToList();
                         var atVars = GetClassSlotX(c, di, teachables[i]).ToList();
                         if (beforeVars.Count == 0 || afterVars.Count == 0 || atVars.Count == 0) continue;
+                        // اندیکاتورها: hasBefore/hasAfter = «درس قبل/بعد وجود دارد»، atInd = «در همین زنگ درس هست».
+                        // رمزگذاری قدیمی (جمع خام before+after−at−g ≤ 1 با g بولین) نادرست بود: چون جمع‌ها
+                        // می‌توانند بیش از ۲ شوند (چند درس قبل و بعد از یک زنگ خالی)، عملاً به محدودیت سخت
+                        // «زنگ خالی مجاز نیست» تبدیل می‌شد و با قفل‌کردن زنگ‌های برنامهٔ پایه مدل را
+                        // در presolve ناممکن می‌کرد (با DIAG حالت اضطراری کشف و اصلاح شد — الگوی درست
+                        // همان اندیکاتورهای S1/S2 است).
+                        var hasBefore = model.NewBoolVar($"sbef_c{c}_d{di}_p{teachables[i]}");
+                        model.AddMaxEquality(hasBefore, beforeVars.Cast<LinearExpr>());
+                        var hasAfter = model.NewBoolVar($"saft_c{c}_d{di}_p{teachables[i]}");
+                        model.AddMaxEquality(hasAfter, afterVars.Cast<LinearExpr>());
+                        var atInd = model.NewBoolVar($"sat_c{c}_d{di}_p{teachables[i]}");
+                        model.AddMaxEquality(atInd, atVars.Cast<LinearExpr>());
                         var g = model.NewBoolVar($"sgap_c{c}_d{di}_p{teachables[i]}");
-                        // before + after − at − g ≤ 1 → در حالت شکاف (at=0 و before≥1 و after≥1) g مجبور به ۱ است؛
-                        // کمینه‌سازی در بقیهٔ حالات g را صفر نگه می‌دارد.
-                        var expr = Sum(beforeVars.Cast<LinearExpr>().ToList())
-                            + Sum(afterVars.Cast<LinearExpr>().ToList())
-                            - Sum(atVars.Cast<LinearExpr>().ToList())
-                            - (LinearExpr)g;
-                        model.AddLinearConstraint(expr, -1000, 1);
+                        // g ≥ hasBefore ∧ hasAfter ∧ ¬at: فقط در حالت شکاف واقعی (زنگ خالی میان
+                        // دو درس) g به ۱ مجبور است؛ کمینه‌سازی در بقیهٔ حالات آن را صفر نگه
+                        // می‌دارد — رمزگذاری همیشه قابل اجرا (بدون preload ناسازگار).
+                        model.AddLinearConstraint(hasBefore + hasAfter - atInd - g, -2, 1);
+                        // کران‌های بالا (g = AND دقیقاً، نه فقط ≥): در جواب‌های time-limit
+                        // g بالاتر از کران پایین شل نمی‌ماند → امتیاز مدل با بازمحاسبهٔ
+                        // مستقل یکی می‌ماند (الگوی دقیق‌سازی S1/S2).
+                        model.AddLinearConstraint(g - hasBefore, -1, 0);  // g ≤ hasBefore
+                        model.AddLinearConstraint(g - hasAfter, -1, 0);   // g ≤ hasAfter
+                        model.AddLinearConstraint(g + atInd, 0, 1);       // g ≤ 1 − atInd
                         terms.Add(wg * g);
                     }
                 }
@@ -1101,7 +1164,8 @@ public sealed class CpsatTimetableSolver
         foreach (var (name, weights) in profiles)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            var solution = new CpsatTimetableSolver(problem with { Weights = weights }).Solve(cancellationToken);
+            var merged = PlanProfiles.ApplyPolicyPenalties(weights, problem.Weights);
+            var solution = new CpsatTimetableSolver(problem with { Weights = merged }).Solve(cancellationToken);
             results.Add((name, solution));
         }
 
@@ -1127,7 +1191,7 @@ public sealed class CpsatTimetableSolver
     /// مقایسهٔ سناریوها فقط با KPI مشترک (<see cref="PlanKpis"/>) انجام می‌شود،
     /// نه با مقایسهٔ مستقیم امتیاز توابع هدف متفاوت.
     /// </summary>
-    public static IReadOnlyList<(string ScenarioFa, TimetableSolution Solution)> GenerateEmergencyScenarios(
+    public static IReadOnlyList<(string ScenarioFa, TimetableSolution Solution, SoftConstraintWeights Weights)> GenerateEmergencyScenarios(
         TimetableProblem problem, CancellationToken cancellationToken = default)
     {
         var scenarios = new (string Name, SoftConstraintWeights Weights)[]
@@ -1136,11 +1200,16 @@ public sealed class CpsatTimetableSolver
             ("B — بیشترین کیفیت آموزشی", PlanProfiles.EmergencyMaximumQuality),
             ("C — کمترین هزینه عملیاتی", PlanProfiles.EmergencyMinimumCost),
         };
-        var results = new List<(string, TimetableSolution)>();
+        var results = new List<(string, TimetableSolution, SoftConstraintWeights)>();
         foreach (var (name, weights) in scenarios)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            results.Add((name, new CpsatTimetableSolver(problem with { Weights = weights }).Solve(cancellationToken)));
+            var merged = PlanProfiles.ApplyPolicyPenalties(weights, problem.Weights);
+            // وزن‌های نهایی همراه جواب برمی‌گردند تا ممیزی مستقل (ObjectiveAuditor) دقیقاً
+            // با همان وزن‌های حل‌شده بازمحاسبه کند. واگرایی وزنِ ممیزی با وزنِ حل (مثلاً
+            // پروفایل اضطراری در برابر وزن‌های پایه مسئله) «ممیزی تابع هدف» را بی‌اعتبار
+            // می‌کرد — با DIAG جمله‌به‌جملهٔ ممیزی کشف و رفع شد.
+            results.Add((name, new CpsatTimetableSolver(problem with { Weights = merged }).Solve(cancellationToken), merged));
         }
         return results;
     }

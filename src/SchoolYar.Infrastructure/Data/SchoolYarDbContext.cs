@@ -49,6 +49,13 @@ public class SchoolYarDbContext(
     public DbSet<TeacherAvailability> TeacherAvailabilities => Set<TeacherAvailability>();
     public DbSet<TeacherPreference> TeacherPreferences => Set<TeacherPreference>();
 
+    // Phase 2: بازبرنامه‌ریزی اضطراری، رخدادهَا، سیاست‌ها و فضاهای فیزیکی
+    public DbSet<SchoolEvent> SchoolEvents => Set<SchoolEvent>();
+    public DbSet<RescheduleRun> RescheduleRuns => Set<RescheduleRun>();
+    public DbSet<RescheduleRunEntry> RescheduleRunEntries => Set<RescheduleRunEntry>();
+    public DbSet<SchoolTimetablePolicy> SchoolTimetablePolicies => Set<SchoolTimetablePolicy>();
+    public DbSet<PhysicalSpace> PhysicalSpaces => Set<PhysicalSpace>();
+
     protected override void OnModelCreating(ModelBuilder builder)
     {
         base.OnModelCreating(builder);

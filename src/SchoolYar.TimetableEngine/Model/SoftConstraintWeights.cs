@@ -93,6 +93,28 @@ public static class PlanProfiles
         MorningPreferred = 1.0, LastPeriodFatigue = 1.0, TeacherPreference = 0.5, TeacherContinuity = 2.0,
         PreviousSlotRetention = 2.0, UncoveredSlotPenalty = 1000.0, OvertimePenalty = 8.0,
     };
+
+    /// <summary>
+    /// ادغام جریمه‌های نرمِ سیاست مدرسه در وزن‌های یک پروفایل:
+    /// جریمه‌های سیاست (زنگ خالی نرم/توازن/روز تک‌زنگ) باید بر همهٔ
+    /// پروفایل‌ها اعمال شوند، نه فقط وزن پایه مسئله.
+    /// </summary>
+    public static SoftConstraintWeights ApplyPolicyPenalties(SoftConstraintWeights profile, SoftConstraintWeights policy) => new()
+    {
+        TeacherIdleGap = profile.TeacherIdleGap,
+        SameDaySubjectCluster = profile.SameDaySubjectCluster,
+        HeavySubjectCluster = profile.HeavySubjectCluster,
+        MorningPreferred = profile.MorningPreferred,
+        LastPeriodFatigue = profile.LastPeriodFatigue,
+        TeacherPreference = profile.TeacherPreference,
+        TeacherContinuity = profile.TeacherContinuity,
+        PreviousSlotRetention = profile.PreviousSlotRetention,
+        UncoveredSlotPenalty = profile.UncoveredSlotPenalty,
+        SoftGapPenalty = policy.SoftGapPenalty > 0 ? policy.SoftGapPenalty : profile.SoftGapPenalty,
+        DailyBalancePenalty = policy.DailyBalancePenalty > 0 ? policy.DailyBalancePenalty : profile.DailyBalancePenalty,
+        SinglePeriodDayPenalty = policy.SinglePeriodDayPenalty > 0 ? policy.SinglePeriodDayPenalty : profile.SinglePeriodDayPenalty,
+        OvertimePenalty = profile.OvertimePenalty,
+    };
 }
 
 /// <summary>مسئلهٔ زمان‌بندی: ورودی کامل موتور (بدون EF/HTTP — قابل تست). Record برای کپی با <c>with</c> در تولید برنامه‌های جایگزین.</summary>
@@ -109,6 +131,8 @@ public sealed record TimetableProblem
     public IReadOnlyList<RoomInput> Rooms { get; init; } = [];
     public IReadOnlyList<LockedSlot> LockedSlots { get; init; } = [];
     public IReadOnlyList<PreviousSlot> PreviousPlan { get; init; } = [];
+    /// <summary>اسلات‌های مسدود (تعطیلی کلاس/فضا/روز — Phase 2 اضطراری).</summary>
+    public IReadOnlyList<BlockedSlot> BlockedSlots { get; init; } = [];
     public SoftConstraintWeights Weights { get; init; } = new();
     /// <summary>
     /// سیاست زنگ خالی دانش‌آموزان و ریتم روزانه (Phase 2 — بخش ۱).

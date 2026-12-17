@@ -90,10 +90,10 @@
                         <td>@(p.EntryCount > 0 ? p.EntryCount.ToString() : "—")</td>
                         <td>@(p.ObjectiveValue?.ToString("F0") ?? "—")</td>
                         <td>@(p.FirstSolutionAtSeconds is double fs ? fs.ToString("F1") + " ثانیه" : "—")</td>
-                        <td class="small">@(p.PublishedAt?.ToString("yyyy/MM/dd HH:mm") ?? p.CreatedAt.ToString("yyyy/MM/dd HH:mm"))</td>
+                        <td class="small">@(p.PublishedAt is DateTime pub ? SchoolYar.Domain.Services.PersianDateHelper.ToJalaliDateTimeString(pub) : SchoolYar.Domain.Services.PersianDateHelper.ToJalaliDateTimeString(p.CreatedAt))</td>
                         <td class="actions-cell">
                             <a href="/Planning/Preview/@p.Id" class="btn btn-sm btn-outline-primary">
-                                <i class="bi bi-eye"></i> پیش‌نویس
+                                <i class="bi bi-eye"></i> @(p.Status == SchoolYar.Domain.Entities.TimetablePlanStatus.Published ? "مشاهده" : "پیش‌نویس")
                             </a>
                         </td>
                     </tr>

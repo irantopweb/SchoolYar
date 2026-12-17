@@ -1,0 +1,76 @@
+@model WhatIfResult
+@using SchoolYar.Infrastructure.Services
+@{
+    ViewData["Title"] = "نتیجهٔ شبیه‌سازی What-If";
+    var yearId = (Guid?)ViewData["YearId"];
+}
+<div class="card-sy p-3 mb-3">
+    <div class="d-flex align-items-center">
+        <h5 class="mb-0"><i class="bi bi-clipboard-data"></i> گزارش مقایسه‌ای شبیه‌سازی</h5>
+        <a href="/WhatIf?yearId=@yearId" class="btn btn-outline-secondary btn-sm ms-auto">
+            <i class="bi bi-arrow-repeat"></i> شبیه‌سازی جدید
+        </a>
+    </div>
+    <div class="small text-muted mt-1">
+        وضعیت حل شبیه‌سازی: <strong>@Model.SimulatedStatus</strong> — زمان حل: @Model.SolveSeconds.ToString("F2") ثانیه.
+        این نتیجه صرفاً فرضی است و وارد برنامهٔ عملیاتی نمی‌شود.
+    </div>
+</div>
+
+@if (Model.NotesFa.Count > 0)
+{
+    <div class="card-sy p-3 mb-3">
+        <h6><i class="bi bi-list-ul"></i> تغییرات اعمال‌شده و یادداشت‌ها</h6>
+        <ul class="small mb-0">
+            @foreach (var note in Model.NotesFa)
+            {
+                <li>@note</li>
+            }
+        </ul>
+    </div>
+}
+
+<div class="card-sy mb-3">
+    <div class="p-3 pb-0"><h6><i class="bi bi-bar-chart"></i> مقایسهٔ KPI: برنامهٔ جاری در برابر شبیه‌سازی</h6></div>
+    <div class="table-responsive">
+        <table class="table-sy">
+            <thead>
+                <tr><th>KPI</th><th>برنامهٔ جاری</th><th>شبیه‌سازی فرضی</th></tr>
+            </thead>
+            <tbody>
+                @foreach (var (label, cur, sim) in new (string, string, string)[]
+                {
+                    ("زنگ‌های Place‌شده", Model.CurrentKpis.TotalSlots.ToString(), Model.SimulatedKpis.TotalSlots.ToString()),
+                    ("پوشش", $"%{Model.CurrentKpis.CoveragePercent:F1}", $"%{Model.SimulatedKpis.CoveragePercent:F1}"),
+                    ("زنگ بدون پوشش", Model.CurrentKpis.UncoveredSlots.ToString(), Model.SimulatedKpis.UncoveredSlots.ToString()),
+                    ("تعارض‌ها", Model.CurrentKpis.Conflicts.ToString(), Model.SimulatedKpis.Conflicts.ToString()),
+                    ("شکاف معلمان", Model.CurrentKpis.TeacherIdleGaps.ToString(), Model.SimulatedKpis.TeacherIdleGaps.ToString()),
+                    ("شکاف دانش‌آموزان", Model.CurrentKpis.StudentIdleGaps.ToString(), Model.SimulatedKpis.StudentIdleGaps.ToString()),
+                    ("ساعات اضافه‌کاری", Model.CurrentKpis.OvertimePeriods.ToString(), Model.SimulatedKpis.OvertimePeriods.ToString()),
+                    ("هزینهٔ تخمینی", Model.CurrentKpis.EstimatedCost.ToString(), Model.SimulatedKpis.EstimatedCost.ToString()),
+                    ("بیشینهٔ بار معلم", Model.CurrentKpis.MaxTeacherLoad.ToString(), Model.SimulatedKpis.MaxTeacherLoad.ToString()),
+                    ("انحراف معیار بار", Model.CurrentKpis.LoadStdDev.ToString("F2"), Model.SimulatedKpis.LoadStdDev.ToString("F2")),
+                    ("درصد حفظ برنامه", $"%{Model.CurrentKpis.RetentionPercent:F1}", $"%{Model.SimulatedKpis.RetentionPercent:F1}"),
+                })
+                {
+                    <tr><td class="small">@label</td><td class="small">@cur</td><td class="small">@sim</td></tr>
+                }
+            </tbody>
+        </table>
+    </div>
+</div>
+
+@if (Model.FeasibilityIssues.Count > 0)
+{
+    <div class="card-sy p-3">
+        <h6><i class="bi bi-exclamation-triangle"></i> گزارش امکان‌پذیری شبیه‌سازی</h6>
+        <ul class="small mb-0">
+            @foreach (var issue in Model.FeasibilityIssues)
+            {
+                <li class="@(issue.Severity == SchoolYar.TimetableEngine.FeasibilitySeverity.Error ? "text-danger" : "text-warning")">
+                    @issue.MessageFa @issue.SuggestionFa
+                </li>
+            }
+        </ul>
+    </div>
+}

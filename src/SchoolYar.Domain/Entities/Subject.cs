@@ -19,4 +19,6 @@ public class Subject : AuditableEntity, ISchoolScoped
     public bool IsHeavy { get; set; }
     /// <summary>درس نیازمند تمرکز — ترجیحاً در زنگ‌های ابتدایی روز قرار گیرد (S4).</summary>
     public bool MorningPreferred { get; set; }
+    /// <summary>نوع فضای موردنیاز درس (null = کلاس معمولی) — Phase 2: تعطیلی فضا و تداخل.</summary>
+    public SpaceType? RequiredSpaceType { get; set; }
 }

@@ -100,3 +100,20 @@ public sealed record PreviousSlot
     public required int DayOfWeek { get; init; }
     public required int PeriodIndex { get; init; }
 }
+
+/// <summary>
+/// اسلات مسدود (Phase 2 — بخش ۲): خانهٔ زمانی که در آن درس گذاشته نمی‌شود —
+/// تعطیلی کلاس/بخشی از مدرسه/فضای تخصصی/روز. ClassroomId و SubjectId
+/// null یعنی عموم (همهٔ کلاس‌ها/همهٔ دروس).
+/// </summary>
+public sealed record BlockedSlot
+{
+    public required int DayOfWeek { get; init; }
+    public required int PeriodIndex { get; init; }
+    /// <summary>کلاس هدف (null = همهٔ کلاس‌ها).</summary>
+    public Guid? ClassroomId { get; init; }
+    /// <summary>درس هدف (null = همهٔ دروس) — مثلاً تعطیلی آزمایشگاه: دروس نیازمند فضای Lab.</summary>
+    public Guid? SubjectId { get; init; }
+    /// <summary>علت فارسی (برای گزارش شفاف).</summary>
+    public string ReasonFa { get; init; } = string.Empty;
+}
