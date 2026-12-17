@@ -18,7 +18,8 @@ public sealed class Violation
 /// </summary>
 public static class IndependentValidator
 {
-    public static IReadOnlyList<Violation> Validate(TimetableProblem problem, TimetableSolution solution)
+    public static IReadOnlyList<Violation> Validate(
+        TimetableProblem problem, TimetableSolution solution, bool allowUncovered = false)
     {
         var violations = new List<Violation>();
         var slots = solution.Slots;
@@ -67,11 +68,24 @@ public static class IndependentValidator
         }
 
         // H1: ساعات دقیق هفتگی هر درس در هر کلاس
+        // (حالت اضطراری allowUncovered: فقط قرارگیریِ بیش از ساعات هفتگی تعارض است؛
+        //  کسری پوشش، زنگ‌های بدون پوشش صریح گزارش‌شده است، نه نقض پنهان)
         foreach (var classroom in problem.Classrooms)
             foreach (var subject in problem.Subjects)
             {
                 int required = classroom.RequiredHours.TryGetValue(subject.Id, out var h) ? h : 0;
                 int placed = slots.Count(s => s.ClassroomId == classroom.Id && s.SubjectId == subject.Id);
+                if (allowUncovered)
+                {
+                    if (placed > required)
+                        violations.Add(new Violation
+                        {
+                            Code = "H1-OVER-HOURS",
+                            MessageFa = $"ساعت هفتگی «{subject.Name}» در کلاس «{classroom.Name}» بیش از حد مجاز است: الزامی {required}، قرارگرفته {placed}.",
+                            Details = $"Classroom={classroom.Name}, Subject={subject.Name}",
+                        });
+                    continue;
+                }
                 if (placed != required)
                     violations.Add(new Violation
                     {
@@ -172,6 +186,77 @@ public static class IndependentValidator
                     MessageFa = "معلمِ زنگ قفل‌شده تغییر کرده است.",
                     Details = $"Day={lockSlot.DayOfWeek}, Period={lockSlot.PeriodIndex}",
                 });
+        }
+
+        // ---------- Phase 2 — سیاست زنگ خالی و زنگ تفریح (بخش ۱۰) ----------
+        var policy = problem.IdlePolicy;
+
+        // H11: در زنگ‌های تفریح رسمی درس گذاشته نشود
+        if (policy.BreakPeriods.Count > 0)
+            foreach (var slot in slots)
+                if (policy.BreakPeriods.Contains(slot.PeriodIndex))
+                    violations.Add(new Violation
+                    {
+                        Code = "H11-BREAK-PERIOD",
+                        MessageFa = $"درس {slot.SubjectName} در کلاس {slot.ClassroomName} در زنگ تفریح رسمی قرار گرفته است.",
+                        Details = $"Day={slot.DayOfWeek}, Period={slot.PeriodIndex}",
+                    });
+
+        // H12: حداقل/حداکثر تعداد زنگ روزانه هر کلاس
+        foreach (var classroom in problem.Classrooms)
+            foreach (var day in problem.SchoolDays)
+            {
+                int dayCount = slots.Count(s => s.ClassroomId == classroom.Id && s.DayOfWeek == day);
+                if (policy.MinPeriodsPerDay is int minD && dayCount < minD)
+                    violations.Add(new Violation
+                    {
+                        Code = "H12-MIN-PERIODS",
+                        MessageFa = $"کلاس «{classroom.Name}» در روز {day} کمتر از حداقل زنگ مقرر دارد: {dayCount} از {minD}.",
+                        Details = $"Classroom={classroom.Name}, Day={day}",
+                    });
+                if (policy.MaxPeriodsPerDay is int maxD && dayCount > maxD)
+                    violations.Add(new Violation
+                    {
+                        Code = "H12-MAX-PERIODS",
+                        MessageFa = $"کلاس «{classroom.Name}» در روز {day} بیش از حداکثر زنگ مقرر دارد: {dayCount} از {maxD}.",
+                        Details = $"Classroom={classroom.Name}, Day={day}",
+                    });
+            }
+
+        // H10: زنگ خالی بین درس‌های دانش‌آموزان (وقتی سیاست سخت است) + الزام آغاز از زنگ اول
+        if (policy.NoIntermediateGaps)
+            foreach (var dayGrp in slots.GroupBy(s => new { s.ClassroomId, s.DayOfWeek }))
+            {
+                var periods = dayGrp.Select(s => s.PeriodIndex).ToList();
+                int lo = periods.Min(), hi = periods.Max();
+                var set = new HashSet<int>(periods);
+                for (int p = lo + 1; p < hi; p++)
+                {
+                    if (policy.BreakPeriods.Contains(p)) continue; // استثنای استراحت رسمی
+                    if (!set.Contains(p))
+                        violations.Add(new Violation
+                        {
+                            Code = "H10-STUDENT-GAP",
+                            MessageFa = $"کلاس «{dayGrp.First().ClassroomName}» در روز {dayGrp.Key.DayOfWeek} زنگ خالی (زنگ {p}) بین درس‌ها دارد.",
+                            Details = $"Classroom={dayGrp.Key.ClassroomId:N}, Day={dayGrp.Key.DayOfWeek}, Period={p}",
+                        });
+                }
+            }
+        if (policy.StartFromFirstPeriod)
+        {
+            var firstTeachable = Enumerable.Range(1, problem.PeriodsPerDay)
+                .FirstOrDefault(p => !policy.BreakPeriods.Contains(p));
+            if (firstTeachable > 0)
+                foreach (var classroom in problem.Classrooms)
+                    foreach (var day in problem.SchoolDays)
+                        if (!slots.Any(s => s.ClassroomId == classroom.Id && s.DayOfWeek == day &&
+                                         s.PeriodIndex == firstTeachable))
+                            violations.Add(new Violation
+                            {
+                                Code = "H10-START-FIRST",
+                                MessageFa = $"کلاس «{classroom.Name}» در روز {day} از زنگ اول ({firstTeachable}) آغاز نشده است.",
+                                Details = $"Classroom={classroom.Name}, Day={day}",
+                            });
         }
 
         // H-ROOMS: کسری فضاهای فیزیکی (لازمهٔ هفتگی — تخصیص فضا در v1 انجام نمی‌شود)

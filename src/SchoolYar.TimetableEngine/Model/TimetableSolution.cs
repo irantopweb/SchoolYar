@@ -29,6 +29,20 @@ public sealed class SoftMetric
     public double Contribution => Violation * Weight;
 }
 
+/// <summary>یک زوج (کلاس، درس) با زنگ‌های بدون پوشش در حالت بازبرنامه‌ریزی اضطراری (Phase 2 — بخش ۵).</summary>
+public sealed class UncoveredPair
+{
+    public required Guid ClassroomId { get; init; }
+    public required string ClassroomName { get; init; }
+    public required Guid SubjectId { get; init; }
+    public required string SubjectName { get; init; }
+    /// <summary>تعداد زنگ‌های بدون پوشش (هرگز پنهان نمی‌شود؛ صریحاً گزارش می‌گردد).</summary>
+    public required int UncoveredCount { get; init; }
+    /// <summary>معلم مسئول زوج (z) — حتی اگر زنگی پوشش نیافته باشد (برای شفافیت کامل امتیاز).</summary>
+    public Guid TeacherId { get; init; }
+    public string TeacherName { get; init; } = string.Empty;
+}
+
 /// <summary>جواب موتور: وضعیت، زنگ‌ها، امتیاز و متریک‌های کیفیت.</summary>
 public sealed class TimetableSolution
 {
@@ -55,4 +69,11 @@ public sealed class TimetableSolution
     public IReadOnlyList<string> SolverNotes { get; set; } = [];
     /// <summary>آیا جواب معتبر است (خالی نبودن زنگ‌ها در وضعیت موفق).</summary>
     public bool HasSolution => Slots.Count > 0;
+    /// <summary>
+    /// زنگ‌های بدون پوشش (فقط در حالت AllowUncoveredSlots). اگر فهرست خالی نباشد،
+    /// برنامه «کامل» محسوب نمی‌شود و نباید بدون اذعان صریح کاربر منتشر گردد.
+    /// </summary>
+    public IReadOnlyList<UncoveredPair> UncoveredPairs { get; init; } = [];
+    /// <summary>آیا پوشش کامل برقرار است (هیچ زنگ بدون پوششی نمانده).</summary>
+    public bool FullyCovered => UncoveredPairs.Count == 0;
 }

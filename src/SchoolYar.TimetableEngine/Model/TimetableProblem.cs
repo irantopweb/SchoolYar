@@ -38,6 +38,8 @@ public sealed record ClassroomInput
     public required string Name { get; init; }
     /// <summary>subjectId → تعداد زنگ الزامی در هفته.</summary>
     public required IReadOnlyDictionary<Guid, int> RequiredHours { get; init; }
+    /// <summary>تعداد دانش‌آموزان مشغول کلاس — برای تحلیل دامنه اثر و KPI‌ها (Phase 2).</summary>
+    public int StudentCount { get; init; }
 }
 
 /// <summary>ورودی درس.</summary>

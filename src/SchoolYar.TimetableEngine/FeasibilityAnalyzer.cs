@@ -53,6 +53,9 @@ public static class FeasibilityAnalyzer
         var issues = new List<FeasibilityIssue>();
         var days = problem.SchoolDays.Count;
         int cells = days * problem.PeriodsPerDay;
+        // حالت بدون پوشش (اضطراری): کسری‌های ظرفیت مانع قطعی نیستند —
+        // زنگ‌های بدون پوشش صریحاً گزارش می‌شوند و برنامهٔ جزئی تولید می‌گردد.
+        var capSeverity = problem.AllowUncoveredSlots ? FeasibilitySeverity.Warning : FeasibilitySeverity.Error;
 
         // ۰) بنیاد مسئله: بدون کلاس یا درس، برنامهٔ هفتگی اساساً قابل تولید نیست
         if (problem.Classrooms.Count == 0)
@@ -79,7 +82,7 @@ public static class FeasibilityAnalyzer
             if (demand > cells)
                 issues.Add(new FeasibilityIssue
                 {
-                    Severity = FeasibilitySeverity.Error,
+                    Severity = capSeverity,
                     MessageFa = $"کلاس «{cl.Name}» به {demand} زنگ در هفته نیاز دارد اما فقط {cells} خانهٔ زمانی وجود دارد ({days} روز × {problem.PeriodsPerDay} زنگ).",
                     SuggestionFa = "کاهش ساعات برخی دروس یا افزایش تعداد زنگ‌های روز.",
                     ImpactFa = "امکان‌پذیری قطعی برنامه نقض می‌شود.",
@@ -140,7 +143,7 @@ public static class FeasibilityAnalyzer
                 if (qualified == 0)
                     issues.Add(new FeasibilityIssue
                     {
-                        Severity = FeasibilitySeverity.Error,
+                        Severity = capSeverity,
                         MessageFa = $"برای درس «{subject.Name}» در کلاس «{cl.Name}» ({hours} زنگ/هفته) هیچ معلم واجد صلاحیتی وجود ندارد.",
                         SuggestionFa = "به حداقل یک معلم صلاحیت تدریس این درس را بدهید یا ساعات درس را صفر کنید.",
                         ImpactFa = "ناممکن بودن قطعی برای این زنگ‌ها.",
@@ -162,7 +165,7 @@ public static class FeasibilityAnalyzer
             if (demand > supply)
                 issues.Add(new FeasibilityIssue
                 {
-                    Severity = FeasibilitySeverity.Error,
+                    Severity = capSeverity,
                     MessageFa = $"کسری ظرفیت برای «{subject.Name}»: نیازمندی {demand} زنگ در هفته، ظرفیت معلمان واجد صلاحیت {supply} زنگ — کسری {demand - supply} زنگ.",
                     SuggestionFa = $"افزودن معلم واجد صلاحیت، افزایش ساعات موظفی معلمان فعلی ({string.Join("، ", qualified.Select(t => t.Name))})، یا کاهش ساعت هفتگی درس.",
                     ImpactFa = $"حدود {demand - supply} زنگ از {subject.Name} بدون معلم خواهد ماند.",
@@ -174,7 +177,7 @@ public static class FeasibilityAnalyzer
         if (totalDemand > totalSupply)
             issues.Add(new FeasibilityIssue
             {
-                Severity = FeasibilitySeverity.Error,
+                Severity = capSeverity,
                 MessageFa = $"ظرفیت کل تدریس کسری دارد: نیازمندی {totalDemand} زنگ در هفته، ظرفیت کل معلمان {totalSupply} زنگ.",
                 SuggestionFa = "افزودن نیروی معلم یا کاهش ساعات دروس.",
                 ImpactFa = "ناممکن بودن قطعی (لازمهٔ شمارشی).",
@@ -195,7 +198,7 @@ public static class FeasibilityAnalyzer
                 if (hours > openCells)
                     issues.Add(new FeasibilityIssue
                     {
-                        Severity = FeasibilitySeverity.Error,
+                        Severity = capSeverity,
                         MessageFa = $"«{subject.Name}» در کلاس «{cl.Name}» به {hours} زنگ نیاز دارد اما فقط {openCells} زمان وجود دارد که حداقل یک معلم واجد صلاحیت آزاد است.",
                         SuggestionFa = "محدودیت زمانی معلمان را گشادتر کنید یا ساعات درس را کاهش دهید.",
                         ImpactFa = "زنگ‌های باقی‌ماندهٔ درس جاگذاری‌شدنی نیستند.",
@@ -216,7 +219,7 @@ public static class FeasibilityAnalyzer
                 if (demand > weeklyCapacity)
                     issues.Add(new FeasibilityIssue
                     {
-                        Severity = FeasibilitySeverity.Error,
+                        Severity = capSeverity,
                         MessageFa = $"فضای «{roomType}» کسری دارد: {demand} زنگ در هفته نیاز است، ظرفیت هفتگی فضاها {weeklyCapacity} ({rooms} فضا × {cells} خانه).",
                         SuggestionFa = "افزودن فضای تخصصی یا کاهش زنگ‌های نیازمند آن فضا.",
                         ImpactFa = "ناممکن بودن قطعی برای زنگ‌های نیازمند فضا.",

@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Globalization;
 using Google.OrTools.Sat;
 using SchoolYar.TimetableEngine.Model;
 
@@ -38,6 +39,11 @@ public sealed class CpsatTimetableSolver
     private readonly Dictionary<(int C, int Slot), List<BoolVar>> _byClassSlot = [];
     private readonly Dictionary<(int T, int Slot), List<BoolVar>> _byTeacherSlot = [];
     private readonly Dictionary<(int C, int DayIdx), List<(BoolVar Var, int Period, int S)>> _byClassDay = [];
+    // Phase 2: زنگ‌های بدون پوشش (حالت اضطراری) + زنگ‌های آموزش‌پذیر (سیاست زنگ خالی) + یادداشت‌های اطلاع‌رسانی
+    private readonly List<IntVar> _uncoveredVars = [];
+    private readonly List<(int C, int S)> _uncoveredPairs = [];
+    private List<int> _teachablePeriods = [];
+    private readonly List<string> _infoNotes = [];
 
     public CpsatTimetableSolver(TimetableProblem problem) => _problem = problem;
     /// <summary>حل مسئله و بازگرداندن جواب + متریک‌های کیفیت.</summary>
@@ -53,11 +59,13 @@ public sealed class CpsatTimetableSolver
         if (_problem.Classrooms.Count == 0 || _problem.Subjects.Count == 0)
             return Fail(SolveStatus.ModelInvalid, "هیچ کلاس یا درسی تعریف نشده است.", sw);
 
-        // پیش‌بررسی: جفت (کلاس،درس) بدون معلم واجد صلاحیت → ناممکن با گزارش صریح
-        foreach (var (c, s, hours) in _demandPairs)
-            if (_qualifiedTeachers[(c, s)].Count == 0)
-                return Fail(SolveStatus.Infeasible,
-                    $"برای درس «{_problem.Subjects[s].Name}» در کلاس «{_problem.Classrooms[c].Name}» ({hours} زنگ در هفته) هیچ معلم واجد صلاحیتی وجود ندارد.", sw);
+        // پیش‌بررسی: جفت (کلاس،درس) بدون معلم واجد صلاحیت → ناممکن با گزارش صریح.
+        // استثنا: حالت اضطراری بدون پوشش — چنین جفت‌هایی به‌جای ناممکن، «کاملاً بدون پوشش» می‌شوند (Phase 2 — بخش ۵).
+        if (!_problem.AllowUncoveredSlots)
+            foreach (var (c, s, hours) in _demandPairs)
+                if (_qualifiedTeachers[(c, s)].Count == 0)
+                    return Fail(SolveStatus.Infeasible,
+                        $"برای درس «{_problem.Subjects[s].Name}» در کلاس «{_problem.Classrooms[c].Name}» ({hours} زنگ در هفته) هیچ معلم واجد صلاحیتی وجود ندارد.", sw);
 
         var model = new CpModel();
         BuildVariables(model);
@@ -101,6 +109,9 @@ public sealed class CpsatTimetableSolver
         var slots = raw is CpSolverStatus.Optimal or CpSolverStatus.Feasible
             ? ExtractSlots(solver)
             : [];
+        var uncovered = raw is CpSolverStatus.Optimal or CpSolverStatus.Feasible
+            ? ExtractUncovered(solver, slots)
+            : [];
 
         // لغو کاربر: وضعیت مستقل Cancelled — جواب یافت‌شده (اگر هست) برای شفافیت حفظ می‌شود
         if (cancellationToken.IsCancellationRequested)
@@ -113,6 +124,9 @@ public sealed class CpsatTimetableSolver
             notes.Add("محدودیت زمانی/جستجو تمام شد؛ این جواب «قابل‌قبول» است، نه لزوماً بهینهٔ قطعی.");
         if (resp.BestObjectiveBound > 0 && resp.ObjectiveValue > 0 && status is SolveStatus.Optimal or SolveStatus.Feasible)
             notes.Add($"کران پایین بهینه={resp.BestObjectiveBound:F0}، جواب={resp.ObjectiveValue:F0}، Gap≈{(resp.ObjectiveValue - resp.BestObjectiveBound) / resp.ObjectiveValue * 100:F1}٪");
+        if (uncovered.Count > 0)
+            notes.Add($"هشدار: {uncovered.Sum(u => u.UncoveredCount)} زنگ بدون پوشش باقی مانده است. این برنامه «کامل» نیست و نباید بدون اذعان صریح کاربر به‌عنوان برنامهٔ معتبر کامل منتشر شود.");
+        notes.AddRange(_infoNotes);
         notes.Add($"متغیرهای دودویی: {resp.NumBooleans}، زمان حل: {resp.WallTime:F2}s");
 
         return new TimetableSolution
@@ -126,6 +140,7 @@ public sealed class CpsatTimetableSolver
             SolutionsFound = timing.SolutionCount,
             SoftBreakdown = ComputeSoftBreakdown(slots),
             SolverNotes = notes,
+            UncoveredPairs = uncovered,
         };
     }
 
@@ -171,6 +186,11 @@ public sealed class CpsatTimetableSolver
                 _qualifiedTeachers[(c, s)] = quals;
             }
         }
+
+        // Phase 2 — بخش ۱: زنگ‌های آموزش‌پذیر (بدون زنگ‌های تفریح رسمی)
+        _teachablePeriods = Enumerable.Range(1, _problem.PeriodsPerDay)
+            .Where(p => !_problem.IdlePolicy.BreakPeriods.Contains(p))
+            .ToList();
     }
 
     // ===================== متغیرهای تصمیم =====================
@@ -180,6 +200,9 @@ public sealed class CpsatTimetableSolver
         {
             var key = (c, s);
             if (_x.ContainsKey(key)) continue;
+            // حالت اضطراری بدون پوشش: جفت (کلاس،درس) بدون معلم واجد صلاحیت →
+            // بدون متغیر x/z/y؛ همهٔ زنگ‌هایش بدون پوشش اعلام می‌شوند (هرگز پنهان نمی‌شوند).
+            if (_problem.AllowUncoveredSlots && _qualifiedTeachers[key].Count == 0) continue;
             _x[key] = Enumerable.Range(0, _slots.Count)
                 .Select(i => model.NewBoolVar($"x_c{c}_s{s}_sl{i}")).ToArray();
             foreach (int t in _qualifiedTeachers[key])
@@ -217,9 +240,29 @@ public sealed class CpsatTimetableSolver
     {
         var notes = new List<string>();
 
-        // H1: ساعات دقیق هفتگی هر درس در هر کلاس
+        // H1: ساعات دقیق هفتگی هر درس در هر کلاس.
+        // حالت اضطراری بدون پوشش (AllowUncoveredSlots): Sum(x) + بدون‌پوشش == ساعات؛
+        // جریمهٔ بدون‌پوشش اولویت واژگانی دارد (وزنش ≪ سایر وزن‌ها) تا پوشش کامل همواره ارجح بماند.
         foreach (var (c, s, hours) in _demandPairs)
-            model.AddLinearConstraint(Sum(_x[(c, s)]), hours, hours);
+        {
+            if (!_x.TryGetValue((c, s), out var xs))
+            {
+                // بدون معلم واجد صلاحیت: کل جفت بدون پوشش است (حالت اضطراری)
+                var uncFixed = model.NewIntVar(hours, hours, $"unc_c{c}_s{s}");
+                _uncoveredVars.Add(uncFixed);
+                _uncoveredPairs.Add((c, s));
+                continue;
+            }
+            if (_problem.AllowUncoveredSlots)
+            {
+                var uncovered = model.NewIntVar(0, hours, $"unc_c{c}_s{s}");
+                model.AddLinearConstraint(Sum(xs) + uncovered, hours, hours);
+                _uncoveredVars.Add(uncovered);
+                _uncoveredPairs.Add((c, s));
+            }
+            else
+                model.AddLinearConstraint(Sum(xs), hours, hours);
+        }
 
         // H2: هر کلاس در هر اسلات حداکثر یک درس
         foreach (var (_, vars) in _byClassSlot)
@@ -247,13 +290,18 @@ public sealed class CpsatTimetableSolver
         foreach (var (c, s, _) in _demandPairs)
         {
             var quals = _qualifiedTeachers[(c, s)];
+            if (quals.Count == 0) continue; // جفت کاملاً بدون پوشش (حالت اضطراری): معلمی در این هفته نیست
             if (quals.Count == 1)
                 model.AddLinearConstraint(_z[(c, s, quals[0])], 1, 1);
             else
                 model.AddLinearConstraint(Sum(quals.Select(t => (LinearExpr)_z[(c, s, t)]).ToList()), 1, 1);
         }
 
-        // H5: y = x ∧ z (فقط جفت‌های چندمعلم؛ تک‌معلم‌ها alias هستند)
+        // H5: y = x ∧ z (فقط جفت‌های چندمعلم؛ تک‌معلم‌ها alias هستند).
+        // رمزگذاری صریح و دوطرفه با قیدهای خطی — به‌جای AddMultiplicationEquality که
+        // سماتیک overload آن دوطرفه نبود و باعث واگرایی الگوی busy مدل از تخصیص واقعی
+        // معلم (z) می‌شد (ناهنجاری S1 با آزمون bisect کشف و رفع شد):
+        //   y ≤ x،  y ≤ z،  y ≥ x + z − 1   ⟺   y ⟺ x ∧ z
         foreach (var (c, s, _) in _demandPairs)
         {
             if (_qualifiedTeachers[(c, s)].Count == 1) continue;
@@ -262,8 +310,30 @@ public sealed class CpsatTimetableSolver
                 var yArr = _y[(c, s, t)];
                 var xArr = _x[(c, s)];
                 for (int slot = 0; slot < _slots.Count; slot++)
-                    model.AddMultiplicationEquality(yArr[slot],
-                        [xArr[slot], _z[(c, s, t)]]);
+                {
+                    var yv = yArr[slot];
+                    var xv = xArr[slot];
+                    var zv = _z[(c, s, t)];
+                    model.AddLinearConstraint(yv - xv, -1, 0);         // y ≤ x
+                    model.AddLinearConstraint(yv - zv, -1, 0);         // y ≤ z
+                    model.AddLinearConstraint(xv + zv - yv, -1, 1);    // y ≥ x + z − 1
+                }
+            }
+        }
+
+        // H5b: زنگ فقط با حضور معلمش وجود دارد: Σ_t y[c,s,t,slot] == x[c,s,slot].
+        // این قید، حفرهٔ نهفتهٔ مدل را می‌بندد: پیش‌تر x می‌توانست در اسلاتی که معلم
+        // مسئول آن‌جا در دسترس نیست ۱ شود و «زنگ بدون معلم» تولید گردد (اعتبارسنج
+        // مستقل آن را رد می‌کرد، اما مدل نباید به اعتبارسنج تکیه می‌کرد).
+        foreach (var (c, s, _) in _demandPairs)
+        {
+            if (!_x.TryGetValue((c, s), out var xArr)) continue;
+            if (_qualifiedTeachers[(c, s)].Count == 1) continue; // تک‌معلم: y هم‌نام x است → تساوی ذاتی است
+            for (int slot = 0; slot < _slots.Count; slot++)
+            {
+                var ySum = _qualifiedTeachers[(c, s)]
+                    .Select(t => (LinearExpr)_y[(c, s, t)][slot]).ToList();
+                model.AddLinearConstraint(Sum(ySum) - xArr[slot], 0, 0);
             }
         }
 
@@ -291,16 +361,229 @@ public sealed class CpsatTimetableSolver
         foreach (var teacher in _problem.Teachers)
         {
             if (!_teacherIdx.TryGetValue(teacher.Id, out int t)) continue;
-            var loadTerms = new List<LinearExpr>();
-            foreach (var (c, s, hours) in _demandPairs)
-                if (_qualifiedTeachers[(c, s)].Contains(t))
-                    loadTerms.Add(hours * _z[(c, s, t)]);
+            var loadTerms = TeacherLoadTerms(t);
             if (loadTerms.Count > 0)
                 model.AddLinearConstraint(Sum(loadTerms), 0, teacher.MaxWeeklyPeriods);
         }
 
+        // Phase 2 — بخش ۱: قیدهای سخت سیاست زنگ خالی دانش‌آموزان/کلاس
+        AddIdlePolicyHardConstraints(model, notes);
+        // Phase 2 — بخش ۳: Symmetry Breaking معلمان یکسان (فرم استاندارد سالم — بدون حذف جواب بهینه)
+        AddTeacherSymmetryBreaking(model);
+
         return (notes.Count == 0, notes);
     }
+
+    /// <summary>
+    /// جملات بار هفتگی معلم:
+    /// حالت عادی = Σ ساعات × z (معادل زنگ‌های Place‌شده، فرم فشرده)؛
+    /// حالت بدون پوشش = Σ y (زنگ‌های Place‌شده توسط همین معلمِ مسئول) —
+    /// چون z هفتگی است و y = x ∧ z، تنها زنگ‌هایی که این معلم مسئولشان
+    /// شمرده می‌شوند. (جمع Σx خام همهٔ معلمان واجد را می‌شمرد و ظرفیت را
+    /// فشرده می‌کرد — با آزمون کشف و رفع شد.)
+    /// </summary>
+    private List<LinearExpr> TeacherLoadTerms(int t)
+    {
+        var loadTerms = new List<LinearExpr>();
+        foreach (var (c, s, hours) in _demandPairs)
+        {
+            if (!_qualifiedTeachers[(c, s)].Contains(t)) continue;
+            if (!_problem.AllowUncoveredSlots)
+            {
+                if (_z.TryGetValue((c, s, t), out var zv)) loadTerms.Add(hours * zv);
+            }
+            else if (_y.TryGetValue((c, s, t), out var yArr))
+                foreach (var yv in yArr) loadTerms.Add(yv);
+        }
+        return loadTerms;
+    }
+
+    // ===================== Phase 2 — سیاست زنگ خالی و تقارن =====================
+
+    /// <summary>
+    /// قیدهای سخت سیاست زنگ خالی دانش‌آموزان/کلاس (Phase 2 — بخش ۱):
+    /// استثنای زنگ تفریح رسمی، ممنوعیت زنگ خالی میانی، الزام آغاز از زنگ اول،
+    /// و کران حداقل/حداکثر زنگ روزانه. همه از <see cref="StudentIdlePolicy"/> می‌آیند
+    /// و پیش‌فرض (سیاست آسان‌گیرانه) هیچ قیدی اضافه نمی‌کند.
+    /// </summary>
+    private void AddIdlePolicyHardConstraints(CpModel model, List<string> notes)
+    {
+        var policy = _problem.IdlePolicy;
+        int pCount = _problem.PeriodsPerDay;
+
+        if (policy.MinPeriodsPerDay is int minP && minP > pCount)
+        { notes.Add($"حداقل زنگ روزانه ({minP}) از تعداد زنگ‌های روز ({pCount}) بیشتر است."); return; }
+        if (policy.MaxPeriodsPerDay is int maxP && maxP < 1)
+        { notes.Add("حداکثر زنگ روزانه باید حداقل ۱ باشد."); return; }
+        if (policy.BreakPeriods.Count > 0 && _teachablePeriods.Count == 0)
+        { notes.Add("همهٔ زنگ‌های روز به‌عنوان تفریح رسمی تعریف شده‌اند؛ امکان گذاشتن درس وجود ندارد."); return; }
+
+        // زنگ تفریح رسمی: در زنگ‌های تفریح هیچ درسی گذاشته نمی‌شود
+        if (policy.BreakPeriods.Count > 0)
+            foreach (var (c, s, _) in _demandPairs)
+            {
+                if (!_x.TryGetValue((c, s), out var xs)) continue;
+                foreach (int breakPeriod in policy.BreakPeriods)
+                    for (int di = 0; di < _problem.SchoolDays.Count; di++)
+                        model.AddLinearConstraint(xs[di * pCount + (breakPeriod - 1)], 0, 0);
+            }
+
+        foreach (var classroom in _problem.Classrooms)
+        {
+            if (!_classIdx.TryGetValue(classroom.Id, out int c)) continue;
+            for (int di = 0; di < _problem.SchoolDays.Count; di++)
+            {
+                // جمع روزانه (زنگ‌های تفریح صفرند؛ جمع همهٔ زنگ‌ها = جمع زنگ‌های آموزش‌پذیر)
+                var dayVars = Enumerable.Range(1, pCount).SelectMany(p => GetClassSlotX(c, di, p)).ToList();
+                if (dayVars.Count == 0) continue;
+
+                if (policy.MaxPeriodsPerDay is int maxDaily)
+                    model.AddLinearConstraint(Sum(dayVars), 0, maxDaily);
+                if (policy.MinPeriodsPerDay is int minDaily)
+                    model.AddLinearConstraint(Sum(dayVars), minDaily, pCount);
+
+                // الزام آغاز برنامه از اولین زنگ آموزش‌پذیر روز
+                if (policy.StartFromFirstPeriod && _teachablePeriods.Count > 0)
+                {
+                    var firstVars = GetClassSlotX(c, di, _teachablePeriods[0]).ToList();
+                    if (firstVars.Count > 0)
+                        model.AddLinearConstraint(Sum(firstVars), 1, 1);
+                }
+
+                // ممنوعیت زنگ خالی میانی: هر زنگ آموزش‌پذیرِ بین دو زنگ درس‌دار
+                // باید خودش درس داشته باشد (H2 تضمین می‌کند هر اسلات ≤۱ درس است).
+                // g = [درس قبل ≥۱] ∧ [درس بعد ≥۱] → at ≥ g.
+                // (رمزگذاری اصلی before+after−at≤۱ نادرست بود: وقتی after=۰ و
+                //  before≥۲، at را بی‌جهت مجبور می‌کرد — با آزمون شکست و اصلاح شد.)
+                if (policy.NoIntermediateGaps)
+                {
+                    var teachables = _teachablePeriods.Where(p => p >= 1 && p <= pCount).ToList();
+                    for (int i = 0; i < teachables.Count; i++)
+                    {
+                        var atVars = GetClassSlotX(c, di, teachables[i]).ToList();
+                        if (atVars.Count == 0) continue;
+                        var beforeVars = teachables.Take(i).SelectMany(p => GetClassSlotX(c, di, p)).ToList();
+                        var afterVars = teachables.Skip(i + 1).SelectMany(p => GetClassSlotX(c, di, p)).ToList();
+                        if (beforeVars.Count == 0 || afterVars.Count == 0) continue;
+                        int maxB = beforeVars.Count, maxA = afterVars.Count;
+                        int kSpan = maxB + maxA - 1;
+                        var atExpr = Sum(atVars.Cast<LinearExpr>().ToList());
+                        var beforeExpr = Sum(beforeVars.Cast<LinearExpr>().ToList());
+                        var afterExpr = Sum(afterVars.Cast<LinearExpr>().ToList());
+                        var g = model.NewBoolVar($"gap_c{c}_d{di}_p{teachables[i]}");
+                        model.AddLinearConstraint(beforeExpr - g, 0, maxB);   // g ≤ before
+                        model.AddLinearConstraint(afterExpr - g, 0, maxA);    // g ≤ after
+                        model.AddLinearConstraint(beforeExpr + afterExpr - kSpan * (LinearExpr)g, -(kSpan + 1), 1); // kSpan·g ≥ before+after−1
+                        model.AddLinearConstraint(atExpr - g, 0, 1);          // at ≥ g
+                    }
+                }
+            }
+        }
+    }
+    /// <summary>
+    /// Symmetry Breaking (Phase 2 — بخش ۳): دو معلم با پروفایل کلی یکسان
+    /// (ظرفیت، محدودیت‌های زمانی، صلاحیت همهٔ دروس، همهٔ ترجیحات) کاملاً
+    /// جابه‌لاپذیرند: عوض‌کردن هویت آن‌ها در هر جواب، جوابی هم‌کیفیت می‌دهد.
+    /// فرم کانونیک سالم = ترتیب بارهای هفتگی (load(t_k) ≥ load(t_k+1)):
+    /// چون یا جواب یا هویت‌جابه‌شدهٔ آن در این ترتیب قرار می‌گیرد، هیچ جواب
+    /// بهینه‌ای حذف نمی‌شود. (ترتیب z زوج‌به‌زوج نادرست است: ظرفیت مشترک
+    /// معلمان بین زوج‌ها می‌تواند آن را ناممکن کند — آزمون‌شده و حذف شد.)
+    /// </summary>
+    private void AddTeacherSymmetryBreaking(CpModel model)
+    {
+        int applied = 0;
+        var groups = _problem.Teachers
+            .Select((t, i) => (i, key: GlobalTeacherProfileKey(i)))
+            .GroupBy(x => x.key)
+            .Where(g => g.Count() > 1);
+        foreach (var group in groups)
+        {
+            var members = group.Select(x => x.i).OrderBy(i => i).ToList();
+            for (int k = 0; k + 1 < members.Count; k++)
+            {
+                var loadA = LoadExpr(members[k]);
+                var loadB = LoadExpr(members[k + 1]);
+                if (loadA is null || loadB is null) continue;
+                int maxP = _problem.Teachers[members[k]].MaxWeeklyPeriods;
+                model.AddLinearConstraint(loadA - loadB, 0, maxP + 1); // load(t_k) ≥ load(t_k+1)
+                applied++;
+            }
+        }
+        if (applied > 0)
+            _infoNotes.Add($"Symmetry Breaking (ترتیب بار معلمان یکسان) روی {applied} جفت اعمال شد؛ هیچ جواب بهینه‌ای حذف نمی‌شود.");
+    }
+
+    /// <summary>عبارت بار هفتگی معلم (همان تعریف H8/S9: ساعات×z در حالت عادی، زنگ‌های Place‌شده در حالت اضطراری).</summary>
+    private LinearExpr? LoadExpr(int t)
+    {
+        LinearExpr? acc = null;
+        foreach (var term in TeacherLoadTerms(t))
+            acc = acc is null ? term : acc + term;
+        return acc;
+    }
+
+    /// <summary>کلید پروفایل کلی معلم: ظرفیت + صلاحیت‌ها + محدودیت زمانی + همهٔ ترجیحات.</summary>
+    private string GlobalTeacherProfileKey(int t)
+    {
+        var teacher = _problem.Teachers[t];
+        string quals = string.Join(",", teacher.QualifiedSubjectIds.OrderBy(g => g));
+        string unavail = string.Join(";", teacher.UnavailableSlots
+            .OrderBy(u => u.Item1).ThenBy(u => u.Item2)
+            .Select(u => $"{u.Item1},{u.Item2}"));
+        string prefs = string.Join(";", teacher.PreferenceWeights
+            .OrderBy(p => p.Key)
+            .Select(p => $"{p.Key:N}:{p.Value.ToString("R", CultureInfo.InvariantCulture)}"));
+        return $"{teacher.MaxWeeklyPeriods}|{quals}|{unavail}|{prefs}";
+    }
+
+    /// <summary>متغیرهای x درس‌های یک کلاس در اسلات مشخص (خالی اگر درسی آن‌جا نباشد).</summary>
+    private IReadOnlyList<BoolVar> GetClassSlotX(int c, int dayIdx, int period)
+    {
+        int slot = dayIdx * _problem.PeriodsPerDay + (period - 1);
+        return _byClassSlot.TryGetValue((c, slot), out var list) ? list : [];
+    }
+
+    /// <summary>
+    /// استخراج صریح زنگ‌های بدون پوشش (حالت اضطراری) — هرگز پنهان نمی‌شوند.
+    /// محاسبه از روی زنگ‌های استخراج‌شده: H1' تضمین می‌کند placed + uncovered == hours.
+    /// معلم مسئول زوج (z) نیز افشا می‌شود تا ممیزی تابع هدف (ObjectiveAuditor)
+    /// بتواند جملات وابسته به z را دقیقاً بازتولید کند.
+    /// </summary>
+    private List<UncoveredPair> ExtractUncovered(CpSolver solver, List<SlotAssignment> slots)
+    {
+        var result = new List<UncoveredPair>();
+        if (!_problem.AllowUncoveredSlots) return result;
+        foreach (var (c, s, hours) in _demandPairs)
+        {
+            var cl = _problem.Classrooms[c];
+            var sub = _problem.Subjects[s];
+            int placed = slots.Count(a => a.ClassroomId == cl.Id && a.SubjectId == sub.Id);
+            int uncoveredCount = hours - placed;
+            if (uncoveredCount <= 0) continue;
+            Guid teacherId = Guid.Empty;
+            string teacherName = string.Empty;
+            if (_x.TryGetValue((c, s), out _))
+                foreach (int t in _qualifiedTeachers[(c, s)])
+                    if (_z.TryGetValue((c, s, t), out var zv) && solver.BooleanValue(zv))
+                    {
+                        teacherId = _problem.Teachers[t].Id;
+                        teacherName = _problem.Teachers[t].Name;
+                        break;
+                    }
+            result.Add(new UncoveredPair
+            {
+                ClassroomId = cl.Id,
+                ClassroomName = cl.Name,
+                SubjectId = sub.Id,
+                SubjectName = sub.Name,
+                UncoveredCount = uncoveredCount,
+                TeacherId = teacherId,
+                TeacherName = teacherName,
+            });
+        }
+        return result;
+    }
+
     // ===================== محدودیت‌های نرم (جریمه‌های وزن‌دار) =====================
     private List<LinearExpr> BuildSoftConstraints(CpModel model)
     {
@@ -328,6 +611,8 @@ public sealed class CpsatTimetableSolver
                 for (int di = 0; di < _problem.SchoolDays.Count; di++)
                     for (int p = 1; p <= pCount; p++)
                     {
+                        // استثنای استراحت رسمی: بیکاری در زنگ تفریح، شکاف معلم شمرده نمی‌شود (Phase 2 — بخش ۱)
+                        if (_problem.IdlePolicy.BreakPeriods.Contains(p)) continue;
                         int m = p - 1;      // زنگ‌های قبل در همان روز
                         int k = pCount - p; // زنگ‌های بعد در همان روز
                         var b = model.NewBoolVar($"B_t{t}_d{di}_p{p}");
@@ -347,7 +632,14 @@ public sealed class CpsatTimetableSolver
                             model.AddLinearConstraint(Sum(next) - a, 0, k);
                         }
                         else model.AddLinearConstraint(a, 0, 0);
-                        model.AddLinearConstraint(b + a - idle, -1, 1); // idle ≥ B + A − 1
+                        // idle = B ∧ A ∧ ¬busyAt — «بیکاری واقعی» (زنگ میانی که خودِ معلم
+                        // درس دارد، بیکاری نیست). رمزگذاری قدیمی idle ≥ B+A−1 زنگ‌های
+                        // میانیِ بلوک درس‌دار را هم جریمه می‌کرد (ناهنجاری S1 با آزمون کشف شد).
+                        var busyAt = busy[(t, di * pCount + (p - 1))];
+                        model.AddLinearConstraint(idle - b, -1, 0);               // idle ≤ B
+                        model.AddLinearConstraint(idle - a, -1, 0);               // idle ≤ A
+                        model.AddLinearConstraint(idle + busyAt, 0, 1);           // idle ≤ 1 − busyAt
+                        model.AddLinearConstraint(b + a - busyAt - idle, -2, 1);  // idle ≥ B + A − 1 − busyAt
                         terms.Add(wi * idle);
                     }
             }
@@ -437,6 +729,126 @@ public sealed class CpsatTimetableSolver
             }
         }
 
+        // S8 (Phase 2): پاداش حفظ عیناً زنگ‌های برنامهٔ قبل — مبنای سناریوی «کمترین تغییر برنامه»
+        if (w.PreviousSlotRetention > 0)
+        {
+            int wRet = TimetableConstants.ScaleWeight(w.PreviousSlotRetention);
+            foreach (var prev in _problem.PreviousPlan)
+            {
+                if (!_classIdx.TryGetValue(prev.ClassroomId, out int c)) continue;
+                if (!_subjectIdx.TryGetValue(prev.SubjectId, out int s)) continue;
+                if (!_slotIndex.TryGetValue((prev.DayOfWeek, prev.PeriodIndex), out int slot)) continue;
+                if (!_x.TryGetValue((c, s), out var xs)) continue;
+                terms.Add(-wRet * xs[slot]);
+            }
+        }
+
+        // S9 (Phase 2): جریمهٔ اضافه‌کاری معلم (فراتر از ساعات موظفی) — مبنای سناریوی «کمترین هزینه عملیاتی»
+        if (w.OvertimePenalty > 0)
+        {
+            int wo = TimetableConstants.ScaleWeight(w.OvertimePenalty);
+            foreach (var teacher in _problem.Teachers)
+            {
+                if (!_teacherIdx.TryGetValue(teacher.Id, out int t)) continue;
+                var loadTerms = TeacherLoadTerms(t);
+                if (loadTerms.Count == 0) continue;
+                int baseline = Math.Min(TimetableConstants.DefaultFullTimeWeeklyPeriods, teacher.MaxWeeklyPeriods);
+                var ot = model.NewIntVar(0, teacher.MaxWeeklyPeriods, $"ot_t{t}");
+                // ot ≥ load − baseline (کمینه‌سازی، نامساوی را تنگ می‌کند)
+                model.AddLinearConstraint(Sum(loadTerms) - ot, -(teacher.MaxWeeklyPeriods + 1), baseline);
+                terms.Add(wo * ot);
+            }
+        }
+
+        // S10 (Phase 2): جریمهٔ نرم زنگ خالی بین درس‌ها (وقتی سیاست NoIntermediateGaps سخت نیست)
+        if (!_problem.IdlePolicy.NoIntermediateGaps && w.SoftGapPenalty > 0)
+        {
+            int wg = TimetableConstants.ScaleWeight(w.SoftGapPenalty);
+            foreach (var classroom in _problem.Classrooms)
+            {
+                if (!_classIdx.TryGetValue(classroom.Id, out int c)) continue;
+                for (int di = 0; di < _problem.SchoolDays.Count; di++)
+                {
+                    var teachables = _teachablePeriods.Where(p => p >= 1 && p <= pCount).ToList();
+                    for (int i = 1; i < teachables.Count - 1; i++)
+                    {
+                        var beforeVars = teachables.Take(i).SelectMany(p => GetClassSlotX(c, di, p)).ToList();
+                        var afterVars = teachables.Skip(i + 1).SelectMany(p => GetClassSlotX(c, di, p)).ToList();
+                        var atVars = GetClassSlotX(c, di, teachables[i]).ToList();
+                        if (beforeVars.Count == 0 || afterVars.Count == 0 || atVars.Count == 0) continue;
+                        var g = model.NewBoolVar($"sgap_c{c}_d{di}_p{teachables[i]}");
+                        // before + after − at − g ≤ 1 → در حالت شکاف (at=0 و before≥1 و after≥1) g مجبور به ۱ است؛
+                        // کمینه‌سازی در بقیهٔ حالات g را صفر نگه می‌دارد.
+                        var expr = Sum(beforeVars.Cast<LinearExpr>().ToList())
+                            + Sum(afterVars.Cast<LinearExpr>().ToList())
+                            - Sum(atVars.Cast<LinearExpr>().ToList())
+                            - (LinearExpr)g;
+                        model.AddLinearConstraint(expr, -1000, 1);
+                        terms.Add(wg * g);
+                    }
+                }
+            }
+        }
+
+        // S11 (Phase 2): جریمهٔ انحراف از توزیع متعادل ساعات روزانه
+        if (_problem.IdlePolicy.BalancedDailyHours && w.DailyBalancePenalty > 0)
+        {
+            int wb = TimetableConstants.ScaleWeight(w.DailyBalancePenalty);
+            foreach (var classroom in _problem.Classrooms)
+            {
+                if (!_classIdx.TryGetValue(classroom.Id, out int c)) continue;
+                int total = classroom.RequiredHours.Values.Sum();
+                int days = _problem.SchoolDays.Count;
+                if (days == 0) continue;
+                int floorAvg = total / days;
+                int ceilAvg = (int)Math.Ceiling((double)total / days);
+                for (int di = 0; di < days; di++)
+                {
+                    var dayVars = Enumerable.Range(1, pCount).SelectMany(p => GetClassSlotX(c, di, p)).ToList();
+                    if (dayVars.Count == 0) continue;
+                    var dev = model.NewIntVar(0, pCount, $"bal_c{c}_d{di}");
+                    var daySum = Sum(dayVars);
+                    // dev ≥ daySum − ceilAvg  و  dev ≥ floorAvg − daySum → انحراف از بازهٔ مجاز
+                    model.AddLinearConstraint(daySum - dev, -(pCount + 1), ceilAvg);
+                    model.AddLinearConstraint(dev - daySum, -(pCount + 1), -floorAvg);
+                    terms.Add(wb * dev);
+                }
+            }
+        }
+
+        // S12 (Phase 2): جریمهٔ هر روز دارای دقیقاً یک زنگ
+        if (_problem.IdlePolicy.NoSinglePeriodDays && w.SinglePeriodDayPenalty > 0)
+        {
+            int wsd = TimetableConstants.ScaleWeight(w.SinglePeriodDayPenalty);
+            foreach (var classroom in _problem.Classrooms)
+            {
+                if (!_classIdx.TryGetValue(classroom.Id, out int c)) continue;
+                for (int di = 0; di < _problem.SchoolDays.Count; di++)
+                {
+                    var dayVars = Enumerable.Range(1, pCount).SelectMany(p => GetClassSlotX(c, di, p)).ToList();
+                    if (dayVars.Count == 0) continue;
+                    var daySum = Sum(dayVars);
+                    var b = model.NewBoolVar($"single_c{c}_d{di}");
+                    // d = max(daySum − 1, 1 − daySum, 0)؛ b ≥ 1 − d یعنی b=۱ دقیقاً وقتی daySum=۱
+                    // (کمینه‌سازی، d و b را به مقدار دقیقشان می‌راند — بدون AddAllowedAssignments)
+                    var d = model.NewIntVar(0, pCount, $"sdist_c{c}_d{di}");
+                    model.AddLinearConstraint(daySum - d, -1000, 1);          // d ≥ daySum − 1
+                    model.AddLinearConstraint(daySum + d, 1, 2 * pCount);      // d ≥ 1 − daySum
+                    model.AddLinearConstraint(b + d, 1, 1 + pCount);           // b ≥ 1 − d
+                    terms.Add(wsd * b);
+                }
+            }
+        }
+
+        // جریمهٔ زنگ بدون پوشش (حالت اضطراری) — اولویت واژگانی: وزن آن ≫ سایر وزن‌هاست
+        // تا هیچ بهبود کیفی/هزینه‌ای هرگز توجیه پوشش‌ندادن یک زنگ را نداشته باشد.
+        if (w.UncoveredSlotPenalty > 0 && _uncoveredVars.Count > 0)
+        {
+            int wUnc = TimetableConstants.ScaleWeight(w.UncoveredSlotPenalty);
+            foreach (var uncVar in _uncoveredVars)
+                terms.Add(wUnc * uncVar);
+        }
+
         return terms;
     }
 
@@ -477,7 +889,7 @@ public sealed class CpsatTimetableSolver
         var result = new List<SlotAssignment>();
         foreach (var (c, s, _) in _demandPairs)
         {
-            var xs = _x[(c, s)];
+            if (!_x.TryGetValue((c, s), out var xs)) continue; // جفت کاملاً بدون پوشش (حالت اضطراری)
             var cl = _problem.Classrooms[c];
             var sub = _problem.Subjects[s];
             for (int slot = 0; slot < xs.Length; slot++)
@@ -569,6 +981,88 @@ public sealed class CpsatTimetableSolver
         }
         metrics.Add(new SoftMetric { NameFa = "تغییر معلم نسبت به برنامهٔ قبل", Violation = changed, Weight = w.TeacherContinuity });
 
+        // ---- متریک‌های Phase 2 (فقط وقتی وزن/سیاست متناظر فعال است) ----
+
+        // S8: پاداش حفظ زنگ‌های برنامهٔ قبل
+        if (w.PreviousSlotRetention > 0)
+        {
+            int retained = _problem.PreviousPlan.Count(prev =>
+                slots.Any(s => s.ClassroomId == prev.ClassroomId && s.SubjectId == prev.SubjectId &&
+                    s.DayOfWeek == prev.DayOfWeek && s.PeriodIndex == prev.PeriodIndex));
+            metrics.Add(new SoftMetric { NameFa = "حفظ زنگ‌های برنامهٔ قبل (پاداش)", Violation = retained, Weight = -w.PreviousSlotRetention });
+        }
+
+        // S9: ساعات اضافه‌کاری معلمان
+        if (w.OvertimePenalty > 0)
+        {
+            double overtime = 0;
+            foreach (var teacher in _problem.Teachers)
+            {
+                int load = slots.Count(s => s.TeacherId == teacher.Id);
+                int baseline = Math.Min(TimetableConstants.DefaultFullTimeWeeklyPeriods, teacher.MaxWeeklyPeriods);
+                if (load > baseline) overtime += load - baseline;
+            }
+            metrics.Add(new SoftMetric { NameFa = "ساعات اضافه‌کاری معلمان", Violation = overtime, Weight = w.OvertimePenalty });
+        }
+
+        // زنگ‌های بدون پوشش (حالت اضطراری) — صریحاً گزارش می‌شوند
+        if (_problem.AllowUncoveredSlots && w.UncoveredSlotPenalty > 0)
+        {
+            int uncoveredTotal = 0;
+            foreach (var classroom in _problem.Classrooms)
+                foreach (var (subjId, required) in classroom.RequiredHours)
+                {
+                    int placed = slots.Count(s => s.ClassroomId == classroom.Id && s.SubjectId == subjId);
+                    if (placed < required) uncoveredTotal += required - placed;
+                }
+            metrics.Add(new SoftMetric { NameFa = "زنگ بدون پوشش (اضطراری)", Violation = uncoveredTotal, Weight = w.UncoveredSlotPenalty });
+        }
+
+        // S10: زنگ خالی دانش‌آموزان بین درس‌ها (نرم)
+        if (!_problem.IdlePolicy.NoIntermediateGaps && w.SoftGapPenalty > 0)
+        {
+            int gaps = 0;
+            foreach (var dayGrp in slots.GroupBy(s => new { s.ClassroomId, s.DayOfWeek }))
+            {
+                var periods = dayGrp.Select(s => s.PeriodIndex).ToList();
+                int lo = periods.Min(), hi = periods.Max();
+                var set = new HashSet<int>(periods);
+                for (int p = lo; p <= hi; p++)
+                {
+                    if (_problem.IdlePolicy.BreakPeriods.Contains(p)) continue; // استثنای استراحت رسمی
+                    if (!set.Contains(p)) gaps++;
+                }
+            }
+            metrics.Add(new SoftMetric { NameFa = "زنگ خالی دانش‌آموزان بین درس‌ها", Violation = gaps, Weight = w.SoftGapPenalty });
+        }
+
+        // S11: انحراف از توزیع متعادل روزانه
+        if (_problem.IdlePolicy.BalancedDailyHours && w.DailyBalancePenalty > 0)
+        {
+            double devTotal = 0;
+            foreach (var classroom in _problem.Classrooms)
+            {
+                int total = classroom.RequiredHours.Values.Sum();
+                int days = _problem.SchoolDays.Count;
+                if (days == 0) continue;
+                int ceilAvg = (int)Math.Ceiling((double)total / days);
+                int floorAvg = total / days;
+                foreach (var day in _problem.SchoolDays)
+                {
+                    int dayCount = slots.Count(s => s.ClassroomId == classroom.Id && s.DayOfWeek == day);
+                    devTotal += Math.Max(0, Math.Max(dayCount - ceilAvg, floorAvg - dayCount));
+                }
+            }
+            metrics.Add(new SoftMetric { NameFa = "انحراف از توزیع متعادل روزانه", Violation = devTotal, Weight = w.DailyBalancePenalty });
+        }
+
+        // S12: روزهای با دقیقاً یک زنگ
+        if (_problem.IdlePolicy.NoSinglePeriodDays && w.SinglePeriodDayPenalty > 0)
+        {
+            int singleDays = slots.GroupBy(s => new { s.ClassroomId, s.DayOfWeek }).Count(g => g.Count() == 1);
+            metrics.Add(new SoftMetric { NameFa = "روزهای با یک زنگ", Violation = singleDays, Weight = w.SinglePeriodDayPenalty });
+        }
+
         return metrics;
     }
     // ===================== کمک‌ها =====================
@@ -623,6 +1117,30 @@ public sealed class CpsatTimetableSolver
                     r.Item2.SolverNotes = [.. r.Item2.SolverNotes,
                         "این برنامه با برنامهٔ پیشنهادی دیگر کاملاً یکسان است؛ محدودیت‌های فعلی اجازهٔ تنوع نداده‌اند."];
             }
+        }
+        return results;
+    }
+
+    /// <summary>
+    /// سه سناریوی بازبرنامه‌ریزی اضطراری (Phase 2 — بخش ۵) با مسئلهٔ مشترک:
+    /// A کمترین تغییر برنامه، B بیشترین کیفیت آموزشی، C کمترین هزینه عملیاتی.
+    /// مقایسهٔ سناریوها فقط با KPI مشترک (<see cref="PlanKpis"/>) انجام می‌شود،
+    /// نه با مقایسهٔ مستقیم امتیاز توابع هدف متفاوت.
+    /// </summary>
+    public static IReadOnlyList<(string ScenarioFa, TimetableSolution Solution)> GenerateEmergencyScenarios(
+        TimetableProblem problem, CancellationToken cancellationToken = default)
+    {
+        var scenarios = new (string Name, SoftConstraintWeights Weights)[]
+        {
+            ("A — کمترین تغییر برنامه", PlanProfiles.EmergencyMinimumDisruption),
+            ("B — بیشترین کیفیت آموزشی", PlanProfiles.EmergencyMaximumQuality),
+            ("C — کمترین هزینه عملیاتی", PlanProfiles.EmergencyMinimumCost),
+        };
+        var results = new List<(string, TimetableSolution)>();
+        foreach (var (name, weights) in scenarios)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            results.Add((name, new CpsatTimetableSolver(problem with { Weights = weights }).Solve(cancellationToken)));
         }
         return results;
     }
