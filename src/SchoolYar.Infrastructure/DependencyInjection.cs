@@ -23,6 +23,12 @@ public static class DependencyInjection
         services.AddScoped<IPermissionEvaluator, PermissionEvaluator>();
         services.AddScoped<DbSeeder>();
 
+        // مأموریت هوشمند برنامه‌ریزی: صف + وضعیت زنده + worker پس‌زمینه + سرویس تولید
+        services.AddSingleton<TimetableJobQueue>();
+        services.AddSingleton<TimetableJobStore>();
+        services.AddScoped<TimetablePlanningService>();
+        services.AddHostedService<TimetablePlanningWorker>();
+
         return services;
     }
 }

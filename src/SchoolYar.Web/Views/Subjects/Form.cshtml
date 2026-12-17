@@ -24,6 +24,14 @@
             <input class="form-check-input" type="checkbox" name="IsActive" value="true" checked="@Model.IsActive" />
             <label class="form-check-label">فعال</label>
         </div>
+        <div class="form-check mb-3">
+            <input class="form-check-input" type="checkbox" name="IsHeavy" value="true" checked="@Model.IsHeavy" />
+            <label class="form-check-label">درس سنگین (ساعات بالا) — پخش یکنواخت در روزها برای موتور برنامه‌ریزی</label>
+        </div>
+        <div class="form-check mb-3">
+            <input class="form-check-input" type="checkbox" name="MorningPreferred" value="true" checked="@Model.MorningPreferred" />
+            <label class="form-check-label">نیازمند تمرکز — ترجیحاً در زنگ‌های ابتدایی روز</label>
+        </div>
         <button type="submit" class="btn btn-primary"><i class="bi bi-check-lg"></i> ذخیره</button>
         <a href="/Subjects" class="btn btn-outline-secondary">بازگشت</a>
     </form>

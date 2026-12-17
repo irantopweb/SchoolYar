@@ -1,0 +1,105 @@
+@model SchoolYar.Web.ViewModels.PlanningCenterViewModel
+@{
+    ViewData["Title"] = "برنامه‌ریزی هوشمند";
+    ViewData["PageDescription"] = "تولید خودکار برنامه هفتگی با موتور بهینه‌سازی CP-SAT؛ تحلیل امکان‌پذیری، سه برنامه پیشنهادی و انتشار یک‌کلیکی";
+}
+<div class="card-sy p-3 mb-3">
+    <div class="d-flex flex-wrap gap-3 align-items-center">
+        <div>
+            <h6 class="mb-1"><i class="bi bi-cpu"></i> تولید هوشمند برنامه هفتگی</h6>
+            <div class="small text-muted">
+                ورودی‌ها:
+                @Model.ClassroomCount کلاس، @Model.SubjectCount درس، @Model.TeacherCount آموزش‌دهنده،
+                @Model.QualificationCount صلاحیت ثبت‌شده
+            </div>
+        </div>
+        <div class="ms-auto d-flex gap-2 align-items-center">
+            @if (!Model.DataReady)
+            {
+                <div class="alert alert-warning py-1 px-2 mb-0 small">
+                    <i class="bi bi-exclamation-triangle"></i> داده‌ها ناقص است؛ ابتدا
+                    <a href="/Planning/Inputs" class="alert-link">ورودی‌های موتور</a> را تکمیل کنید.
+                </div>
+            }
+            <a href="/Planning/Analysis?yearId=@Model.SelectedYearId" class="btn btn-outline-secondary btn-sm">
+                <i class="bi bi-clipboard-data"></i> تحلیل امکان‌پذیری
+            </a>
+            <a href="/Planning/Inputs" class="btn btn-outline-secondary btn-sm">
+                <i class="bi bi-sliders"></i> ورودی‌های موتور
+            </a>
+            @if (Model.DataReady && Model.SelectedYearId is Guid yid)
+            {
+                <form method="post" asp-action="Generate" asp-route-yearId="@yid" class="d-inline"
+                      onsubmit="return confirm('تولید سه برنامه پیشنهادی آغاز شود؟ (ممکن است تا چند دقیقه طول بکشد)');">
+                    @Html.AntiForgeryToken()
+                    <input type="hidden" name="yearId" value="@yid" />
+                    <button type="submit" class="btn btn-primary btn-sm">
+                        <i class="bi bi-magic"></i> شروع تولید
+                    </button>
+                </form>
+            }
+        </div>
+    </div>
+</div>
+
+<div class="card-sy">
+    <div class="p-3 pb-0"><h6 class="mb-0"><i class="bi bi-clock-history"></i> برنامه‌های تولیدشده</h6></div>
+    @if (Model.Plans.Count == 0)
+    {
+        <div class="empty-state"><i class="bi bi-inbox"></i>هنوز برنامهٔ هوشمندی تولید نشده است.</div>
+    }
+    else
+    {
+        <div class="table-responsive">
+            <table class="table-sy">
+                <thead>
+                    <tr>
+                        <th>عنوان برنامه</th><th>سال تحصیلی</th><th>وضعیت</th>
+                        <th>زنگ‌ها</th><th>امتیاز</th><th>اولین جواب</th><th>تاریخ</th><th>عملیات</th>
+                    </tr>
+                </thead>
+                <tbody>
+                @foreach (var p in Model.Plans)
+                {
+                    <tr>
+                        <td>
+                            @p.Title
+                            @if (p.Status is SchoolYar.Domain.Entities.TimetablePlanStatus.Queued or SchoolYar.Domain.Entities.TimetablePlanStatus.Solving)
+                            {
+                                <a href="/Planning/Status?groupId=@p.GroupId" class="btn btn-sm btn-outline-info ms-1" title="پیشرفت زنده">
+                                    <i class="bi bi-hourglass-split"></i>
+                                </a>
+                            }
+                        </td>
+                        <td>@p.YearTitle</td>
+                        <td>
+                            <span class="status-badge @(p.Status switch {
+                                SchoolYar.Domain.Entities.TimetablePlanStatus.Published => "status-active",
+                                SchoolYar.Domain.Entities.TimetablePlanStatus.Approved => "status-active",
+                                SchoolYar.Domain.Entities.TimetablePlanStatus.Generated => "status-info",
+                                SchoolYar.Domain.Entities.TimetablePlanStatus.Failed => "status-danger",
+                                SchoolYar.Domain.Entities.TimetablePlanStatus.Cancelled => "status-info",
+                                SchoolYar.Domain.Entities.TimetablePlanStatus.Archived => "status-info",
+                                _ => "status-warning"
+                            })">@p.StatusFa</span>
+                            @if (p.FailureReasonFa is string reason && !string.IsNullOrWhiteSpace(reason))
+                            {
+                                <div class="small text-muted" title="@reason"><i class="bi bi-info-circle"></i> @reason</div>
+                            }
+                        </td>
+                        <td>@(p.EntryCount > 0 ? p.EntryCount.ToString() : "—")</td>
+                        <td>@(p.ObjectiveValue?.ToString("F0") ?? "—")</td>
+                        <td>@(p.FirstSolutionAtSeconds is double fs ? fs.ToString("F1") + " ثانیه" : "—")</td>
+                        <td class="small">@(p.PublishedAt?.ToString("yyyy/MM/dd HH:mm") ?? p.CreatedAt.ToString("yyyy/MM/dd HH:mm"))</td>
+                        <td class="actions-cell">
+                            <a href="/Planning/Preview/@p.Id" class="btn btn-sm btn-outline-primary">
+                                <i class="bi bi-eye"></i> پیش‌نویس
+                            </a>
+                        </td>
+                    </tr>
+                }
+                </tbody>
+            </table>
+        </div>
+    }
+</div>

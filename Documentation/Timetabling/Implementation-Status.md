@@ -57,15 +57,18 @@
 5. **باگ ذخیرهٔ تاریخ شمسی:** `JalaliToUtc` ورودی «میلادیِ محلی» می‌خواهد، نه اجزای شمسی → سال ۱۴۰۵ به‌جای ۲۰۲۶ ذخیره شد! رفع: `pc.ToDateTime(..., 0,0,0,0)` (۷ آرگومان — بازوارد‌های موجود) + `SpecifyKind(Utc)` + **خودترمیمی ردیف‌های خراب** (امضای سال <۱۹۰۰) + گارد ضدتکرار `StartJalaliYear`.
 6. `PersianCalendar.ToDateTime` در net10 بازوارد ۳/۵/۶ آرگومانی ندارد (فقط ۷ و ۸) — با reflection تأیید شد.
 7. E2E DB بازسازی شد (grid جمعه‌دار باگ SchoolDays) → seed جدید: ۱۵۵ زنگ، **۰ جمعه**، ۶ روز ✓. هر دو instance: سال فعال `۱۴۰۵-۱۴۰۶` (`2026-08-23..2027-08-22`)، HTTP 200 ✓.
+8. **باگ hintهای warm-start (OR-Tools 9.15):** hintهای z متناقض (چند معلم واجد مختلف برای یک (کلاس،درس) در برنامهٔ قبل — تناقض با H4) مدل را **ModelInvalid** می‌کرد (صفر متغیر، جواب فوری). رفع: `AddHints` تنها hint z را می‌دهد که برنامهٔ قبل **تک‌معلمِ یکتا** نشان دهد + هر اسلات کلاس حداکثر یک hint x (ضدتناقض با H2). آزمون بازگشت: `WarmStartHintTests`.
+9. **گارد امکان‌پذیری مسئلهٔ خالی:** `FeasibilityAnalyzer` برای صفر-کلاس/صفر-درس خطا نمی‌داد (حلقه‌های بررسی روی مجموعهٔ خالی چیزی تولید نمی‌کردند) → اکنون مانع قطعی Error گزارش می‌شود (`FeasibilityAnalyzer_FlagsEmptyProblemAsBlocking`).
+10. **دیتای دمو بین‌سالی:** کلاس‌های `SchoolYar_Dev` به سال قدیم ۱۴۰۴-۱۴۰۵ چسبیده بودند (seed اول سال) → با UPDATE به سال جاری ۱۴۰۵-۱۴۰۶ اصلاح شد؛ `BuildProblemAsync` کلاس‌ها را بر اساس سال انتخاب‌شده فیلتر می‌کند.
 
 ## ۴. مراحل بعدی (به ترتیب)
 1. ✅ ~~نتیجهٔ بنچمارک Large~~ → `10-Performance-Benchmark.md` (کامل با CPU/Gap).
-2. ⬜ موجودیت‌های DB + Migration: `TimetablePlan` (چرخهٔ وضعیت)، `TimetablePlanEntry`، `TeacherQualification`، `TeacherAvailability`، `TeacherPreference`، `PhysicalSpace`، `SubjectSpaceRequirement`، `SchoolCalendarEvent`، `Shift`، `Building`.
-3. ⬜ Job پس‌زمینه (Channel + BackgroundService) با Progress/Cancel/Timeout + SignalR.
-4. ⬜ UI: مرکز برنامه‌ریزی، ویرایشگر Drag&Drop (سبز/قرمز/نارنجی + دلیل)، Undo/Redo، قفل زنگ/روز/کلاس.
-5. ⬜ نسخه‌گذاری/انتشار + جلوگیری از انتشار هم‌زمان متعارض + کنترل تغییرات هم‌زمان (RowVersion).
+2. ✅ موجودیت‌های DB + Migration: `TimetablePlan` (چرخهٔ وضعیت)، `TimetablePlanEntry`، `TeacherQualification`، `TeacherAvailability`، `TeacherPreference` — migration `AddSmartPlanning` اعمال شد. ⬜ باقی‌مانده: `PhysicalSpace`، `SubjectSpaceRequirement`، `SchoolCalendarEvent`، `Shift`، `Building`.
+3. ✅ Job پس‌زمینه (Channel + BackgroundService) با Progress/Cancel — پیشرفت با poll ساده (`Planning/Progress`)؛ SignalR واگذار شد (کلاینت JS موجود است).
+4. ◐ UI: مرکز برنامه‌ریزی، تحلیل امکان‌پذیری، وضعیت با poll، پیش‌نویس grid با انتخاب‌گر کلاس، ویرایشگر ورودی‌های موتور (صلاحیت/ظرفیت/در دسترس‌بودن/ترجیح) + لینک منو. ⬜ باقی‌مانده: ویرایشگر Drag&Drop (سبز/قرمز/نارنجی + دلیل)، Undo/Redo، قفل زنگ/روز/کلاس.
+5. ✅ نسخه‌گذاری/انتشار + RowVersion (گارد `DbUpdateConcurrencyException`) + بایگانی خودکار Published قبلی همان سال هنگام انتشار جدید.
 6. ⬜ What-If و Emergency Rescheduling.
-7. ⬜ یکپارچگی: انتشار → `ScheduleSlot` (پنل‌ها/حضور بدون تغییر).
+7. ✅ یکپارچگی: انتشار → `ScheduleSlot` (جایگزینی تراکنشی؛ ردیف‌های قبلی soft-delete؛ پیام internal با dedupeKey به معلمان) — E2E تأیید شد: ۱۵۶ زنگ فعال جای ۲۱۶ زنگ قدیمی.
 8. ⬜ آزمون‌های پذیرش باقی‌مانده + CPU/RAM بنچمارک‌ها.
 9. ⬜ مستندات باقی‌مانده (04،06،07،08،09،10،12).
 

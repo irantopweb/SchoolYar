@@ -61,6 +61,8 @@ public class SubjectsController(SchoolYarDbContext db, IAuditService auditServic
             Code = string.IsNullOrWhiteSpace(model.Code) ? null : model.Code.Trim(),
             WeeklyHours = model.WeeklyHours,
             IsActive = model.IsActive,
+            IsHeavy = model.IsHeavy,
+            MorningPreferred = model.MorningPreferred,
         };
         db.Subjects.Add(subject);
         await db.SaveChangesAsync();
@@ -80,6 +82,7 @@ public class SubjectsController(SchoolYarDbContext db, IAuditService auditServic
         {
             Id = subject.Id, Name = subject.Name, Code = subject.Code,
             WeeklyHours = subject.WeeklyHours, IsActive = subject.IsActive,
+            IsHeavy = subject.IsHeavy, MorningPreferred = subject.MorningPreferred,
         });
     }
 
@@ -92,14 +95,16 @@ public class SubjectsController(SchoolYarDbContext db, IAuditService auditServic
         if (!ModelState.IsValid) return View("Form", model);
         var subject = await db.Subjects.FirstOrDefaultAsync(s => s.Id == id);
         if (subject is null) return NotFound();
-        var before = new { subject.Name, subject.Code, subject.WeeklyHours, subject.IsActive };
+        var before = new { subject.Name, subject.Code, subject.WeeklyHours, subject.IsActive, subject.IsHeavy, subject.MorningPreferred };
         subject.Name = model.Name.Trim();
         subject.Code = string.IsNullOrWhiteSpace(model.Code) ? null : model.Code.Trim();
         subject.WeeklyHours = model.WeeklyHours;
         subject.IsActive = model.IsActive;
+        subject.IsHeavy = model.IsHeavy;
+        subject.MorningPreferred = model.MorningPreferred;
         await db.SaveChangesAsync();
         await auditService.LogAsync(nameof(Subject), id.ToString(), AuditAction.Update,
-            AuditService.Diff(before, new { subject.Name, subject.Code, subject.WeeklyHours, subject.IsActive }),
+            AuditService.Diff(before, new { subject.Name, subject.Code, subject.WeeklyHours, subject.IsActive, subject.IsHeavy, subject.MorningPreferred }),
             summaryFa: "اطلاعات درس ویرایش شد.");
         TempData["Success"] = "تغییرات درس ذخیره شد.";
         return RedirectToAction(nameof(Index));

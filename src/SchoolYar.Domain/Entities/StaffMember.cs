@@ -29,4 +29,10 @@ public class StaffMember : AuditableEntity, ISchoolScoped
     public string Mobile { get; set; } = string.Empty;
     public DateTime? HireDate { get; set; }
     public bool IsActive { get; set; } = true;
+
+    /// <summary>
+    /// حداکثر زنگ تدریس در هفته (ظرفیت). null یعنی از پیش‌فرض سامانه
+    /// (مقدار پیش‌فرض در لایهٔ موتور زمان‌بندی اعمال می‌شود) استفاده گردد.
+    /// </summary>
+    public int? MaxTeachingPeriods { get; set; }
 }

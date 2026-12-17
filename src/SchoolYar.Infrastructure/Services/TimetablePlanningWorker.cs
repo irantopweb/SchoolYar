@@ -1,0 +1,51 @@
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Logging;
+using SchoolYar.Domain.Common;
+
+namespace SchoolYar.Infrastructure.Services;
+
+/// <summary>
+/// worker پس‌زمینهٔ تولید برنامهٔ هوشمند: مصرف‌کنندهٔ تک‌نفرهٔ صف.
+/// هر job با CTS لینک‌شده اجرا می‌شود تا لغو کاربر به solver منتقل گردد (بند ۱۱).
+/// DbContext به ازای هر job از scope جدید ساخته می‌شود (worker singleton است).
+/// </summary>
+public class TimetablePlanningWorker(
+    TimetableJobQueue queue,
+    TimetableJobStore store,
+    IServiceScopeFactory scopeFactory,
+    ILogger<TimetablePlanningWorker> logger) : BackgroundService
+{
+    protected override async Task ExecuteAsync(CancellationToken stoppingToken)
+    {
+        logger.LogInformation("worker تولید هوشمند برنامهٔ هفتگی فعال شد.");
+        await foreach (var request in queue.ReadAllAsync(stoppingToken))
+        {
+            using var cts = CancellationTokenSource.CreateLinkedTokenSource(stoppingToken);
+            store.RegisterCancellation(request.GroupId, cts);
+            try
+            {
+                using var scope = scopeFactory.CreateScope();
+                // ICurrentUser در پس‌زمینه هویت HTTP ندارد؛ scope جدید به‌طور پیش‌فرض null برمی‌گرداند
+                // و کوئری‌های سرویس صریح با IgnoreQueryFilters + schoolId فیلتر می‌شوند.
+                var service = scope.ServiceProvider.GetRequiredService<TimetablePlanningService>();
+                await service.RunJobAsync(request, cts.Token);
+            }
+            catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
+            {
+                // خاموش‌شدن سرور: job ناتمام توسط RecoverStaleJobsAsync در startup بعدی بازیابی می‌شود
+                logger.LogInformation("worker هنگام خاموش‌شدن متوقف شد (گروه {GroupId}).", request.GroupId);
+                break;
+            }
+            catch (Exception ex)
+            {
+                logger.LogError(ex, "خطای غيرمنتظره در worker تولید برنامه (گروه {GroupId}).", request.GroupId);
+                store.Complete(request.GroupId, "خطا در اجرا");
+            }
+            finally
+            {
+                store.DisposeCancellation(request.GroupId);
+            }
+        }
+    }
+}

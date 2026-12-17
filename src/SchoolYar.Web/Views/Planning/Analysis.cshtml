@@ -1,0 +1,55 @@
+@model SchoolYar.Web.ViewModels.FeasibilityAnalysisViewModel
+@{
+    ViewData["Title"] = "تحلیل امکان‌پذیری";
+    ViewData["PageDescription"] = "بررسی پیش از تولید: کمبود معلم/ساعت، تداخل محدودیت‌ها و زنگ‌های ناسازگار — با علت فارسی و راهکار";
+}
+<div class="card-sy p-3 mb-3">
+    <div class="d-flex flex-wrap gap-2 align-items-center">
+        <h6 class="mb-0"><i class="bi bi-clipboard-data"></i> تحلیل امکان‌پذیری — سال @Model.YearTitle</h6>
+        <div class="ms-auto d-flex gap-2">
+            <a href="/Planning?yearId=@Model.YearId" class="btn btn-outline-secondary btn-sm"><i class="bi bi-arrow-right"></i> بازگشت</a>
+            <form method="post" asp-action="Generate" asp-route-yearId="@Model.YearId"
+                  onsubmit="return confirm('تولید سه برنامه پیشنهادی آغاز شود؟');">
+                @Html.AntiForgeryToken()
+                <input type="hidden" name="yearId" value="@Model.YearId" />
+                <button type="submit" class="btn btn-primary btn-sm" disabled="@(Model.Issues.Any(i => i.IsError))">
+                    <i class="bi bi-magic"></i> شروع تولید
+                </button>
+            </form>
+        </div>
+    </div>
+    <div class="mt-2 @(Model.Issues.Any(i => i.IsError) ? "text-danger" : "text-success")">
+        <strong><i class="bi @(Model.Issues.Any(i => i.IsError) ? "bi-x-circle" : "bi-check-circle")"></i> حکم:</strong>
+        @Model.VerdictFa
+    </div>
+</div>
+
+@if (Model.Issues.Count == 0)
+{
+    <div class="card-sy">
+        <div class="empty-state"><i class="bi bi-check2-circle"></i>هیچ مانع یا هشداری یافت نشد؛ آمادهٔ تولید.</div>
+    </div>
+}
+else
+{
+    <div class="card-sy">
+        <div class="table-responsive">
+            <table class="table-sy">
+                <thead>
+                    <tr><th>شدت</th><th>توضیح</th><th>راهکار</th><th>تأثیر</th></tr>
+                </thead>
+                <tbody>
+                @foreach (var issue in Model.Issues)
+                {
+                    <tr class="@(issue.IsError ? "table-danger" : "")">
+                        <td><span class="status-badge @(issue.IsError ? "status-danger" : "status-warning")">@issue.SeverityFa</span></td>
+                        <td>@issue.MessageFa</td>
+                        <td class="small">@(issue.SuggestionFa ?? "—")</td>
+                        <td class="small text-muted">@issue.ImpactFa</td>
+                    </tr>
+                }
+                </tbody>
+            </table>
+        </div>
+    </div>
+}

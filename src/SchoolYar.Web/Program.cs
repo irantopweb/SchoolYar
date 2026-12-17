@@ -75,6 +75,11 @@ using (var scope = app.Services.CreateScope())
             db.Database.Migrate();
         var seeder = scope.ServiceProvider.GetRequiredService<DbSeeder>();
         await seeder.SeedAsync();
+
+        // بازیابی jobهای بلوکه‌ماندهٔ برنامه‌ریزی هوشمند (ردیف‌های Queued/Solving از اجرای قبلی سرور)
+        var planningService = scope.ServiceProvider
+            .GetRequiredService<SchoolYar.Infrastructure.Services.TimetablePlanningService>();
+        await planningService.RecoverStaleJobsAsync();
     }
 }
 

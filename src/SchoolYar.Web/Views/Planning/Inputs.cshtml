@@ -1,0 +1,123 @@
+@model SchoolYar.Web.ViewModels.PlanningInputsViewModel
+@using SchoolYar.Domain.Entities
+@{
+    ViewData["Title"] = "ورودی‌های موتور برنامه‌ریزی";
+    ViewData["PageDescription"] = "صلاحیت تدریس، ظرفیت هفتگی، زنگ‌های غیرقابل تدریس و ترجیحات هر آموزش‌دهنده";
+    int[] days = [0, 1, 2, 3, 4, 5];
+    int maxPeriods = TimetableRules.MaxPeriods;
+}
+<div class="card-sy p-3 mb-3">
+    <h6 class="mb-1"><i class="bi bi-sliders"></i> ورودی‌های موتور</h6>
+    <div class="small text-muted">
+        این داده‌ها مستقیماً به موتور CP-SAT داده می‌شوند: صلاحیت تدریس، ظرفیت هفتگی،
+        زنگ‌های غیرقابل تدریس و ترجیحات. پس از ذخیره، تولید مجدد را اجرا کنید.
+    </div>
+    <div class="mt-2">
+        <a href="/Planning" class="btn btn-outline-secondary btn-sm"><i class="bi bi-arrow-right"></i> بازگشت به مرکز برنامه‌ریزی</a>
+    </div>
+</div>
+
+@if (Model.Teachers.Count == 0)
+{
+    <div class="card-sy"><div class="empty-state"><i class="bi bi-person-x"></i>هیچ آموزش‌دهندهٔ فعالی ثبت نشده است؛ ابتدا از بخش «کارکنان» اضافه کنید.</div></div>
+}
+else
+{
+    <div class="accordion" id="teachersAccordion">
+    @for (int ti = 0; ti < Model.Teachers.Count; ti++)
+    {
+        var teacher = Model.Teachers[ti];
+        var quals = Model.Qualifications.TryGetValue(teacher.Id, out var qs) ? qs : new HashSet<Guid>();
+        var unavails = Model.Unavailabilities.TryGetValue(teacher.Id, out var us) ? us : new List<(int, int)>();
+        var prefs = Model.Preferences.TryGetValue(teacher.Id, out var ps) ? ps : new Dictionary<Guid, double>();
+        <div class="accordion-item">
+            <h2 class="accordion-header" id="head-@ti">
+                <button class="accordion-button collapsed" type="button" data-bs-toggle="collapse"
+                        data-bs-target="#collapse-@ti" aria-expanded="false" aria-controls="collapse-@ti">
+                    <i class="bi bi-person-badge ms-2"></i>
+                    <strong>@teacher.Name</strong>
+                    <span class="badge text-bg-light ms-2">@teacher.QualifiedCount درس با صلاحیت</span>
+                    <span class="badge text-bg-light ms-1">ظرفیت: @(teacher.MaxTeachingPeriods?.ToString() ?? "پیش‌فرض")</span>
+                </button>
+            </h2>
+            <div id="collapse-@ti" class="accordion-collapse collapse" aria-labelledby="head-@ti" data-bs-parent="#teachersAccordion">
+                <div class="accordion-body">
+                    <form method="post" asp-action="SaveInputs">
+                        @Html.AntiForgeryToken()
+                        <input type="hidden" name="StaffId" value="@teacher.Id" />
+                        <div class="row g-3">
+                            <div class="col-md-3">
+                                <label class="form-label small">حداکثر زنگ تدریس در هفته</label>
+                                <input name="MaxTeachingPeriods" type="number" min="0" max="60"
+                                       value="@teacher.MaxTeachingPeriods" class="form-control form-control-sm"
+                                       placeholder="خالی = پیش‌فرض سامانه" />
+                                <div class="form-text small">۰ یا خالی یعنی بازگشت به پیش‌فرض (۲۸ زنگ).</div>
+                            </div>
+                            <div class="col-md-9">
+                                <label class="form-label small">دروس دارای صلاحیت تدریس</label>
+                                <div class="d-flex flex-wrap gap-2">
+                                    @foreach (var subject in Model.SubjectOptions)
+                                    {
+                                        var checkedAttr = quals.Contains(Guid.Parse(subject.Value));
+                                        <div class="form-check form-check-inline mb-0">
+                                            <input class="form-check-input" type="checkbox" name="QualifiedSubjectIds"
+                                                   value="@subject.Value" id="q-@ti-@subject.Value" checked="@checkedAttr" />
+                                            <label class="form-check-label small" for="q-@ti-@subject.Value">@subject.Text</label>
+                                        </div>
+                                    }
+                                </div>
+                            </div>
+                        </div>
+                        <div class="mt-3">
+                            <label class="form-label small">زنگ‌های غیرقابل تدریس (روز × زنگ)</label>
+                            <div class="table-responsive">
+                                <table class="table-sy table-sm text-center" style="max-width:560px">
+                                    <thead>
+                                        <tr><th>زنگ</th>@foreach (var d in days) { <th>@TimetableRules.DayFa(d)</th> }</tr>
+                                    </thead>
+                                    <tbody>
+                                    @for (int p = 1; p <= maxPeriods; p++)
+                                    {
+                                        <tr>
+                                            <th>@p</th>
+                                            @foreach (var d in days)
+                                            {
+                                                <td>
+                                                    <input class="form-check-input" type="checkbox"
+                                                           name="UnavailableSlots" value="@d-@p"
+                                                           aria-label="روز @TimetableRules.DayFa(d) زنگ @p"
+                                                           checked="@unavails.Contains((d, p))" />
+                                                </td>
+                                            }
+                                        </tr>
+                                    }
+                                    </tbody>
+                                </table>
+                            </div>
+                            <div class="form-text small">تیک هر خانه یعنی آن آموزش‌دهنده در آن زمان نمی‌تواند تدریس کند.</div>
+                        </div>
+                        <div class="mt-3">
+                            <label class="form-label small">ترجیح تدریس (وزن ۰ تا ۱۰ — اختیاری)</label>
+                            <div class="d-flex flex-wrap gap-2">
+                                @foreach (var subject in Model.SubjectOptions)
+                                {
+                                    var weight = prefs.TryGetValue(Guid.Parse(subject.Value), out var w) ? w : 0;
+                                    <div class="input-group input-group-sm" style="width:150px">
+                                        <span class="input-group-text small">@subject.Text</span>
+                                        <input name="PreferenceWeights[@subject.Value]" type="number" min="0" max="10" step="0.5"
+                                               value="@(weight > 0 ? weight.ToString("0.#") : "")" class="form-control"
+                                               placeholder="—" aria-label="ترجیح @subject.Text" />
+                                    </div>
+                                }
+                            </div>
+                        </div>
+                        <button type="submit" class="btn btn-primary btn-sm mt-3">
+                            <i class="bi bi-check-lg"></i> ذخیرهٔ ورودی‌های @teacher.Name
+                        </button>
+                    </form>
+                </div>
+            </div>
+        </div>
+    }
+    </div>
+}

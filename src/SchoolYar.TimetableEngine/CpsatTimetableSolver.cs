@@ -441,18 +441,35 @@ public sealed class CpsatTimetableSolver
     }
 
     // ===================== Warm-start از برنامهٔ قبلی =====================
+    /// <summary>
+    ///hintهای warm-start: چیدمان درس‌ها (x) و معلم (z) از برنامهٔ قبل.
+    /// نکتهٔ مهم (آزمون‌شده با OR-Tools 9.15): hintهای متناقض مدل را ModelInvalid می‌کنند؛
+    /// بنابراین hint z فقط وقتی emitted می‌شود که برنامهٔ قبل برای یک (کلاس،درس)
+    /// تک‌معلمِ یکتا نشان دهد (وگرنه با H4 «دقیقاً یک معلم» در تناقض است)،
+    /// و هر اسلات کلاس حداکثر یک hint x می‌گیرد (وگرنه با H2 در تناقض است).
+    /// </summary>
     private void AddHints(CpModel model)
     {
+        var xSlotHinted = new HashSet<(int C, int Slot)>();
+        var zCandidates = new Dictionary<(int C, int S), HashSet<int>>();
         foreach (var prev in _problem.PreviousPlan)
         {
             if (!_classIdx.TryGetValue(prev.ClassroomId, out int c)) continue;
             if (!_subjectIdx.TryGetValue(prev.SubjectId, out int s)) continue;
             if (!_slotIndex.TryGetValue((prev.DayOfWeek, prev.PeriodIndex), out int slot)) continue;
-            if (_x.TryGetValue((c, s), out var xs)) model.AddHint(xs[slot], true);
+            if (xSlotHinted.Add((c, slot)) && _x.TryGetValue((c, s), out var xs))
+                model.AddHint(xs[slot], true);
             if (prev.TeacherId is Guid tid && _teacherIdx.TryGetValue(tid, out int t)
-                && _z.TryGetValue((c, s, t), out var zv))
-                model.AddHint(zv, true);
+                && _z.ContainsKey((c, s, t)))
+            {
+                if (!zCandidates.TryGetValue((c, s), out var set))
+                    zCandidates[(c, s)] = set = [];
+                set.Add(t);
+            }
         }
+        foreach (var ((c, s), teachers) in zCandidates)
+            if (teachers.Count == 1) // ادامهٔ بدون ابهام؛ hintهای چندنمایی با H4 تناقض دارند
+                model.AddHint(_z[(c, s, teachers.First())], true);
     }
     // ===================== استخراج جواب =====================
     private List<SlotAssignment> ExtractSlots(CpSolver solver)

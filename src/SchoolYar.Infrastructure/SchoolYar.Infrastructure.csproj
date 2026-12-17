@@ -16,5 +16,6 @@
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\SchoolYar.Domain\SchoolYar.Domain.csproj" />
+    <ProjectReference Include="..\SchoolYar.TimetableEngine\SchoolYar.TimetableEngine.csproj" />
   </ItemGroup>
 </Project>

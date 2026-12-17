@@ -10,6 +10,10 @@ public class SubjectFormViewModel
     public string? Code { get; set; }
     public int WeeklyHours { get; set; } = 4;
     public bool IsActive { get; set; } = true;
+    /// <summary>درس سنگین (ساعات بالا) — موتور از تجمع آن‌ها در یک روز جریمه می‌گیرد (S3).</summary>
+    public bool IsHeavy { get; set; }
+    /// <summary>درس نیازمند تمرکز — ترجیحاً در زنگ‌های ابتدایی روز قرار گیرد (S4).</summary>
+    public bool MorningPreferred { get; set; }
 }
 
 public class SubjectRow

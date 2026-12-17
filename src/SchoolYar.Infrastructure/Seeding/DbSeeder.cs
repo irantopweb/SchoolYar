@@ -37,6 +37,7 @@ public class DbSeeder(
         await SeedFinanceAsync(school);
         await SeedGradingAsync(school);
         await SeedTimetableAsync(school);
+        await SeedSmartPlanningInputsAsync(school);
         await SeedPortalAccountsAsync(school);
         await SeedAdmissionsAsync(school);
         await SeedMessagesAsync(school);
@@ -830,6 +831,158 @@ public class DbSeeder(
             hoursChanged, teacherPlan.Length);
     }
 
+    // ---------- ورودی‌های برنامه‌ریزی هوشمند (additive) ----------
+    /// <summary>
+    /// افزودن ورودی‌های موتور برنامه‌ریزی هوشمند تا مدرسهٔ دمو بی‌درنگ امکان‌پذیر باشد:
+    /// پرچم‌های درس سنگین/صبح‌پسند، معلمان ۳ تا ۶ (در صورت فقدان)، پوشش کامل
+    /// صلاحیت معلم×درس، نمونه زنگ‌های غیرقابل تدریس و ترجیحات تدریس.
+    /// کاملاً additive — هیچ دادهٔ موجودی حذف یا بازنویسی نمی‌شود.
+    /// </summary>
+    private async Task SeedSmartPlanningInputsAsync(School school)
+    {
+        // ۱) پرچم‌های دروس (فقط در صورت مفقود بودن ست می‌شوند)
+        var heavyNames = new[] { "ریاضی", "علوم" };
+        var morningNames = new[] { "فارسی", "قرآن", "عربی" };
+        var subjects = await db.Subjects.IgnoreQueryFilters()
+            .Where(s => s.SchoolId == school.SchoolId).ToListAsync();
+        var flagsChanged = 0;
+        foreach (var sub in subjects)
+        {
+            if (heavyNames.Contains(sub.Name) && !sub.IsHeavy) { sub.IsHeavy = true; flagsChanged++; }
+            if (morningNames.Contains(sub.Name) && !sub.MorningPreferred) { sub.MorningPreferred = true; flagsChanged++; }
+        }
+
+        // ۲) معلمان ۳ تا ۶ (هماهنگ با گارد پروفایل واقع‌گرایانه — بدون تکرار)
+        var teacherPlan = new (string UserName, string First, string Last, string Mobile)[]
+        {
+            ("teacher3", "امیر", "کاویانی", "09120000007"),
+            ("teacher4", "زهرا", "مقدم", "09120000008"),
+            ("teacher5", "سارا", "یاسمی", "09120000009"),
+            ("teacher6", "محمد", "امینی", "09120000010"),
+        };
+        var demoPassword = ResolvePassword("Seeding:DemoPassword");
+        foreach (var plan in teacherPlan)
+        {
+            var user = await EnsureUserAsync(plan.UserName, $"{plan.UserName}@demo-school.example",
+                plan.First, plan.Last, AppRoles.Teacher, school.SchoolId, demoPassword);
+            var exists = await db.StaffMembers.IgnoreQueryFilters()
+                .AnyAsync(s => s.UserId == user.Id && s.SchoolId == school.SchoolId);
+            if (!exists)
+                db.StaffMembers.Add(new StaffMember
+                {
+                    SchoolId = school.SchoolId,
+                    UserId = user.Id,
+                    FirstName = plan.First,
+                    LastName = plan.Last,
+                    Position = StaffPosition.Teacher,
+                    Mobile = plan.Mobile,
+                    HireDate = DateTime.UtcNow.AddYears(-1),
+                    IsActive = true,
+                });
+            var hasRole = await db.UserSchoolRoles.IgnoreQueryFilters()
+                .AnyAsync(r => r.UserId == user.Id && r.SchoolId == school.SchoolId && r.Role == AppRoles.Teacher);
+            if (!hasRole)
+                db.UserSchoolRoles.Add(new UserSchoolRole
+                {
+                    SchoolId = school.SchoolId,
+                    UserId = user.Id,
+                    Role = AppRoles.Teacher,
+                    IsActive = true,
+                });
+        }
+        await db.SaveChangesAsync();
+
+        var teachers = await db.StaffMembers.IgnoreQueryFilters()
+            .Where(s => s.SchoolId == school.SchoolId && s.IsActive && !s.IsDeleted && s.Position == StaffPosition.Teacher)
+            .ToListAsync();
+
+        // ۳) پوشش کامل صلاحیت معلم×درس (فقط ردیف‌های مفقود افزوده می‌شوند)
+        var qualificationPlan = new (string LastName, string[] Subjects)[]
+        {
+            ("نوری", new[] { "ریاضی", "علوم" }),
+            ("صادقی", new[] { "فارسی", "عربی" }),
+            ("کاویانی", new[] { "ریاضی", "انگلیسی" }),
+            ("مقدم", new[] { "علوم", "فارسی" }),
+            ("یاسمی", new[] { "قرآن", "عربی" }),
+            ("امینی", new[] { "ورزش", "هنر", "انگلیسی" }),
+        };
+        var qualsAdded = 0;
+        foreach (var (lastName, subjectNames) in qualificationPlan)
+        {
+            var teacher = teachers.FirstOrDefault(t => t.LastName == lastName);
+            if (teacher is null) continue;
+            foreach (var subjectName in subjectNames)
+            {
+                var subject = subjects.FirstOrDefault(s => s.Name == subjectName);
+                if (subject is null) continue;
+                var already = await db.TeacherQualifications.IgnoreQueryFilters()
+                    .AnyAsync(q => q.StaffMemberId == teacher.Id && q.SubjectId == subject.Id && !q.IsDeleted);
+                if (already) continue;
+                db.TeacherQualifications.Add(new TeacherQualification
+                {
+                    SchoolId = school.SchoolId,
+                    StaffMemberId = teacher.Id,
+                    SubjectId = subject.Id,
+                });
+                qualsAdded++;
+            }
+        }
+
+        // ۴) نمونه زنگ‌های غیرقابل تدریس (additive)
+        var availabilityPlan = new (string LastName, int Day, int Period)[]
+        {
+            ("صادقی", 3, 1),
+            ("امینی", 1, 8),
+        };
+        var unavailAdded = 0;
+        foreach (var (lastName, day, period) in availabilityPlan)
+        {
+            var teacher = teachers.FirstOrDefault(t => t.LastName == lastName);
+            if (teacher is null) continue;
+            var already = await db.TeacherAvailabilities.IgnoreQueryFilters()
+                .AnyAsync(a => a.StaffMemberId == teacher.Id && a.DayOfWeek == day && a.PeriodIndex == period && !a.IsDeleted);
+            if (already) continue;
+            db.TeacherAvailabilities.Add(new TeacherAvailability
+            {
+                SchoolId = school.SchoolId,
+                StaffMemberId = teacher.Id,
+                DayOfWeek = day,
+                PeriodIndex = period,
+            });
+            unavailAdded++;
+        }
+
+        // ۵) نمونه ترجیحات تدریس (additive)
+        var preferencePlan = new (string LastName, string SubjectName, double Weight)[]
+        {
+            ("نوری", "ریاضی", 5),
+            ("صادقی", "فارسی", 4),
+            ("امینی", "ورزش", 6),
+        };
+        var prefsAdded = 0;
+        foreach (var (lastName, subjectName, weight) in preferencePlan)
+        {
+            var teacher = teachers.FirstOrDefault(t => t.LastName == lastName);
+            var subject = subjects.FirstOrDefault(s => s.Name == subjectName);
+            if (teacher is null || subject is null) continue;
+            var already = await db.TeacherPreferences.IgnoreQueryFilters()
+                .AnyAsync(p => p.StaffMemberId == teacher.Id && p.SubjectId == subject.Id && !p.IsDeleted);
+            if (already) continue;
+            db.TeacherPreferences.Add(new TeacherPreference
+            {
+                SchoolId = school.SchoolId,
+                StaffMemberId = teacher.Id,
+                SubjectId = subject.Id,
+                Weight = weight,
+            });
+            prefsAdded++;
+        }
+
+        await db.SaveChangesAsync();
+        logger.LogInformation(
+            "ورودی‌های برنامه‌ریزی هوشمند اعمال شد: {Flags} پرچم درس، {Quals} صلاحیت، {Unavails} زنگ غیرقابل تدریس، {Prefs} ترجیح.",
+            flagsChanged, qualsAdded, unavailAdded, prefsAdded);
+    }
     private async Task SeedPortalAccountsAsync(School school)
     {
         // Additive: حساب کاربری والدین و دانش‌آموزان فقط در صورت مفقود بودن لینک ساخته می‌شود.

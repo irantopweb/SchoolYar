@@ -42,6 +42,13 @@ public class SchoolYarDbContext(
     public DbSet<Subject> Subjects => Set<Subject>();
     public DbSet<ScheduleSlot> ScheduleSlots => Set<ScheduleSlot>();
 
+    // مأموریت هوشمند برنامه‌ریزی: برنامه‌های تولیدشده + ورودی‌های موتور
+    public DbSet<TimetablePlan> TimetablePlans => Set<TimetablePlan>();
+    public DbSet<TimetablePlanEntry> TimetablePlanEntries => Set<TimetablePlanEntry>();
+    public DbSet<TeacherQualification> TeacherQualifications => Set<TeacherQualification>();
+    public DbSet<TeacherAvailability> TeacherAvailabilities => Set<TeacherAvailability>();
+    public DbSet<TeacherPreference> TeacherPreferences => Set<TeacherPreference>();
+
     protected override void OnModelCreating(ModelBuilder builder)
     {
         base.OnModelCreating(builder);

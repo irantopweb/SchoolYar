@@ -1,0 +1,153 @@
+@model SchoolYar.Web.ViewModels.TimetablePlanPreviewViewModel
+@using SchoolYar.Domain.Entities
+@{
+    ViewData["Title"] = "پیش‌نویس برنامه هوشمند";
+    ViewData["PageDescription"] = Model.Title;
+    int[] days = [0, 1, 2, 3, 4, 5];
+    var grid = Model.SelectedClassroomId is Guid cid && Model.Grids.TryGetValue(cid, out var g) ? g : null;
+}
+<div class="card-sy p-3 mb-3">
+    <div class="d-flex flex-wrap gap-2 align-items-center mb-2">
+        <h6 class="mb-0"><i class="bi bi-calendar-week"></i> @Model.Title</h6>
+        <span class="status-badge @(Model.Status switch {
+            TimetablePlanStatus.Published => "status-active",
+            TimetablePlanStatus.Approved => "status-active",
+            TimetablePlanStatus.Generated => "status-info",
+            TimetablePlanStatus.Failed => "status-danger",
+            _ => "status-warning"
+        })">@Model.StatusFa</span>
+        <span class="small text-muted">سال @Model.YearTitle</span>
+        <div class="ms-auto d-flex gap-2">
+            <a href="/Planning" class="btn btn-outline-secondary btn-sm"><i class="bi bi-arrow-right"></i> بازگشت</a>
+            @if (Model.Status == TimetablePlanStatus.Generated)
+            {
+                <form method="post" asp-action="Approve" asp-route-id="@Model.Id" class="d-inline">
+                    @Html.AntiForgeryToken()
+                    <button type="submit" class="btn btn-success btn-sm"><i class="bi bi-check-lg"></i> تأیید برای انتشار</button>
+                </form>
+            }
+            @if (Model.Status == TimetablePlanStatus.Approved)
+            {
+                <form method="post" asp-action="Publish" asp-route-id="@Model.Id" class="d-inline"
+                      onsubmit="return confirm('زنگ‌های برنامه هفتگی کلاس‌های این سال با این برنامه جایگزین می‌شود. مطمئن هستید؟');">
+                    @Html.AntiForgeryToken()
+                    <button type="submit" class="btn btn-primary btn-sm"><i class="bi bi-send"></i> انتشار یک‌کلیکی</button>
+                </form>
+            }
+            @if (Model.Status == TimetablePlanStatus.Published)
+            {
+                <span class="small text-success"><i class="bi bi-check2-circle"></i> منتشر شده در @Model.PublishedAt?.ToString("yyyy/MM/dd HH:mm") — @Model.PublishedSlotCount زنگ</span>
+            }
+        </div>
+    </div>
+    @if (!string.IsNullOrWhiteSpace(Model.FailureReasonFa))
+    {
+        <div class="alert alert-danger py-2 mb-0 small"><i class="bi bi-exclamation-triangle"></i> @Model.FailureReasonFa</div>
+    }
+</div>
+
+@if (grid is not null)
+{
+    <div class="card-sy p-3 mb-3">
+        <form method="get" class="d-flex gap-2 align-items-center mb-3">
+            <input type="hidden" name="id" value="@Model.Id" />
+            <label class="small text-muted mb-0">کلاس:</label>
+            <select name="classroomId" class="form-select form-select-sm" style="width:auto" onchange="this.form.submit()">
+                @foreach (var c in Model.ClassroomOptions)
+                {
+                    <option value="@c.Value" selected="@(c.Selected == true)">@c.Text</option>
+                }
+            </select>
+        </form>
+        <div class="table-responsive">
+            <table class="table table-sy align-middle text-center">
+                <thead>
+                    <tr>
+                        <th>زنگ</th>
+                        @foreach (var d in days)
+                        {
+                            <th>@TimetableRules.DayFa(d)</th>
+                        }
+                    </tr>
+                </thead>
+                <tbody>
+                    @for (int p = 1; p <= TimetableRules.MaxPeriods; p++)
+                    {
+                        <tr>
+                            <th>@p</th>
+                            @foreach (var d in days)
+                            {
+                                var cell = grid[d][p - 1];
+                                <td>
+                                    @if (!string.IsNullOrEmpty(cell.SubjectName))
+                                    {
+                                        <strong>@cell.SubjectName</strong>
+                                        <br /><small class="text-muted">@(cell.TeacherName ?? "—")</small>
+                                    }
+                                </td>
+                            }
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    </div>
+}
+
+<div class="row g-3">
+    <div class="col-lg-6">
+        <div class="card-sy p-3 h-100">
+            <h6 class="mb-3"><i class="bi bi-graph-up"></i> متریک‌های کیفیت</h6>
+            <dl class="row small mb-3">
+                <dt class="col-6">امتیاز کل (کمتر = بهتر)</dt><dd class="col-6">@(Model.ObjectiveValue?.ToString("F1") ?? "—")</dd>
+                <dt class="col-6">کران پایین بهینه</dt><dd class="col-6">@(Model.BestBound?.ToString("F1") ?? "—")</dd>
+                <dt class="col-6">Gap تا بهینه</dt><dd class="col-6">@(Model.GapPercent is double gp ? gp.ToString("F1") + "٪" : "—")</dd>
+                <dt class="col-6">زمان حل</dt><dd class="col-6">@(Model.SolveDurationSeconds is double sd ? sd.ToString("F1") + " ثانیه" : "—")</dd>
+                <dt class="col-6">اولین جواب معتبر</dt><dd class="col-6">@(Model.FirstSolutionAtSeconds is double fs ? fs.ToString("F1") + " ثانیه" : "—")</dd>
+                <dt class="col-6">تعداد جواب مشاهده‌شده</dt><dd class="col-6">@Model.SolutionsFound</dd>
+            </dl>
+            @if (Model.SoftBreakdown.Count > 0)
+            {
+                <table class="table-sy small">
+                    <thead><tr><th>جزء نرم</th><th>نقض</th><th>وزن</th><th>سهم</th></tr></thead>
+                    <tbody>
+                    @foreach (var m in Model.SoftBreakdown)
+                    {
+                        <tr>
+                            <td>@m.NameFa</td>
+                            <td>@m.Violation.ToString("F1")</td>
+                            <td>@m.Weight.ToString("F1")</td>
+                            <td>@m.Contribution.ToString("F1")</td>
+                        </tr>
+                    }
+                    </tbody>
+                </table>
+            }
+            @if (Model.Violations.Count > 0)
+            {
+                <div class="alert alert-danger small mt-3 mb-0">
+                    <strong>نقض‌های اعتبارسنجی مستقل:</strong>
+                    <ul class="mb-0">@foreach (var v in Model.Violations) { <li>@v</li> }</ul>
+                </div>
+            }
+        </div>
+    </div>
+    <div class="col-lg-6">
+        <div class="card-sy p-3 h-100">
+            <h6 class="mb-3"><i class="bi bi-chat-left-text"></i> یادداشت‌های موتور</h6>
+            @if (Model.SolverNotes.Count == 0)
+            {
+                <div class="empty-state">یادداشتی ثبت نشده است.</div>
+            }
+            else
+            {
+                <ul class="small mb-0">
+                @foreach (var note in Model.SolverNotes)
+                {
+                    <li>@note</li>
+                }
+                </ul>
+            }
+        </div>
+    </div>
+</div>

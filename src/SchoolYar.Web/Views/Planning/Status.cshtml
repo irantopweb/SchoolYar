@@ -1,0 +1,113 @@
+@using SchoolYar.Domain.Entities
+@{
+    ViewData["Title"] = "وضعیت تولید برنامه";
+    ViewData["PageDescription"] = "پیشرفت زندهٔ اجرای موتور بهینه‌سازی";
+    var groupId = (Guid)ViewData["GroupId"]!;
+    var plans = (List<SchoolYar.Web.ViewModels.TimetablePlanRow>)ViewData["Plans"]!;
+}
+<div class="card-sy p-3 mb-3">
+    <h6 class="mb-3"><i class="bi bi-hourglass-split"></i> پیشرفت تولید</h6>
+    <div class="d-flex justify-content-between align-items-center mb-1">
+        <span id="stageText" class="small">در حال اتصال…</span>
+        <span id="percentText" class="small text-muted">۰٪</span>
+    </div>
+    <div class="progress" style="height:10px" role="progressbar" aria-label="پیشرفت تولید">
+        <div id="progressBar" class="progress-bar progress-bar-striped" style="width:0%"></div>
+    </div>
+    <div id="errorText" class="small text-danger mt-2 d-none"></div>
+    <div class="mt-3 d-flex gap-2">
+        <a href="/Planning" class="btn btn-outline-secondary btn-sm"><i class="bi bi-arrow-right"></i> مرکز برنامه‌ریزی</a>
+        <form method="post" asp-action="CancelJob" asp-route-groupId="@groupId" id="cancelForm" class="d-none">
+            @Html.AntiForgeryToken()
+            <button type="submit" class="btn btn-outline-danger btn-sm"><i class="bi bi-x-lg"></i> لغو اجرا</button>
+        </form>
+        <button type="button" id="refreshBtn" class="btn btn-outline-primary btn-sm d-none" onclick="location.reload()">
+            <i class="bi bi-arrow-clockwise"></i> تازه‌سازی نتایج
+        </button>
+    </div>
+</div>
+
+<div class="card-sy">
+    <div class="p-3 pb-0"><h6 class="mb-0"><i class="bi bi-list-check"></i> برنامه‌های این اجرا</h6></div>
+    <div class="table-responsive">
+        <table class="table-sy">
+            <thead><tr><th>پروفایل</th><th>وضعیت</th><th>زنگ‌ها</th><th>امتیاز</th><th>عملیات</th></tr></thead>
+            <tbody>
+            @foreach (var p in plans)
+            {
+                <tr>
+                    <td>@p.ProfileNameFa</td>
+                    <td>
+                        <span class="status-badge @(p.Status switch {
+                            TimetablePlanStatus.Published => "status-active",
+                            TimetablePlanStatus.Approved => "status-active",
+                            TimetablePlanStatus.Generated => "status-info",
+                            TimetablePlanStatus.Failed => "status-danger",
+                            _ => "status-warning"
+                        })">@p.StatusFa</span>
+                        @if (!string.IsNullOrWhiteSpace(p.FailureReasonFa))
+                        {
+                            <div class="small text-muted">@p.FailureReasonFa</div>
+                        }
+                    </td>
+                    <td>@(p.EntryCount > 0 ? p.EntryCount.ToString() : "—")</td>
+                    <td>@(p.ObjectiveValue?.ToString("F0") ?? "—")</td>
+                    <td>
+                        @if (p.Status == TimetablePlanStatus.Generated)
+                        {
+                            <a href="/Planning/Preview/@p.Id" class="btn btn-sm btn-outline-primary"><i class="bi bi-eye"></i> پیش‌نویس</a>
+                        }
+                    </td>
+                </tr>
+            }
+            </tbody>
+        </table>
+    </div>
+</div>
+
+@section Scripts {
+<script>
+    (function () {
+        const groupId = '@groupId';
+        const stageText = document.getElementById('stageText');
+        const percentText = document.getElementById('percentText');
+        const progressBar = document.getElementById('progressBar');
+        const errorText = document.getElementById('errorText');
+        const cancelForm = document.getElementById('cancelForm');
+        const refreshBtn = document.getElementById('refreshBtn');
+
+        async function poll() {
+            try {
+                const res = await fetch('/Planning/Progress?groupId=' + encodeURIComponent(groupId), {
+                    headers: { 'Accept': 'application/json' }
+                });
+                if (!res.ok) throw new Error('HTTP ' + res.status);
+                const data = await res.json();
+                stageText.textContent = data.stageFa || '—';
+                const pct = data.percent || 0;
+                percentText.textContent = pct + '٪';
+                progressBar.style.width = pct + '%';
+                if (data.running) {
+                    cancelForm.classList.remove('d-none');
+                    progressBar.classList.add('progress-bar-striped');
+                    setTimeout(poll, 1500);
+                } else {
+                    cancelForm.classList.add('d-none');
+                    progressBar.classList.remove('progress-bar-striped');
+                    if (data.errorFa) {
+                        errorText.textContent = data.errorFa;
+                        errorText.classList.remove('d-none');
+                    }
+                    refreshBtn.classList.remove('d-none');
+                    // تازه‌سازی خودکار صفحه پس از پایان (نتایج نهایی از دیتابیس)
+                    setTimeout(() => location.reload(), 1200);
+                }
+            } catch (e) {
+                stageText.textContent = 'خطا در برقراری ارتباط با سرور؛ تلاش دوباره…';
+                setTimeout(poll, 4000);
+            }
+        }
+        poll();
+    })();
+</script>
+}

@@ -54,6 +54,24 @@ public static class FeasibilityAnalyzer
         var days = problem.SchoolDays.Count;
         int cells = days * problem.PeriodsPerDay;
 
+        // ۰) بنیاد مسئله: بدون کلاس یا درس، برنامهٔ هفتگی اساساً قابل تولید نیست
+        if (problem.Classrooms.Count == 0)
+            issues.Add(new FeasibilityIssue
+            {
+                Severity = FeasibilitySeverity.Error,
+                MessageFa = "هیچ کلاسی برای این سال تحصیلی تعریف نشده است.",
+                SuggestionFa = "کلاس‌ها را در بخش «امور آموزشی» ثبت کنید یا سال تحصیلی درست را انتخاب کنید.",
+                ImpactFa = "بدون کلاس، برنامهٔ هفتگی قابل تولید نیست.",
+            });
+        if (problem.Subjects.Count == 0)
+            issues.Add(new FeasibilityIssue
+            {
+                Severity = FeasibilitySeverity.Error,
+                MessageFa = "هیچ درسی تعریف نشده است.",
+                SuggestionFa = "دروس را در بخش «دروس» ثبت کنید.",
+                ImpactFa = "بدون درس، برنامهٔ هفتگی قابل تولید نیست.",
+            });
+
         // ۱) ظرفیت خانه‌های هر کلاس
         foreach (var cl in problem.Classrooms)
         {

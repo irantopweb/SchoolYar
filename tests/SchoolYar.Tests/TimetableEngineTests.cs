@@ -393,6 +393,30 @@ public class TimetableEngineTests(Xunit.Abstractions.ITestOutputHelper output)
         var solution = new CpsatTimetableSolver(problem).Solve();
         Assert.Equal(SolveStatus.Infeasible, solution.Status);
     }
+
+    // گارد تحلیل‌گر: مسئلهٔ خالی (بی‌کلاس/بی‌درس) باید مانع قطعی گزارش شود
+    [Fact]
+    public void FeasibilityAnalyzer_FlagsEmptyProblemAsBlocking()
+    {
+        var empty = new TimetableProblem
+        {
+            SchoolDays = TimetableConstants.IranianSchoolDays,
+            PeriodsPerDay = 6,
+            Classrooms = [],
+            Subjects = [],
+            Teachers = [],
+            TimeLimitSeconds = 5,
+        };
+        var report = FeasibilityAnalyzer.Analyze(empty);
+        Assert.True(report.HasBlockingErrors);
+        Assert.Contains(report.Errors, e => e.MessageFa.Contains("کلاس"));
+        Assert.Contains(report.Errors, e => e.MessageFa.Contains("درس"));
+
+        // فقط درس بدون کلاس هم باید مانع قطعی باشد (همان مانع «بی‌کلاس» گزارش می‌شود)
+        var subjectsOnly = empty with { Subjects = [new SubjectInput { Id = TG(1), Name = "ریاضی" }] };
+        var report2 = FeasibilityAnalyzer.Analyze(subjectsOnly);
+        Assert.True(report2.HasBlockingErrors);
+    }
     // بند ۵ — اتمام زمان حل به‌اشتباه «ناممکن» گزارش نشود
     [Fact]
     public void Timeout_IsNotReportedAsInfeasible()
