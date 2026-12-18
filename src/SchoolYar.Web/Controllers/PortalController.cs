@@ -1,8 +1,9 @@
-using System.Security.Claims;
+﻿using System.Security.Claims;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using SchoolYar.Domain.Entities;
+using SchoolYar.Domain.Services;
 using SchoolYar.Web.ViewModels;
 using SchoolYar.Domain.Security;
 using SchoolYar.Infrastructure.Data;
@@ -28,6 +29,97 @@ public class PortalController(SchoolYarDbContext db) : Controller
         var sid = SchoolId;
         if (sid is not null) query = query.Where(s => s.SchoolId == sid);
         return await query.FirstOrDefaultAsync();
+    }
+
+    /// <summary>داشبورد معلم (Phase 3.1): کلاس‌های امروز، کلاس بعدی، تکالیف منتظر تصحیح،
+    /// کلاس‌های مجازی، دانش‌آموزان من، اعلان‌ها و تقویم.</summary>
+    [HttpGet]
+    [HasPermission(Permissions.ScheduleView)]
+    public async Task<IActionResult> Dashboard()
+    {
+        var staff = await GetStaffAsync();
+        ViewData["TeacherName"] = staff is null ? null : staff.FirstName + " " + staff.LastName;
+        if (staff is null) return View();
+
+        var today = PersianDateHelper.TodayInTimeZone();
+        int engineDay = ((int)today.DayOfWeek + 1) % 7;
+        var now = DateTime.UtcNow;
+        var tz = TimeZoneInfo.FindSystemTimeZoneById("Iran Standard Time");
+        var localNow = TimeZoneInfo.ConvertTimeFromUtc(now.Kind == DateTimeKind.Utc ? now : DateTime.SpecifyKind(now, DateTimeKind.Utc), tz);
+        int currentPeriod = localNow.Hour >= 7 && localNow.Hour < 18
+            ? Math.Clamp(((localNow.Hour - 7) * 60 + localNow.Minute) / 90 + 1, 1, 8)
+            : -1;
+
+        var todaySlots = await db.ScheduleSlots.IgnoreQueryFilters().AsNoTracking()
+            .Where(s => s.TeacherStaffId == staff.Id && s.DayOfWeek == engineDay)
+            .OrderBy(s => s.PeriodIndex)
+            .Select(s => new TodaySlotRow { PeriodIndex = s.PeriodIndex, Subject = s.Subject!.Name, Classroom = s.Classroom!.Name })
+            .ToListAsync();
+        var nextSlot = todaySlots.FirstOrDefault(s => s.PeriodIndex > currentPeriod);
+
+        // تکالیف منتظر تصحیح (تکالیف من با وضعیت Published/Closed و پاسخ‌های تحویل‌شدهٔ تصحیح‌نشده)
+        var pendingGrading = await (from sub in db.HomeworkSubmissions.IgnoreQueryFilters().AsNoTracking()
+                                    join hw in db.Homeworks.IgnoreQueryFilters().AsNoTracking() on sub.HomeworkId equals hw.Id
+                                    where hw.CreatedByUserId == staff.UserId && !hw.IsDeleted && !sub.IsDeleted
+                                          && (sub.Status == SubmissionStatus.Submitted || sub.Status == SubmissionStatus.Late || sub.Status == SubmissionStatus.UnderReview)
+                                    select new PendingGradingRow { HomeworkId = hw.Id, Title = hw.Title }).ToListAsync();
+
+        var mySessions = await db.VirtualClassSessions.IgnoreQueryFilters().AsNoTracking()
+            .Where(v => v.TeacherStaffId == staff.Id && !v.IsDeleted
+                        && (v.Status == VirtualSessionStatus.Scheduled || v.Status == VirtualSessionStatus.WaitingForTeacher || v.Status == VirtualSessionStatus.Live))
+            .OrderBy(v => v.ScheduledStartUtc).Take(5)
+            .Select(v => new TeacherSessionRow { Id = v.Id, Title = v.Title ?? v.Classroom!.Name, ScheduledStartUtc = v.ScheduledStartUtc, StatusFa = VirtualClassServer.ToFa(v.Status) })
+            .ToListAsync();
+
+        var myClassroomIds = await db.ScheduleSlots.IgnoreQueryFilters().AsNoTracking()
+            .Where(s => s.TeacherStaffId == staff.Id).Select(s => s.ClassroomId).Distinct().ToListAsync();
+        var myStudentCount = await db.Students.IgnoreQueryFilters().AsNoTracking()
+            .CountAsync(s => s.ClassroomId != null && myClassroomIds.Contains(s.ClassroomId.Value) && s.Status == StudentStatus.Active && !s.IsDeleted);
+
+        var notifications = await db.Messages.IgnoreQueryFilters().AsNoTracking()
+            .Where(m => m.RecipientUserId == staff.UserId)
+            .OrderByDescending(m => m.CreatedAt).Take(5)
+            .Select(m => new TeacherNotificationRow { Title = m.Title, Body = m.Body, CreatedAt = m.CreatedAt, LinkUrl = m.LinkUrl, TypeFa = MessageTypeFa.ToFa(m.Type) })
+            .ToListAsync();
+
+        ViewData["TodaySlots"] = todaySlots;
+        ViewData["NextSlot"] = nextSlot;
+        ViewData["PendingGrading"] = pendingGrading;
+        ViewData["MySessions"] = mySessions;
+        ViewData["MyStudentCount"] = myStudentCount;
+        ViewData["Notifications"] = notifications;
+        ViewData["TodayFa"] = PersianDateHelper.ToJalaliString(today);
+        return View();
+    }
+
+    public sealed class TodaySlotRow
+    {
+        public int PeriodIndex { get; set; }
+        public string Subject { get; set; } = string.Empty;
+        public string Classroom { get; set; } = string.Empty;
+    }
+
+    public sealed class PendingGradingRow
+    {
+        public Guid HomeworkId { get; set; }
+        public string Title { get; set; } = string.Empty;
+    }
+
+    public sealed class TeacherSessionRow
+    {
+        public Guid Id { get; set; }
+        public string Title { get; set; } = string.Empty;
+        public DateTime ScheduledStartUtc { get; set; }
+        public string StatusFa { get; set; } = string.Empty;
+    }
+
+    public sealed class TeacherNotificationRow
+    {
+        public string Title { get; set; } = string.Empty;
+        public string Body { get; set; } = string.Empty;
+        public DateTime CreatedAt { get; set; }
+        public string? LinkUrl { get; set; }
+        public string TypeFa { get; set; } = string.Empty;
     }
 
     /// <summary>پنل معلم: برنامه هفتگی تدریس و کلاس‌های من (از طریق لینک StaffMember.UserId).</summary>

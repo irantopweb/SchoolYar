@@ -562,13 +562,21 @@ public static class CalendarRules
         return result;
     }
 
-    /// <summary>آیا رویداد برای نقش/مخاطب مشخص قابل نمایش است؟ AudienceCsv خالی = همه.</summary>
+    /// <summary>آیا رویداد برای نقش/مخاطب مشخص قابل نمایش است؟ AudienceCsv خالی = همه.
+    /// کادر و کادر آموزشی همواره همهٔ رویدادها را می‌بینند (مدیریت عملیاتی).</summary>
     public static bool IsVisibleTo(SchoolCalendarEvent evt, string roleName)
     {
         if (string.IsNullOrWhiteSpace(evt.AudienceCsv)) return true;
+        if (IsStaffRole(roleName)) return true;
         var parts = evt.AudienceCsv.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
         return parts.Length == 0 || parts.Contains("All") || parts.Contains(roleName);
     }
+
+    /// <summary>نقش‌های اداری/آموزشی که دید کامل دارند.</summary>
+    public static bool IsStaffRole(string roleName) => roleName is
+        Security.AppRoles.PlatformAdmin or Security.AppRoles.SchoolAdmin or Security.AppRoles.Principal
+        or Security.AppRoles.DeputyEducation or Security.AppRoles.DeputyDisciplinary or Security.AppRoles.Teacher
+        or Security.AppRoles.Counselor or Security.AppRoles.FinancialOfficer or Security.AppRoles.ExecutiveStaff;
 
     public static string ToFa(CalendarEventCategory c) => c switch
     {

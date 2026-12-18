@@ -1,36 +1,72 @@
 @model StudentFormViewModel
+@using SchoolYar.Domain.Entities
 @{
     var isEdit = Model.Id is not null;
     ViewData["Title"] = isEdit ? "ویرایش دانش‌آموز" : "ثبت دانش‌آموز جدید";
-    ViewData["PageDescription"] = isEdit ? "تغییرات پس از ذخیره در تاریخچه ثبت می‌شود" : "فیلدهای ستاره‌دار الزامی هستند";
+    ViewData["PageDescription"] = isEdit ? "تغییرات پس از ذخیره در تاریخچه ثبت می‌شود — تصویر در صورت بدون تغییر حفظ می‌شود" : "فیلدهای ستاره‌دار الزامی هستند — سایر فیلدها تکمیلی‌اند";
+    var currentPhotoUrl = isEdit && Model.HasPhoto
+        ? Url.Action("Photo", "Files", new { ownerType = DocumentOwnerType.Student, ownerId = Model.Id, thumb = false })
+        : null;
 }
-<div class="row">
-    <div class="col-lg-8">
-        <div class="card-sy p-4">
-            <form method="post" asp-action="@(isEdit ? "Edit" : "Create")" asp-route-id="@Model.Id" data-dirty-guard>
-                @Html.AntiForgeryToken()
-                <input type="hidden" name="Id" value="@Model.Id" />
-                @if (isEdit)
-                {
-                    <input type="hidden" name="RowVersionToken" value="@Model.RowVersionToken" />
-                }
-                <div asp-validation-summary="ModelOnly" class="alert alert-danger small"></div>
+<form method="post" asp-action="@(isEdit ? "Edit" : "Create")" asp-route-id="@Model.Id" data-dirty-guard>
+    @Html.AntiForgeryToken()
+    <input type="hidden" name="Id" value="@Model.Id" />
+    <input type="hidden" name="PhotoDataUrl" id="PhotoDataUrl" value="" />
+    <input type="hidden" name="RemovePhoto" id="RemovePhoto" value="" />
+    @if (isEdit)
+    {
+        <input type="hidden" name="RowVersionToken" value="@Model.RowVersionToken" />
+    }
+    <div asp-validation-summary="ModelOnly" class="alert alert-danger small"></div>
+
+    <div class="row g-3">
+        <!-- بخش ۱: مشخصات فردی و تصویر -->
+        <div class="col-lg-4">
+            <div class="card-sy p-3 h-100">
+                <h6 class="section-title"><i class="bi bi-person-badge"></i> مشخصات فردی و تصویر</h6>
+                <div id="photoWidget" class="photo-widget mb-3">
+                    <div class="pw-dropzone" data-pw-drop>
+                        <i class="bi bi-cloud-arrow-up"></i>
+                        <div>تصویر را بکشید و رها کنید یا کلیک کنید</div>
+                        <div class="form-hint">JPEG / PNG / WebP — حداکثر ۴ مگابایت</div>
+                    </div>
+                    <input type="file" data-pw-file accept=".jpg,.jpeg,.png,.webp" class="d-none" />
+                    <div class="pw-preview d-none" data-pw-preview>
+                        <img data-pw-img src="/images/default-avatar.svg" alt="پیش‌نمایش تصویر" />
+                        <div class="pw-controls d-flex gap-1 flex-wrap mt-2">
+                            <button type="button" class="btn btn-outline-secondary btn-sm" data-pw-rotl title="چرخش ساعت‌گرد مخالف"><i class="bi bi-arrow-counterclockwise"></i></button>
+                            <button type="button" class="btn btn-outline-secondary btn-sm" data-pw-rotr title="چرخش ساعتگرد"><i class="bi bi-arrow-clockwise"></i></button>
+                            <select class="form-select form-select-sm w-auto" data-pw-aspect>
+                                <option value="1:1">مربع (۱:۱)</option>
+                                <option value="3:4">پرتره (۳:۴)</option>
+                                <option value="4:3">افقی (۴:۳)</option>
+                            </select>
+                            <button type="button" class="btn btn-outline-primary btn-sm" data-pw-apply><i class="bi bi-crop"></i> اعمال برش</button>
+                            <button type="button" class="btn btn-outline-danger btn-sm d-none" data-pw-remove><i class="bi bi-trash"></i> حذف تصویر</button>
+                        </div>
+                        <div data-pw-status class="small pw-status text-muted"></div>
+                    </div>
+                </div>
+                <label class="form-label">شماره پرونده<span class="required-star">*</span></label>
+                <input asp-for="FileNumber" class="form-control" />
+                <span asp-validation-for="FileNumber" class="text-danger small"></span>
+                <label class="form-label mt-2">نام<span class="required-star">*</span></label>
+                <input asp-for="FirstName" class="form-control" />
+                <span asp-validation-for="FirstName" class="text-danger small"></span>
+                <label class="form-label mt-2">نام خانوادگی<span class="required-star">*</span></label>
+                <input asp-for="LastName" class="form-control" />
+                <span asp-validation-for="LastName" class="text-danger small"></span>
+                <label class="form-label mt-2">جنسیت<span class="required-star">*</span></label>
+                <select name="Gender" id="Gender" class="form-select">
+                    <option value="0" selected="@(Model.Gender == Gender.Male)">پسر</option>
+                    <option value="1" selected="@(Model.Gender == Gender.Female)">دختر</option>
+                </select>
+            </div>
+        </div>
+
+            <div class="card-sy p-3 mb-3">
+                <h6 class="section-title"><i class="bi bi-card-text"></i> هویتی و شناسنامه‌ای</h6>
                 <div class="row g-3">
-                    <div class="col-md-4">
-                        <label asp-for="FileNumber" class="form-label">شماره پرونده<span class="required-star">*</span></label>
-                        <input asp-for="FileNumber" class="form-control" />
-                        <span asp-validation-for="FileNumber" class="text-danger small"></span>
-                    </div>
-                    <div class="col-md-4">
-                        <label asp-for="FirstName" class="form-label">نام<span class="required-star">*</span></label>
-                        <input asp-for="FirstName" class="form-control" />
-                        <span asp-validation-for="FirstName" class="text-danger small"></span>
-                    </div>
-                    <div class="col-md-4">
-                        <label asp-for="LastName" class="form-label">نام خانوادگی<span class="required-star">*</span></label>
-                        <input asp-for="LastName" class="form-control" />
-                        <span asp-validation-for="LastName" class="text-danger small"></span>
-                    </div>
                     <div class="col-md-4">
                         <label asp-for="NationalId" class="form-label">کد ملی</label>
                         <input asp-for="NationalId" class="form-control bdi-ltr" maxlength="10" />
@@ -38,48 +74,244 @@
                     </div>
                     <div class="col-md-4">
                         <label asp-for="BirthDateJalali" class="form-label">تاریخ تولد (شمسی)<span class="required-star">*</span></label>
-                        <input asp-for="BirthDateJalali" class="form-control" data-pdatepicker placeholder="1404/05/10" />
+                        <input asp-for="BirthDateJalali" class="form-control" data-pdatepicker placeholder="1404-05-10" />
                         <span asp-validation-for="BirthDateJalali" class="text-danger small"></span>
-                        <div class="form-hint">مثال: ۱۴۰۴/۰۵/۱۰ یا 1404-05-10</div>
                     </div>
                     <div class="col-md-4">
-                        <label asp-for="Gender" class="form-label">جنسیت<span class="required-star">*</span></label>
-                        <select asp-for="Gender" asp-items="Html.GetEnumSelectList<SchoolYar.Domain.Entities.Gender>()" class="form-select"></select>
-                        <span asp-validation-for="Gender" class="text-danger small"></span>
-                    </div>
-                    <div class="col-md-6">
-                        <label asp-for="AcademicYearId" class="form-label">سال تحصیلی</label>
-                        <select asp-for="AcademicYearId" asp-items="Model.YearOptions" class="form-select">
-                            <option value="">— انتخاب نشده —</option>
-                        </select>
-                    </div>
-                    <div class="col-md-6">
-                        <label asp-for="ClassroomId" class="form-label">کلاس</label>
-                        <select asp-for="ClassroomId" asp-items="Model.ClassroomOptions" class="form-select">
-                            <option value="">— انتخاب نشده —</option>
-                        </select>
-                    </div>
-                    <div class="col-md-6">
-                        <label asp-for="Status" class="form-label">وضعیت<span class="required-star">*</span></label>
-                        <select asp-for="Status" asp-items="Model.StatusOptions" class="form-select"></select>
-                    </div>
-                    <div class="col-md-6">
                         <label asp-for="BirthPlace" class="form-label">محل تولد</label>
                         <input asp-for="BirthPlace" class="form-control" />
                     </div>
-                    <div class="col-12">
-                        <label asp-for="Address" class="form-label">آدرس</label>
-                        <textarea asp-for="Address" class="form-control" rows="2"></textarea>
+                    <div class="col-md-4">
+                        <label asp-for="FatherName" class="form-label">نام پدر</label>
+                        <input asp-for="FatherName" class="form-control" />
+                    </div>
+                    <div class="col-md-4">
+                        <label asp-for="MotherName" class="form-label">نام مادر</label>
+                        <input asp-for="MotherName" class="form-control" />
+                    </div>
+                    <div class="col-md-4">
+                        <label asp-for="BirthCertificateNumber" class="form-label">شماره شناسنامه</label>
+                        <input asp-for="BirthCertificateNumber" class="form-control" />
+                    </div>
+                    <div class="col-md-4">
+                        <label asp-for="BirthCertificateIssuingPlace" class="form-label">محل صدور شناسنامه</label>
+                        <input asp-for="BirthCertificateIssuingPlace" class="form-control" />
+                    </div>
+                    <div class="col-md-4">
+                        <label asp-for="Citizenship" class="form-label">تابعیت</label>
+                        <input asp-for="Citizenship" class="form-control" />
+                    </div>
+                    <div class="col-md-4">
+                        <label asp-for="ForeignIdNumber" class="form-label">شناسه جایگزین (اتباع)</label>
+                        <input asp-for="ForeignIdNumber" class="form-control" />
                     </div>
                 </div>
-                <div class="mt-4 d-flex gap-2">
-                    <button type="submit" class="btn btn-primary"><i class="bi bi-check-lg"></i> ذخیره</button>
-                    <a href="@(isEdit ? Url.Action("Details", "Students", new { id = Model.Id }) : Url.Action("Index", "Students"))" class="btn btn-link">انصراف</a>
+            </div>
+
+            <div class="card-sy p-3 mb-3">
+                <h6 class="section-title"><i class="bi bi-geo-alt"></i> تماس و محل سکونت</h6>
+                <div class="row g-3">
+                    <div class="col-md-3">
+                        <label asp-for="HomePhone" class="form-label">تلفن منزل</label>
+                        <input asp-for="HomePhone" class="form-control bdi-ltr" />
+                    </div>
+                    <div class="col-md-3">
+                        <label asp-for="Mobile" class="form-label">تلفن همراه</label>
+                        <input asp-for="Mobile" class="form-control bdi-ltr" />
+                    </div>
+                    <div class="col-md-3">
+                        <label asp-for="Province" class="form-label">استان</label>
+                        <input asp-for="Province" class="form-control" />
+                    </div>
+                    <div class="col-md-3">
+                        <label asp-for="City" class="form-label">شهر</label>
+                        <input asp-for="City" class="form-control" />
+                    </div>
+                    <div class="col-md-9">
+                        <label asp-for="Address" class="form-label">آدرس</label>
+                        <textarea asp-for="Address" class="form-control" rows="2"></textarea>
+            <div class="card-sy p-3 mb-3">
+                <h6 class="section-title"><i class="bi bi-people"></i> والدین و سرپرستان</h6>
+                @if (isEdit && !string.IsNullOrWhiteSpace(Model.GuardianSummary))
+                {
+                    <div class="small mb-2">@Model.GuardianSummary</div>
+                }
+                else
+                {
+                    <div class="text-muted small mb-2">
+                        @(isEdit ? "هنوز والد/سرپرستی متصل نیست." : "پس از ثبت دانش‌آموز، والدین و سرپرستان را متصل کنید.")
+                    </div>
+                }
+                <a href="/Guardians" class="btn btn-outline-secondary btn-sm">
+                    <i class="bi bi-link-45deg"></i> مدیریت والدین و سرپرستان
+                </a>
+            </div>
+
+            <div class="card-sy p-3 mb-3">
+                <h6 class="section-title"><i class="bi bi-telephone-x"></i> تماس اضطراری</h6>
+                <div class="row g-3">
+                    <div class="col-md-4">
+                        <label asp-for="EmergencyContactName" class="form-label">نام تماس اضطراری</label>
+                        <input asp-for="EmergencyContactName" class="form-control" />
+                    </div>
+                    <div class="col-md-4">
+                        <label asp-for="EmergencyContactPhone" class="form-label">تلفن اضطراری</label>
+                        <input asp-for="EmergencyContactPhone" class="form-control bdi-ltr" />
+                    </div>
+                    <div class="col-md-4">
+                        <label asp-for="EmergencyContactRelationship" class="form-label">نسبت</label>
+                        <input asp-for="EmergencyContactRelationship" class="form-control" placeholder="مثلاً: عمو، همسایه" />
+                    </div>
                 </div>
-            </form>
+            </div>
+
+            <div class="card-sy p-3 mb-3">
+                <h6 class="section-title"><i class="bi bi-mortarboard"></i> ثبت‌نام و وضعیت آموزشی</h6>
+                <div class="row g-3">
+                    <div class="col-md-3">
+                        <label asp-for="AcademicYearId" class="form-label">سال تحصیلی</label>
+                        <select asp-for="AcademicYearId" id="yearSelect" asp-items="Model.YearOptions" class="form-select" data-classrooms='@Json.Serialize(Model.ClassroomOptionsMeta)'>
+                            <option value="">— انتخاب نشده —</option>
+                        </select>
+                    </div>
+                    <div class="col-md-3">
+                        <label class="form-label">پایه</label>
+                        <select id="gradeSelect" class="form-select">
+                            <option value="">— همهٔ پایه‌ها —</option>
+                        </select>
+                    </div>
+                    <div class="col-md-3">
+                        <label asp-for="ClassroomId" class="form-label">کلاس</label>
+                        <select asp-for="ClassroomId" id="classSelect" class="form-select">
+                            <option value="">— انتخاب نشده —</option>
+                        </select>
+                        <div class="form-hint" id="classHint">فقط کلاس‌های سال انتخابی قابل انتخاب‌اند.</div>
+                    </div>
+                    <div class="col-md-3">
+                        <label asp-for="Status" class="form-label">وضعیت<span class="required-star">*</span></label>
+                        <select asp-for="Status" asp-items="Model.StatusOptions" class="form-select"></select>
+                    </div>
+                    <div class="col-md-3">
+                        <label asp-for="EnrollmentDateJalali" class="form-label">تاریخ ثبت‌نام (شمسی)</label>
+                        <input asp-for="EnrollmentDateJalali" class="form-control" data-pdatepicker placeholder="1404-09-25" />
+            <div class="card-sy p-3 mb-3">
+                <h6 class="section-title"><i class="bi bi-folder"></i> مدارک و مستندات</h6>
+                @if (isEdit)
+                {
+                    <div class="small mb-2">مدارک بارگذاری‌شده: <strong>@Model.DocumentCount</strong> — بارگذاری و مدیریت از تب «مدارک» پرونده انجام می‌شود.</div>
+                    <a href="@Url.Action("Details", "Students", new { id = Model.Id })" class="btn btn-outline-secondary btn-sm">
+                        <i class="bi bi-folder-open"></i> رفتن به پرونده (تب مدارک)
+                    </a>
+                }
+                else
+                {
+                    <div class="text-muted small">پس از ثبت دانش‌آموز، مدارک را از صفحهٔ پرونده بارگذاری کنید.</div>
+                }
+            </div>
+
+            <div class="card-sy p-3 mb-3">
+                <h6 class="section-title"><i class="bi bi-journal"></i> اطلاعات تکمیلی</h6>
+                <label asp-for="Notes" class="form-label">توضیحات ضروری پرونده</label>
+                <textarea asp-for="Notes" class="form-control" rows="2"></textarea>
+                <div class="form-hint">این بخش تکمیلی است و برای ثبت اولیه الزامی نیست.</div>
+            </div>
         </div>
     </div>
-</div>
+
+    <div class="card-sy p-3 mt-3">
+        <button type="submit" class="btn btn-primary"><i class="bi bi-check-lg"></i> ذخیره</button>
+        <a href="@(isEdit ? Url.Action("Details", "Students", new { id = Model.Id }) : Url.Action("Index", "Students"))" class="btn btn-link">انصراف</a>
+    </div>
+</form>
+
+@section Styles {
+    <style>
+        .section-title { color: #0f4c81; margin-bottom: .9rem; }
+        .photo-widget .pw-dropzone {
+            border: 2px dashed #b8c4d0; border-radius: 10px; padding: 18px 10px;
+            text-align: center; cursor: pointer; color: #52606d; background: #f8fafc;
+        }
+        .photo-widget .pw-dropzone.pw-dragover { border-color: #0f4c81; background: #eef4f8; }
+        .photo-widget .pw-dropzone i { font-size: 1.6rem; color: #0f4c81; }
+        .photo-widget .pw-preview img {
+            width: 130px; height: 130px; object-fit: cover; border-radius: 10px;
+            border: 1px solid #e3e8ee; background: #fff;
+        }
+    </style>
+}
+
 @section Scripts {
     <partial name="_ValidationScriptsPartial" />
+    <script src="~/js/photo-widget.js" asp-append-version="true"></script>
+    <script>
+        (function () {
+            SchoolYarPhotoWidget.init({
+                containerId: 'photoWidget',
+                hiddenInputId: 'PhotoDataUrl',
+                removeInputId: 'RemovePhoto',
+                currentPhotoUrl: '@(currentPhotoUrl ?? "")'
+            });
+
+            // وابستگی سال تحصیلی → پایه → کلاس
+            var yearSel = document.getElementById('yearSelect');
+            var gradeSel = document.getElementById('gradeSelect');
+            var classSel = document.getElementById('classSelect');
+            var hint = document.getElementById('classHint');
+            if (!yearSel || !gradeSel || !classSel) return;
+            var all = JSON.parse(yearSel.getAttribute('data-classrooms') || '[]');
+            var selectedClass = '@(Model.ClassroomId?.ToString() ?? "")';
+
+            function toFa(n) { return String(n).replace(/\d/g, function (d) { return '۰۱۲۳۴۵۶۷۸۹'[d]; }); }
+            function gradeLabel(g) {
+                var names = { 1: 'اول', 2: 'دوم', 3: 'سوم', 4: 'چهارم', 5: 'پنجم', 6: 'ششم', 7: 'هفتم', 8: 'هشتم', 9: 'نهم', 10: 'دهم', 11: 'یازدهم', 12: 'دوازدهم' };
+                return 'پایه ' + (names[g] || toFa(g));
+            }
+            function rebuildGrades() {
+                var year = yearSel.value;
+                gradeSel.innerHTML = '<option value="">— همهٔ پایه‌ها —</option>';
+                if (!year) return;
+                var grades = [];
+                all.forEach(function (c) {
+                    if (c.yearId === year && grades.indexOf(c.gradeLevel) < 0) grades.push(c.gradeLevel);
+                });
+                grades.sort(function (a, b) { return a - b; });
+                grades.forEach(function (g) {
+                    var o = document.createElement('option');
+                    o.value = g; o.textContent = gradeLabel(g);
+                    gradeSel.appendChild(o);
+                });
+            }
+            function rebuildClasses() {
+                var year = yearSel.value, grade = gradeSel.value;
+                classSel.innerHTML = '<option value="">— انتخاب نشده —</option>';
+                if (!year) { if (hint) hint.textContent = 'ابتدا سال تحصیلی را انتخاب کنید.'; return; }
+                var count = 0;
+                all.forEach(function (c) {
+                    if (c.yearId !== year) return;
+                    if (grade && String(c.gradeLevel) !== grade) return;
+                    var o = document.createElement('option');
+                    o.value = c.id; o.textContent = c.name;
+                    if (c.id === selectedClass) o.selected = true;
+                    classSel.appendChild(o);
+                    count++;
+                });
+                if (hint) hint.textContent = count === 0 ? 'کلاسی برای این انتخاب یافت نشد.' : '';
+            }
+            yearSel.addEventListener('change', function () { rebuildGrades(); rebuildClasses(); });
+            gradeSel.addEventListener('change', rebuildClasses);
+            rebuildGrades();
+            rebuildClasses();
+        })();
+    </script>
 }
+                    </div>
+                </div>
+            </div>
+                    </div>
+                    <div class="col-md-3">
+                        <label asp-for="PostalCode" class="form-label">کد پستی</label>
+                        <input asp-for="PostalCode" class="form-control bdi-ltr" maxlength="10" />
+                    </div>
+                </div>
+            </div>
+        <div class="col-lg-8">

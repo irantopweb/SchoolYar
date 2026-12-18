@@ -1,8 +1,9 @@
-using System.Security.Claims;
+﻿using System.Security.Claims;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using SchoolYar.Domain.Entities;
+using SchoolYar.Domain.Services;
 using SchoolYar.Infrastructure.Data;
 using SchoolYar.Web.ViewModels;
 
@@ -87,6 +88,66 @@ public class ParentPortalController(SchoolYarDbContext db) : Controller
                 .Select(s => new ParentScheduleRow { Day = s.DayOfWeek, Period = s.PeriodIndex, Subject = s.Subject.Name })
                 .ToListAsync();
         }
+
+        // ---------- Phase 3.1: تکالیف، رویدادها و اطلاعیه‌های فرزند ----------
+        ViewData["Homework"] = await (from sub in db.HomeworkSubmissions.AsNoTracking()
+                                      join hw in db.Homeworks.AsNoTracking() on sub.HomeworkId equals hw.Id
+                                      where sub.StudentId == id && !hw.IsDeleted && hw.Status != HomeworkStatus.Draft && hw.Status != HomeworkStatus.Scheduled
+                                      orderby hw.DueAtUtc
+                                      select new HomeworkParentRow
+                                      {
+                                          Title = hw.Title, Subject = hw.Subject!.Name, DueAtUtc = hw.DueAtUtc,
+                                          StatusFa = HomeworkRules.ToFa(sub.Status),
+                                          Score = sub.Status == SubmissionStatus.PublishedResult ? sub.Score : null,
+                                      }).Take(8).ToListAsync();
+
+        var todayP = PersianDateHelper.TodayInTimeZone();
+        var (evStart, evEnd) = (PersianDateHelper.JalaliToUtc(todayP), PersianDateHelper.JalaliToUtc(todayP.AddDays(14)));
+        var evList = await db.SchoolCalendarEvents.AsNoTracking()
+            .Where(e => e.SchoolId == student.SchoolId && !e.IsDeleted && e.Status == CalendarEventStatus.Planned
+                        && e.StartUtc >= evStart && e.StartUtc <= evEnd
+                        && (string.IsNullOrEmpty(e.AudienceCsv) || e.AudienceCsv.Contains("Parent") || e.AudienceCsv.Contains("All")))
+            .OrderBy(e => e.StartUtc).Take(6).ToListAsync();
+        ViewData["Events"] = evList.Select(e => new EventParentRow
+        {
+            Title = e.Title, StartUtc = e.StartUtc,
+            CategoryFa = CalendarRules.ToFa(e.Category),
+            Color = e.ColorHex ?? CalendarRules.DefaultColor(e.Category),
+        }).ToList();
+
+        if (guardian.UserId is Guid guardianUid)
+        {
+            ViewData["Announcements"] = await db.Messages.AsNoTracking()
+                .Where(m => m.RecipientUserId == guardianUid)
+                .OrderByDescending(m => m.CreatedAt).Take(5)
+                .Select(m => new AnnouncementParentRow { Title = m.Title, Body = m.Body, CreatedAt = m.CreatedAt, LinkUrl = m.LinkUrl })
+                .ToListAsync();
+        }
         return View(model);
+    }
+
+    public sealed class HomeworkParentRow
+    {
+        public string Title { get; set; } = string.Empty;
+        public string Subject { get; set; } = string.Empty;
+        public DateTime? DueAtUtc { get; set; }
+        public string StatusFa { get; set; } = string.Empty;
+        public decimal? Score { get; set; }
+    }
+
+    public sealed class EventParentRow
+    {
+        public string Title { get; set; } = string.Empty;
+        public DateTime StartUtc { get; set; }
+        public string CategoryFa { get; set; } = string.Empty;
+        public string Color { get; set; } = "#7f8c8d";
+    }
+
+    public sealed class AnnouncementParentRow
+    {
+        public string Title { get; set; } = string.Empty;
+        public string Body { get; set; } = string.Empty;
+        public DateTime CreatedAt { get; set; }
+        public string? LinkUrl { get; set; }
     }
 }

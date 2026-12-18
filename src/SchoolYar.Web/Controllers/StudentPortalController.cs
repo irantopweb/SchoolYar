@@ -93,8 +93,25 @@ public class StudentPortalController(SchoolYarDbContext db) : Controller
             .Select(m => new AnnouncementRow { Title = m.Title, Body = m.Body, CreatedAt = m.CreatedAt, LinkUrl = m.LinkUrl, TypeFa = MessageTypeFa.ToFa(m.Type) })
             .Take(6).ToListAsync();
 
+        // Phase 3.1: نمرات و کلاس‌های مجازی دانش‌آموز
+        var recentGrades = await (from sc in db.Scores.AsNoTracking()
+                                  join e in db.Exams.AsNoTracking() on sc.ExamId equals e.Id
+                                  where sc.StudentId == student.Id
+                                  select new GradeRow { Subject = e.Subject, Exam = e.Title, Score = sc.ScoreValue, Max = e.MaxScore })
+                                  .Take(8).ToListAsync();
+        var myVirtual = student.ClassroomId is Guid vcid2
+            ? await db.VirtualClassSessions.AsNoTracking()
+                .Where(v => v.ClassroomId == vcid2 && !v.IsDeleted
+                            && (v.Status == VirtualSessionStatus.Scheduled || v.Status == VirtualSessionStatus.WaitingForTeacher || v.Status == VirtualSessionStatus.Live))
+                .OrderBy(v => v.ScheduledStartUtc).Take(3)
+                .Select(v => new VirtualRow { Id = v.Id, Title = v.Title ?? v.Classroom!.Name, ScheduledStartUtc = v.ScheduledStartUtc, Status = v.Status, StatusFa = VirtualClassServer.ToFa(v.Status) })
+                .ToListAsync()
+            : [];
+
         ViewData["Student"] = student;
         ViewData["TodaySlots"] = todaySlots;
+        ViewData["RecentGrades"] = recentGrades;
+        ViewData["MyVirtual"] = myVirtual;
         ViewData["CurrentSlot"] = current;
         ViewData["UpcomingSlot"] = upcoming;
         ViewData["Homeworks"] = homeworks;
@@ -106,6 +123,8 @@ public class StudentPortalController(SchoolYarDbContext db) : Controller
     public sealed class SlotRow { public int PeriodIndex { get; set; } public string Subject { get; set; } = string.Empty; public string? Teacher { get; set; } }
     public sealed class HomeworkRow { public Guid Id { get; set; } public string Title { get; set; } = string.Empty; public string Subject { get; set; } = string.Empty; public DateTime? DueAtUtc { get; set; } public SubmissionStatus Status { get; set; } public string StatusFa { get; set; } = string.Empty; public decimal? Score { get; set; } }
     public sealed class AnnouncementRow { public string Title { get; set; } = string.Empty; public string Body { get; set; } = string.Empty; public DateTime CreatedAt { get; set; } public string? LinkUrl { get; set; } public string TypeFa { get; set; } = string.Empty; }
+    public sealed class GradeRow { public string Subject { get; set; } = string.Empty; public string Exam { get; set; } = string.Empty; public decimal Score { get; set; } public decimal Max { get; set; } }
+    public sealed class VirtualRow { public Guid Id { get; set; } public string Title { get; set; } = string.Empty; public DateTime ScheduledStartUtc { get; set; } public VirtualSessionStatus Status { get; set; } public string StatusFa { get; set; } = string.Empty; }
 
     /// <summary>تخمین زنگ جاری از ساعت محلی مدرسه (ساده، بدون وابستگی به برنامه‌ریزی).</summary>
     private static int EstimateCurrentPeriod(DateTime utcNow)

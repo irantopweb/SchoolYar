@@ -69,6 +69,40 @@
         </div>
     </div>
 
+    <div class="col-md-6">
+        <div class="card-sy p-3 h-100">
+            <h6 class="mb-3"><i class="bi bi-graph-up"></i> آخرین نمرات</h6>
+            @{ var grades = ViewData["RecentGrades"] as List<SchoolYar.Web.Controllers.StudentPortalController.GradeRow> ?? []; }
+            @foreach (var g in grades)
+            {
+                <div class="d-flex justify-content-between border-bottom py-1 small">
+                    <span>@g.Subject — @g.Exam</span>
+                    <span><strong>@g.Score.ToString("0.##")</strong> / @g.Max.ToString("0.##")</span>
+                </div>
+            }
+            @if (grades.Count == 0) { <p class="text-muted small mb-0">نمره‌ای ثبت نشده است.</p> }
+        </div>
+    </div>
+
+    <div class="col-md-6">
+        <div class="card-sy p-3 h-100">
+            <h6 class="mb-3"><i class="bi bi-camera-video"></i> کلاس‌های مجازی من</h6>
+            @{ var myVirtual = ViewData["MyVirtual"] as List<SchoolYar.Web.Controllers.StudentPortalController.VirtualRow> ?? []; }
+            @foreach (var v in myVirtual)
+            {
+                <div class="d-flex justify-content-between align-items-center border-bottom py-1 small">
+                    <span>@v.Title</span>
+                    <span>
+                        <span class="badge status-info">@v.StatusFa</span>
+                        <a href="/VirtualClass/Join/@v.Id" class="btn btn-sm btn-outline-success ms-1">ورود</a>
+                    </span>
+                </div>
+            }
+            @if (myVirtual.Count == 0) { <p class="text-muted small mb-0">جلسهٔ مجازی پیش‌رو نیست.</p> }
+            <div class="text-muted small mt-1">ورود فقط پس از ورود معلم فعال می‌شود.</div>
+        </div>
+    </div>
+
     <div class="col-12">
         <div class="card-sy p-3">
             <h6 class="mb-3"><i class="bi bi-megaphone"></i> اطلاعیه‌های مدرسه</h6>

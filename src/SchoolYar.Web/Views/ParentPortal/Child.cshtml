@@ -43,4 +43,56 @@
             }
         </tbody>
     </table>
+<div class="card-sy p-3">
+    <h6 class="mb-2"><i class="bi bi-journal-text"></i> تکالیف فرزند</h6>
+    @{
+        var hwRows = ViewData["Homework"] as List<SchoolYar.Web.Controllers.ParentPortalController.HomeworkParentRow> ?? [];
+        var evRows = ViewData["Events"] as List<SchoolYar.Web.Controllers.ParentPortalController.EventParentRow> ?? [];
+        var annRows = ViewData["Announcements"] as List<SchoolYar.Web.Controllers.ParentPortalController.AnnouncementParentRow> ?? [];
+    }
+    <table class="table table-sm small align-middle">
+        <thead><tr><th>تکلیف</th><th>درس</th><th>مهلت</th><th>وضعیت</th><th>نمره</th></tr></thead>
+        <tbody>
+            @foreach (var h in hwRows)
+            {
+                <tr>
+                    <td>@h.Title</td>
+                    <td>@h.Subject</td>
+                    <td>@(h.DueAtUtc?.ToString("MM/dd HH:mm") ?? "—")</td>
+                    <td><span class="badge status-pending">@h.StatusFa</span></td>
+                    <td>@(h.Score?.ToString("0.##") ?? "—")</td>
+                </tr>
+            }
+        </tbody>
+    </table>
+    @if (hwRows.Count == 0) { <p class="text-muted small mb-0">تکلیفی در جریان نیست.</p> }
+</div>
+
+<div class="card-sy p-3">
+    <h6 class="mb-2"><i class="bi bi-calendar-event"></i> رویدادهای ۱۴ روز آینده</h6>
+    @foreach (var ev in evRows)
+    {
+        <div class="d-flex gap-2 align-items-center border-bottom py-1 small">
+            <span class="rounded" style="width:10px;height:10px;background:@ev.Color;display:inline-block"></span>
+            <strong>@ev.Title</strong>
+            <span class="text-muted">(@ev.CategoryFa)</span>
+            <span class="ms-auto text-muted">@ev.StartUtc.ToString("MM/dd HH:mm")</span>
+        </div>
+    }
+    @if (evRows.Count == 0) { <p class="text-muted small mb-0">رویدادی نیست.</p> }
+</div>
+
+<div class="card-sy p-3">
+    <h6 class="mb-2"><i class="bi bi-megaphone"></i> اطلاعیه‌های مدرسه</h6>
+    @foreach (var a in annRows)
+    {
+        <div class="border-bottom py-1 small">
+            <strong>@a.Title</strong>
+            <div>@a.Body</div>
+            @if (!string.IsNullOrEmpty(a.LinkUrl)) { <a href="@a.LinkUrl" class="text-decoration-none">مشاهده ←</a> }
+        </div>
+    }
+    @if (annRows.Count == 0) { <p class="text-muted small mb-0">اطلاعیه‌ای نیست.</p> }
+    <a href="/Messages" class="btn btn-outline-secondary btn-sm mt-2">صندوق پیام</a>
+</div>
 </div>

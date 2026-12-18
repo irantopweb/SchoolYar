@@ -20,16 +20,17 @@
                 </select>
             </div>
             <div class="col-md-6">
-                <label class="form-label">درس</label>
-                <select name="SubjectId" class="form-select">
-                    <option value="">—</option>
+                <label class="form-label">درس <span class="text-danger">*</span></label>
+                <select name="SubjectId" class="form-select" required>
+                    <option value="">— انتخاب درس —</option>
                     @foreach (dynamic s in subjects) { <option value="@s.Id">@s.Name</option> }
                 </select>
+                <div class="form-hint">درس یا عنوان آموزشی مشخص برای جلسه الزامی است.</div>
             </div>
             <div class="col-md-6">
-                <label class="form-label">معلم</label>
-                <select name="TeacherStaffId" class="form-select">
-                    <option value="">—</option>
+                <label class="form-label">معلم (مسئول جلسه) <span class="text-danger">*</span></label>
+                <select name="TeacherStaffId" class="form-select" required>
+                    <option value="">— انتخاب معلم —</option>
                     @foreach (dynamic t in teachers) { <option value="@t.Id">@t.Name</option> }
                 </select>
             </div>

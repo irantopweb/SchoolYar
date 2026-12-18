@@ -1,4 +1,4 @@
-using System.ComponentModel.DataAnnotations;
+﻿using System.ComponentModel.DataAnnotations;
 using Microsoft.AspNetCore.Mvc.Rendering;
 using SchoolYar.Domain.Entities;
 
@@ -14,12 +14,17 @@ public class StudentListRow
     public string GenderFa { get; set; } = string.Empty;
     public string StatusFa { get; set; } = string.Empty;
     public string? ClassName { get; set; }
+    public string? PhotoPath { get; set; }
+    public string PhotoUrl => string.IsNullOrEmpty(PhotoPath)
+        ? "/images/default-avatar.svg"
+        : $"/Files/Photo?ownerType=Student&ownerId={Id}&thumb=true";
 }
 
 public class StudentFormViewModel
 {
     public Guid? Id { get; set; }
 
+    // ---------- بخش ۱: مشخصات فردی ----------
     [Required(ErrorMessage = "شماره پرونده الزامی است.")]
     [StringLength(30)]
     [Display(Name = "شماره پرونده")]
@@ -35,6 +40,17 @@ public class StudentFormViewModel
     [Display(Name = "نام خانوادگی")]
     public string LastName { get; set; } = string.Empty;
 
+    [Required(ErrorMessage = "جنسیت را انتخاب کنید.")]
+    [Display(Name = "جنسیت")]
+    public Gender Gender { get; set; }
+
+    [Display(Name = "تصویر (base64 برش‌خورده از ویجت)")]
+    public string? PhotoDataUrl { get; set; }
+
+    [Display(Name = "حذف تصویر")]
+    public string? RemovePhoto { get; set; }
+
+    // ---------- بخش ۲: هویتی و شناسنامه‌ای ----------
     [RegularExpression(@"^\d{10}$", ErrorMessage = "کد ملی باید ۱۰ رقم باشد.")]
     [Display(Name = "کد ملی")]
     public string? NationalId { get; set; }
@@ -43,18 +59,73 @@ public class StudentFormViewModel
     [Display(Name = "تاریخ تولد (شمسی)")]
     public string BirthDateJalali { get; set; } = string.Empty;
 
-    [Required(ErrorMessage = "جنسیت را انتخاب کنید.")]
-    [Display(Name = "جنسیت")]
-    public Gender Gender { get; set; }
+    [Display(Name = "نام پدر")]
+    [StringLength(100)]
+    public string? FatherName { get; set; }
+
+    [Display(Name = "نام مادر")]
+    [StringLength(100)]
+    public string? MotherName { get; set; }
+
+    [Display(Name = "شماره شناسنامه")]
+    [StringLength(30)]
+    public string? BirthCertificateNumber { get; set; }
+
+    [Display(Name = "محل صدور شناسنامه")]
+    [StringLength(100)]
+    public string? BirthCertificateIssuingPlace { get; set; }
 
     [Display(Name = "محل تولد")]
     [StringLength(100)]
     public string? BirthPlace { get; set; }
 
+    [Display(Name = "تابعیت")]
+    [StringLength(50)]
+    public string Citizenship { get; set; } = "ایران";
+
+    [Display(Name = "شناسه جایگزین ( اتباع )")]
+    [StringLength(50)]
+    public string? ForeignIdNumber { get; set; }
+
+    // ---------- بخش ۳: تماس و محل سکونت ----------
+    [Display(Name = "تلفن منزل")]
+    [StringLength(20)]
+    public string? HomePhone { get; set; }
+
+    [Display(Name = "تلفن همراه")]
+    [StringLength(20)]
+    public string? Mobile { get; set; }
+
+    [Display(Name = "استان")]
+    [StringLength(50)]
+    public string? Province { get; set; }
+
+    [Display(Name = "شهر")]
+    [StringLength(50)]
+    public string? City { get; set; }
+
     [Display(Name = "آدرس")]
     [StringLength(500)]
     public string? Address { get; set; }
 
+    [Display(Name = "کد پستی")]
+    [StringLength(20)]
+    public string? PostalCode { get; set; }
+
+    // ---------- بخش ۵: تماس اضطراری ----------
+    [Display(Name = "نام تماس اضطراری")]
+    [StringLength(100)]
+    public string? EmergencyContactName { get; set; }
+
+    [Display(Name = "تلفن اضطراری")]
+    [StringLength(20)]
+    public string? EmergencyContactPhone { get; set; }
+
+    [Display(Name = "نسبت تماس اضطراری")]
+    [StringLength(50)]
+    public string? EmergencyContactRelationship { get; set; }
+
+    // ---------- بخش ۶: ثبت‌نام و وضعیت آموزشی ----------
     [Display(Name = "سال تحصیلی")]
     public Guid? AcademicYearId { get; set; }
 
@@ -65,13 +136,30 @@ public class StudentFormViewModel
     [Display(Name = "وضعیت")]
     public StudentStatus Status { get; set; } = StudentStatus.Pending;
 
+    [Display(Name = "تاریخ ثبت‌نام (شمسی)")]
+    public string EnrollmentDateJalali { get; set; } = string.Empty;
+
+    // ---------- بخش ۸: تکمیلی ----------
+    [Display(Name = "توضیحات ضروری پرونده")]
+    [StringLength(1000)]
+    public string? Notes { get; set; }
+
+    // ---------- نمایشی (فقط خواندنی) ----------
+    public bool HasPhoto { get; set; }
+    public string GuardianSummary { get; set; } = string.Empty;
+    public int DocumentCount { get; set; }
+
     public List<SelectListItem> YearOptions { get; set; } = [];
     public List<SelectListItem> ClassroomOptions { get; set; } = [];
+    public List<ClassroomOption> ClassroomOptionsMeta { get; set; } = [];
     public List<SelectListItem> StatusOptions { get; set; } = [];
 
     /// <summary>توکن هم‌زمانی برای کنترل تعارض ویرایش (بند 03.09).</summary>
     public string? RowVersionToken { get; set; }
 }
+
+/// <summary>گزینهٔ کلاس با متادیتا (برای وابستگی‌سازی سال→پایه→کلاس در فرم).</summary>
+public sealed record ClassroomOption(Guid Id, string Name, int GradeLevel, Guid? YearId);
 
 public class StudentDetailViewModel
 {

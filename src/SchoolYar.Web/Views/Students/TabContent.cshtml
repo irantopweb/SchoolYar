@@ -1,0 +1,269 @@
+﻿@model SchoolYar.Web.Controllers.StudentsController.StudentTabModel
+@using SchoolYar.Domain.Entities
+@using SchoolYar.Domain.Services
+@{
+    var student = Model.Student!;
+    static string JalaliDay(DateTime d) => PersianDateHelper.ToJalaliString(d);
+    static string JalaliDateTime(DateTime? d) => d is DateTime x ? PersianDateHelper.ToJalaliDateTimeString(x) : "—";
+    static string DayFa(DayOfWeek d) => PersianDateHelper.DayOfWeekFa(d);
+}
+<div>
+    @if (Model.Tab == "enrollment")
+    {
+        <h6 class="section-title"><i class="bi bi-clock-history"></i> ثبت‌نام و سوابق تحصیلی</h6>
+        @if (Model.Enrollments is null || Model.Enrollments.Count == 0)
+        {
+            <p class="text-muted small mb-0">رکورد سوابقی موجود نیست — با ثبت سال/کلاس در فرم ویرایش، سابقهٔ خودکار ایجاد می‌شود.</p>
+        }
+        else
+        {
+            <table class="table table-sm small align-middle">
+                <thead><tr><th>سال تحصیلی</th><th>کلاس</th><th>از تاریخ</th><th>تا تاریخ</th><th>وضعیت</th><th>توضیح</th></tr></thead>
+                <tbody>
+                    @foreach (var e in Model.Enrollments)
+                    {
+                        <tr>
+                            <td>@(e.AcademicYear?.Title ?? "—")</td>
+                            <td>@(e.Classroom?.Name ?? "—")</td>
+                            <td>@JalaliDay(e.EnrollmentDate)</td>
+                            <td>@(e.LeaveDate is DateTime ld ? JalaliDay(ld) : "جاری")</td>
+                            <td><span class="badge @StudentEnrollment.BadgeClass(e.Status)">@StudentEnrollment.ToFa(e.Status)</span>@if (e.IsCurrent) { <span class="badge status-info">جاری</span> }</td>
+                            <td class="text-muted">@(e.ReasonFa ?? "—")</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        }
+    }
+    else if (Model.Tab == "schedule")
+    {
+        <h6 class="section-title"><i class="bi bi-calendar-week"></i> برنامهٔ هفتگی کلاس @(student.Classroom?.Name ?? "")</h6>
+        @if (Model.Schedule is null || Model.Schedule.Count == 0)
+        {
+            <p class="text-muted small mb-0">برای این کلاس برنامه‌ای ثبت نشده است.</p>
+        }
+        else
+        {
+            <table class="table table-sm small align-middle">
+                <thead><tr><th>روز</th><th>زنگ</th><th>درس</th><th>معلم</th></tr></thead>
+                <tbody>
+                    @foreach (var s in Model.Schedule)
+                    {
+                        <tr><td>@DayFa(s.Day)</td><td>@s.Period</td><td>@s.Subject</td><td>@(s.Teacher ?? "—")</td></tr>
+                    }
+                </tbody>
+            </table>
+        }
+    }
+    else if (Model.Tab == "attendance")
+    {
+        <h6 class="section-title"><i class="bi bi-calendar-check"></i> حضور و غیاب — نرخ کل: @Model.AttendanceRate.ToString("0.1")٪</h6>
+        @if (Model.Attendance is null || Model.Attendance.Count == 0)
+        {
+            <p class="text-muted small mb-0">رکورد حضوری ثبت نشده است.</p>
+        }
+        else
+        {
+            <table class="table table-sm small align-middle">
+                <thead><tr><th>تاریخ</th><th>وضعیت</th><th>توضیح</th></tr></thead>
+                <tbody>
+                    @foreach (var a in Model.Attendance.Take(30))
+                    {
+                        <tr>
+                            <td>@JalaliDay(a.Date)</td>
+                            <td><span class="badge @AttendanceBadge(a.Status)">@AttendanceFa(a.Status)</span></td>
+                            <td class="text-muted">@(a.Note ?? "—")</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        }
+    }
+    else if (Model.Tab == "homework")
+    {
+        <h6 class="section-title"><i class="bi bi-journal-text"></i> تکالیف</h6>
+        @if (Model.Homework is null || Model.Homework.Count == 0)
+        {
+            <p class="text-muted small mb-0">تکلیفی به این دانش‌آموز تخصیص نیافته است.</p>
+        }
+        else
+        {
+            <table class="table table-sm small align-middle">
+                <thead><tr><th>تکلیف</th><th>درس</th><th>مهلت</th><th>وضعیت</th><th>نمره</th></tr></thead>
+                <tbody>
+                    @foreach (var h in Model.Homework)
+                    {
+                        <tr>
+                            <td>@h.Title</td>
+                            <td>@h.Subject</td>
+                            <td>@JalaliDateTime(h.DueAtUtc)</td>
+                            <td><span class="badge @SubmissionBadge(h.Status)">@SubmissionFa(h.Status)</span></td>
+                            <td>@(h.Score?.ToString("0.##") ?? "—")</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        }
+    }
+    else if (Model.Tab == "grades" || Model.Tab == "reportcards")
+    {
+        <h6 class="section-title"><i class="bi bi-graph-up"></i> نمرات — معدل: @Model.Average.ToString("0.##") از ۲۰</h6>
+        @if (Model.Scores is null || Model.Scores.Count == 0)
+        {
+            <p class="text-muted small mb-0">نمره‌ای ثبت نشده است.</p>
+        }
+        else
+        {
+            <table class="table table-sm small align-middle">
+                <thead><tr><th>درس</th><th>ارزشیابی</th><th>نمره</th><th>درصد</th><th>توصیف</th></tr></thead>
+                <tbody>
+                    @foreach (var s in Model.Scores)
+                    {
+                        var pct = GradingRules.Percentage(s.Score, s.Max);
+                        <tr>
+                            <td>@s.Subject</td><td>@s.Exam</td>
+                            <td>@s.Score.ToString("0.##") / @s.Max.ToString("0.##")</td>
+                            <td>@pct.ToString("0.1")٪</td>
+                            <td>@GradingRules.GradeDescription(pct)</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+            @if (Model.Tab == "reportcards")
+            {
+                <a href="/Reports/ReportCardPdf/@student.Id" target="_blank" class="btn btn-outline-primary btn-sm mt-2">
+                    <i class="bi bi-file-pdf"></i> دانلود کارنامه (PDF)
+                </a>
+            }
+        }
+    }
+    else if (Model.Tab == "virtual")
+    {
+        <h6 class="section-title"><i class="bi bi-camera-video"></i> کلاس‌های مجازی</h6>
+        @if (Model.VirtualSessions is null || Model.VirtualSessions.Count == 0)
+        {
+            <p class="text-muted small mb-0">جلسهٔ مجازی‌ای برای کلاس این دانش‌آموز ثبت نشده است.</p>
+        }
+        else
+        {
+            <table class="table table-sm small align-middle">
+                <thead><tr><th>عنوان</th><th>شروع</th><th>معلم</th><th>وضعیت</th></tr></thead>
+                <tbody>
+                    @foreach (var v in Model.VirtualSessions)
+                    {
+                        <tr>
+                            <td>@v.Title</td>
+                            <td>@JalaliDateTime(v.StartUtc)</td>
+                            <td>@(v.Teacher ?? "—")</td>
+                            <td><span class="badge @VirtualBadge(v.Status)">@VirtualFa(v.Status)</span></td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        }
+    }
+    else if (Model.Tab == "documents")
+    {
+        <h6 class="section-title"><i class="bi bi-folder"></i> مدارک</h6>
+        @if (Model.Documents is null || Model.Documents.Count == 0)
+        {
+            <p class="text-muted small mb-0">مدرکی بارگذاری نشده است — بارگذاری از طریق فرم زیر انجام می‌شود.</p>
+        }
+        else
+        {
+            <table class="table table-sm small align-middle">
+                <thead><tr><th>عنوان</th><th>حجم</th><th>بارگذاری</th><th>وضعیت</th><th></th></tr></thead>
+                <tbody>
+                    @foreach (var d in Model.Documents)
+                    {
+                        <tr>
+                            <td>@d.Title</td>
+                            <td>@(d.SizeBytes / 1024) کیلوبایت</td>
+                            <td>@JalaliDay(d.UploadedAt)</td>
+                            <td>@d.Status</td>
+                            <td><a href="/Files/Download/@d.Id" class="btn btn-sm btn-outline-secondary"><i class="bi bi-download"></i></a></td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        }
+        <form method="post" action="/Files/UploadDocuments" enctype="multipart/form-data" class="mt-2">
+            @Html.AntiForgeryToken()
+            <input type="hidden" name="ownerType" value="Student" />
+            <input type="hidden" name="ownerId" value="@student.Id" />
+            <div class="input-group input-group-sm" style="max-width:420px">
+                <input type="file" name="files" class="form-control" multiple />
+                <button class="btn btn-outline-primary">بارگذاری مدرک</button>
+            </div>
+        </form>
+    }
+    else if (Model.Tab == "finance")
+    {
+        <h6 class="section-title"><i class="bi bi-cash-coin"></i> وضعیت مالی</h6>
+        @if (Model.Finance is null || Model.Finance.Count == 0)
+        {
+            <p class="text-muted small mb-0">صورت‌حسابی وجود ندارد.</p>
+        }
+        else
+        {
+            <table class="table table-sm small align-middle">
+                <thead><tr><th>شرح</th><th>مبلغ کل</th><th>پرداخت‌شده</th><th>وضعیت</th></tr></thead>
+                <tbody>
+                    @foreach (var f in Model.Finance)
+                    {
+                        <tr>
+                            <td>@f.Description</td>
+                            <td>@f.TotalAmount.ToString("N0")</td>
+                            <td>@f.PaidAmount.ToString("N0")</td>
+                            <td>@f.Status</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        }
+    }
+    else
+    {
+        <p class="text-muted small mb-0">این بخش در صفحهٔ اصلی پرونده نمایش داده می‌شود.</p>
+    }
+</div>
+
+@functions {
+    static string AttendanceFa(string s) => s switch
+    {
+        "Present" => "حاضر", "Late" => "تأخیر", "Absent" => "غایب", "Excused" => "مرخصی", _ => s,
+    };
+    static string AttendanceBadge(string s) => AttendanceRules.BadgeClass(s switch
+    {
+        "Present" => AttendanceStatus.Present, "Late" => AttendanceStatus.Late,
+        "Absent" => AttendanceStatus.Absent, _ => AttendanceStatus.Excused,
+    });
+    static string SubmissionFa(string s) => HomeworkRules.ToFa(s switch
+    {
+        "NotSubmitted" => SubmissionStatus.NotSubmitted, "Draft" => SubmissionStatus.Draft,
+        "Submitted" => SubmissionStatus.Submitted, "Late" => SubmissionStatus.Late,
+        "UnderReview" => SubmissionStatus.UnderReview, "ReturnedForRevision" => SubmissionStatus.ReturnedForRevision,
+        "Graded" => SubmissionStatus.Graded, _ => SubmissionStatus.PublishedResult,
+    });
+    static string SubmissionBadge(string s) => HomeworkRules.BadgeClass(s switch
+    {
+        "NotSubmitted" => SubmissionStatus.NotSubmitted, "Draft" => SubmissionStatus.Draft,
+        "Submitted" => SubmissionStatus.Submitted, "Late" => SubmissionStatus.Late,
+        "UnderReview" => SubmissionStatus.UnderReview, "ReturnedForRevision" => SubmissionStatus.ReturnedForRevision,
+        "Graded" => SubmissionStatus.Graded, _ => SubmissionStatus.PublishedResult,
+    });
+    static string VirtualFa(string s) => VirtualClassServer.ToFa(s switch
+    {
+        "Scheduled" => VirtualSessionStatus.Scheduled, "WaitingForTeacher" => VirtualSessionStatus.WaitingForTeacher,
+        "Starting" => VirtualSessionStatus.Starting, "Live" => VirtualSessionStatus.Live,
+        "Ended" => VirtualSessionStatus.Ended, "Cancelled" => VirtualSessionStatus.Cancelled,
+        _ => VirtualSessionStatus.Failed,
+    });
+    static string VirtualBadge(string s) => VirtualClassServer.BadgeClass(s switch
+    {
+        "Scheduled" => VirtualSessionStatus.Scheduled, "WaitingForTeacher" => VirtualSessionStatus.WaitingForTeacher,
+        "Starting" => VirtualSessionStatus.Starting, "Live" => VirtualSessionStatus.Live,
+        "Ended" => VirtualSessionStatus.Ended, "Cancelled" => VirtualSessionStatus.Cancelled,
+        _ => VirtualSessionStatus.Failed,
+    });
+}

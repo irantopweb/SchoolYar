@@ -1,33 +1,89 @@
 @{
     ViewData["Title"] = "گزارش‌ها و چاپ";
-    ViewData["PageDescription"] = "تولید اسناد رسمی فارسی (PDF) — پرونده، کارنامه، برنامه هفتگی و کارت دانش‌آموزی";
-    var classrooms = ViewData["Classrooms"] as List<SchoolYar.Web.ViewModels.ClassroomRow> ?? [];
+    ViewData["PageDescription"] = "تولید اسناد رسمی فارسی (PDF) — پرونده، کارنامه، کارت، گواهی و فهرست‌ها";
+    var students = ViewData["Students"] as List<dynamic> ?? [];
+    var classrooms = ViewData["Classrooms"] as List<dynamic> ?? [];
 }
 <div class="alert alert-light border small">
     <i class="bi bi-info-circle"></i>
-    همهٔ اسناد به‌صورت <strong>سند واقعی PDF</strong> (نه تصویر صفحهٔ وب) با سربرگ مدرسه، فونت فارسی Embed شده،
-    تاریخ صدور شمسی و شماره صفحه تولید می‌شوند. انتخاب دانش‌آموز/کلاس از طریق شناسهٔ رکورد یا صفحهٔ پروندهٔ دانش‌آموز انجام می‌شود.
+    همهٔ اسناد به‌صورت <strong>سند واقعی PDF</strong> (نه تصویر صفحهٔ وب) با سربرگ مدرسه، لوگو، فونت فارسی Embed شده،
+    تاریخ شمسی، شماره سند، شماره صفحه و جای امضا تولید می‌شوند. پیش‌نمایش = دانلود PDF؛ چاپ مستقیم از دکمهٔ چاپ پرونده یا دیالوگ پرینت مرورگر.
 </div>
+
+<div class="card-sy p-3 mb-3">
+    <h6 class="mb-2"><i class="bi bi-person-badge"></i> انتخاب دانش‌آموز برای تولید سند</h6>
+    <div class="row g-2 align-items-end">
+        <div class="col-md-5">
+            <select id="reportStudent" class="form-select form-select-sm">
+                <option value="">— انتخاب دانش‌آموز —</option>
+                @foreach (dynamic st in students)
+                {
+                    <option value="@st.Id">@st.Name (@st.FileNumber)</option>
+                }
+            </select>
+        </div>
+        <div class="col-md-5">
+            <select id="reportType" class="form-select form-select-sm">
+                <option value="">— انتخاب نوع سند —</option>
+                <option value="StudentProfilePdf">پروندهٔ کامل دانش‌آموز</option>
+                <option value="StudentSummaryPdf">خلاصهٔ پرونده</option>
+                <option value="EnrollmentFormPdf">فرم ثبت‌نام</option>
+                <option value="CertificatePdf">گواهی اشتغال به تحصیل</option>
+                <option value="ReportCardPdf">کارنامه</option>
+                <option value="StudentCardPdf">کارت دانش‌آموزی (QR)</option>
+                <option value="AttendanceReportPdf">گزارش حضور و غیاب</option>
+            </select>
+        </div>
+        <div class="col-md-2">
+            <button id="reportGo" class="btn btn-primary btn-sm w-100"><i class="bi bi-file-earmark-pdf"></i> تولید</button>
+        </div>
+    </div>
+    <div class="form-hint mt-1">یا از صفحهٔ پروندهٔ دانش‌آموز: دکمه‌های عملیات سریع (بالای صفحهٔ پرونده).</div>
+</div>
+
 <div class="row g-3">
     <div class="col-md-4">
         <div class="card-sy p-3 h-100">
-            <h6><i class="bi bi-person-badge"></i> پروندهٔ دانش‌آموز</h6>
-            <p class="small text-muted">از صفحهٔ پروندهٔ هر دانش‌آموز: دکمهٔ «پروندهٔ کامل (PDF)».</p>
-            <a href="/Students" class="btn btn-outline-primary btn-sm">فهرست دانش‌آموزان</a>
-        </div>
-    </div>
-    <div class="col-md-4">
-        <div class="card-sy p-3 h-100">
-            <h6><i class="bi bi-award"></i> کارنامه و کارت</h6>
-            <p class="small text-muted">کارنامهٔ PDF و کارت دانش‌آموزی با QR (توکن تصادفی، بدون اطلاعات شخصی) از صفحهٔ پرونده.</p>
-            <a href="/Students" class="btn btn-outline-primary btn-sm">مشاهده</a>
+            <h6><i class="bi bi-people"></i> فهرست دانش‌آموزان کلاس</h6>
+            <p class="small text-muted">PDF بدون اطلاعات حساس — انتخاب کلاس:</p>
+            <select id="rosterClass" class="form-select form-select-sm mb-2">
+                <option value="">— انتخاب کلاس —</option>
+                @foreach (dynamic c in classrooms)
+                {
+                    <option value="@c.Id">@c.Name</option>
+                }
+            </select>
+            <button id="rosterGo" class="btn btn-outline-primary btn-sm w-100"><i class="bi bi-file-earmark-pdf"></i> تولید فهرست</button>
         </div>
     </div>
     <div class="col-md-4">
         <div class="card-sy p-3 h-100">
             <h6><i class="bi bi-calendar-week"></i> برنامهٔ هفتگی کلاس</h6>
             <p class="small text-muted">PDF افقی (A4) برنامهٔ هفتگی هر کلاس.</p>
-            <a href="/Classrooms" class="btn btn-outline-primary btn-sm">فهرست کلاس‌ها</a>
+            <a href="/Classrooms" class="btn btn-outline-secondary btn-sm">مشاهدهٔ کلاس‌ها</a>
+        </div>
+    </div>
+    <div class="col-md-4">
+        <div class="card-sy p-3 h-100">
+            <h6><i class="bi bi-printer"></i> چاپ مستقیم</h6>
+            <p class="small text-muted">از صفحهٔ پروندهٔ دانش‌آموز دکمهٔ «چاپ» (پیش‌نمایش مرورگر) در دسترس است.</p>
+            <a href="/Students" class="btn btn-outline-secondary btn-sm">پروندهٔ دانش‌آموزان</a>
         </div>
     </div>
 </div>
+
+@section Scripts {
+    <script>
+        document.getElementById('reportGo').addEventListener('click', function () {
+            var st = document.getElementById('reportStudent').value;
+            var ty = document.getElementById('reportType').value;
+            if (!st || !ty) { alert('ابتدا دانش‌آموز و نوع سند را انتخاب کنید.'); return; }
+            window.open('/Reports/' + ty + '/' + st, '_blank');
+        });
+        document.getElementById('rosterGo').addEventListener('click', function () {
+            var c = document.getElementById('rosterClass').value;
+            if (!c) { alert('ابتدا کلاس را انتخاب کنید.'); return; }
+            window.open('/Reports/ClassRosterPdf/' + c, '_blank');
+        });
+    </script>
+}

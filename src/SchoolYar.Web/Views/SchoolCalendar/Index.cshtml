@@ -17,6 +17,7 @@
         <strong class="fs-5">@monthName @year</strong>
         <a href="/SchoolCalendar?jy=@nextJy&jm=@nextJm" class="btn btn-outline-secondary btn-sm"><i class="bi bi-chevron-left"></i></a>
         <div class="ms-auto d-flex gap-2">
+            <a href="/SchoolCalendar/Week" class="btn btn-outline-secondary btn-sm">هفتگی</a>
             <a href="/SchoolCalendar/List" class="btn btn-outline-primary btn-sm">فهرست رویدادها</a>
             @if (canManage)
             {
@@ -38,7 +39,7 @@
                 <div class="calendar-daynum">@day.DayOfMonth</div>
                 @foreach (var e in day.Events.Take(3))
                 {
-                    <a href="/SchoolCalendar/Day?date=@day.JalaliDate" class="calendar-event text-decoration-none" style="background:@e.Color" title="@e.Title @e.Location">
+                    <a href="@(e.LinkUrl ?? $"/SchoolCalendar/Day?date={day.JalaliDate}")" class="calendar-event text-decoration-none" style="background:@e.Color" title="@e.Title @e.Location">
                         <span class="calendar-event-time">@e.TimeFa</span> @e.Title @if (e.IsAuto) { <i class="bi bi-arrow-repeat" title="رویداد خودکار"></i> }
                     </a>
                 }

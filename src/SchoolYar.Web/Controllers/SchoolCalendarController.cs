@@ -35,6 +35,8 @@ public class SchoolCalendarController(SchoolYarDbContext db, IAuditService audit
         public string? Location { get; set; }
         public string TimeFa { get; set; } = string.Empty;
         public bool IsAuto { get; set; }
+        /// <summary>لینک جزئیات مرتبط (رویدادهای خودکار → ماژول اصلی؛ دستی → نمای روز).</summary>
+        public string? LinkUrl { get; set; }
     }
 
     public sealed class CalendarDay
@@ -78,6 +80,7 @@ public class SchoolCalendarController(SchoolYarDbContext db, IAuditService audit
                         Id = e.Id, Title = e.Title, CategoryFa = CalendarRules.ToFa(e.Category),
                         Color = e.ColorHex ?? CalendarRules.DefaultColor(e.Category),
                         StartUtc = o, Location = e.Location, IsAuto = e.Source != CalendarEventSource.Manual,
+                        LinkUrl = BuildEventLink(e),
                         TimeFa = TimePart(o),
                     }))
                 .DistinctBy(x => x.Title + x.TimeFa).OrderBy(x => x.StartUtc).ToList();
@@ -102,6 +105,70 @@ public class SchoolCalendarController(SchoolYarDbContext db, IAuditService audit
 
     private static (DateTime StartUtc, DateTime EndUtc) UtcRange(DateTime fromLocal, DateTime toLocalExclusive)
         => (PersianDateHelper.JalaliToUtc(fromLocal), PersianDateHelper.JalaliToUtc(toLocalExclusive));
+
+    /// <summary>لینک جزئیات رویداد بر اساس منبع و نقش کاربر.</summary>
+    private string? BuildEventLink(SchoolCalendarEvent e)
+    {
+        if (e.SourceId is null) return null;
+        return e.Source switch
+        {
+            CalendarEventSource.Homework => ActiveRole == Domain.Security.AppRoles.Student
+                ? $"/StudentPortal/Homework/{e.SourceId}" : $"/Homework/Details/{e.SourceId}",
+            CalendarEventSource.VirtualSession => $"/VirtualClass/Join/{e.SourceId}",
+            _ => null,
+        };
+    }
+
+    /// <summary>نمای هفتگی (شنبه تا جمعه).</summary>
+    [HttpGet]
+    public async Task<IActionResult> Week(string? date)
+    {
+        var day = PersianDateHelper.TodayInTimeZone();
+        if (!string.IsNullOrWhiteSpace(date) && PersianDateHelper.TryParseJalali(date, out var parsed))
+            day = parsed.Date;
+        int offsetToSaturday = ((int)day.DayOfWeek + 1) % 7; // شنبه=0 … جمعه=6
+        var weekStart = day.AddDays(-offsetToSaturday);
+        var (rangeStart, rangeEnd) = UtcRange(weekStart, weekStart.AddDays(7));
+
+        var events = await db.SchoolCalendarEvents.IgnoreQueryFilters()
+            .Where(e => e.SchoolId == SchoolId && !e.IsDeleted && e.Status == CalendarEventStatus.Planned
+                        && e.StartUtc <= rangeEnd && (e.EndUtc == null || e.EndUtc >= rangeStart))
+            .OrderBy(e => e.StartUtc).ToListAsync();
+
+        var days = new List<CalendarDay>();
+        for (var i = 0; i < 7; i++)
+        {
+            var d = weekStart.AddDays(i);
+            var (dStart, dEnd) = UtcRange(d, d.AddDays(1));
+            var dayEvents = events
+                .Where(e => CalendarRules.IsVisibleTo(e, ActiveRole))
+                .SelectMany(e => CalendarRules.ExpandOccurrences(e, dStart, dEnd.AddTicks(-1))
+                    .Select(o => new CalendarEventRow
+                    {
+                        Id = e.Id, Title = e.Title, CategoryFa = CalendarRules.ToFa(e.Category),
+                        Color = e.ColorHex ?? CalendarRules.DefaultColor(e.Category),
+                        StartUtc = o, Location = e.Location, IsAuto = e.Source != CalendarEventSource.Manual,
+                        LinkUrl = BuildEventLink(e),
+                        TimeFa = TimePart(o),
+                    }))
+                .DistinctBy(x => x.Title + x.TimeFa).OrderBy(x => x.StartUtc).ToList();
+            days.Add(new CalendarDay
+            {
+                DayOfMonth = PersianCalendarDayOfMonth(d),
+                IsCurrentMonth = true,
+                IsToday = d == PersianDateHelper.TodayInTimeZone(),
+                IsFriday = d.DayOfWeek == DayOfWeek.Friday,
+                JalaliDate = PersianDateHelper.ToJalaliString(d),
+                Events = dayEvents,
+            });
+        }
+        ViewData["WeekStartJalali"] = PersianDateHelper.ToJalaliString(weekStart);
+        ViewData["WeekEndJalali"] = PersianDateHelper.ToJalaliString(weekStart.AddDays(6));
+        return View(days);
+    }
+
+    private static int PersianCalendarDayOfMonth(DateTime d) =>
+        new System.Globalization.PersianCalendar().GetDayOfMonth(d);
 
     private static string TimePart(DateTime utc) => PersianDateHelper.ToJalaliDateTimeString(utc).Split(" - ")[1];
 
@@ -129,6 +196,7 @@ public class SchoolCalendarController(SchoolYarDbContext db, IAuditService audit
                     Id = e.Id, Title = e.Title, CategoryFa = CalendarRules.ToFa(e.Category),
                     Color = e.ColorHex ?? CalendarRules.DefaultColor(e.Category),
                     StartUtc = o, Location = e.Location, IsAuto = e.Source != CalendarEventSource.Manual,
+                    LinkUrl = BuildEventLink(e),
                     TimeFa = PersianDateHelper.ToJalaliDateTimeString(o),
                 }))
             .DistinctBy(x => x.Title + x.TimeFa).OrderBy(x => x.StartUtc).ToList();
@@ -153,6 +221,7 @@ public class SchoolCalendarController(SchoolYarDbContext db, IAuditService audit
                     Id = e.Id, Title = e.Title, CategoryFa = CalendarRules.ToFa(e.Category),
                     Color = e.ColorHex ?? CalendarRules.DefaultColor(e.Category),
                     StartUtc = o, Location = e.Location, IsAuto = e.Source != CalendarEventSource.Manual,
+                    LinkUrl = BuildEventLink(e),
                     TimeFa = PersianDateHelper.ToJalaliDateTimeString(o),
                 }))
             .DistinctBy(x => x.Title + x.StartUtc).OrderBy(x => x.StartUtc).Take(100).ToList();

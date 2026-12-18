@@ -100,7 +100,8 @@
             <table class="table-sy">
                 <thead>
                     <tr>
-                        <th><a class="sort-link" href="@SortUrl("fileNumber")">شماره پرونده @Html.Raw(SortIcon("fileNumber"))</a></th>
+                        <th style="width:44px"></th>
+                <th><a class="sort-link" href="@SortUrl("fileNumber")">شماره پرونده @Html.Raw(SortIcon("fileNumber"))</a></th>
                         <th><a class="sort-link" href="@SortUrl("name")">نام و نام خانوادگی @Html.Raw(SortIcon("name"))</a></th>
                         <th>کد ملی</th>
                         <th><a class="sort-link" href="@SortUrl("birthDate")">تاریخ تولد @Html.Raw(SortIcon("birthDate"))</a></th>
@@ -114,7 +115,8 @@
                 @foreach (var item in Model.Items)
                 {
                     <tr>
-                        <td><span class="file-number">@item.FileNumber</span></td>
+                        <td><img src="@item.PhotoUrl" alt="" class="rounded" style="width:34px;height:34px;object-fit:cover" onerror="this.src='/images/default-avatar.svg'" /></td>
+                <td><span class="file-number">@item.FileNumber</span></td>
                         <td>@item.FullName</td>
                         <td><span class="bdi-ltr">@(item.NationalId ?? "—")</span></td>
                         <td>@item.BirthDateJalali</td>

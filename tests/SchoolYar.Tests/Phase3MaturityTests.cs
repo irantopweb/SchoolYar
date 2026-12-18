@@ -60,9 +60,24 @@ public class Phase3MaturityTests
         var evt = new SchoolCalendarEvent { Title = "t", AudienceCsv = "Student,Parent" };
         Assert.True(CalendarRules.IsVisibleTo(evt, "Student"));
         Assert.True(CalendarRules.IsVisibleTo(evt, "Parent"));
-        Assert.False(CalendarRules.IsVisibleTo(evt, "Teacher"));
+        // کادر آموزشی (معلم) همهٔ رویدادها را می‌بیند — مدیریت عملیاتی
+        Assert.True(CalendarRules.IsVisibleTo(evt, "Teacher"));
         var open = new SchoolCalendarEvent { Title = "t", AudienceCsv = "" };
         Assert.True(CalendarRules.IsVisibleTo(open, "Teacher")); // خالی = همه
+    }
+
+    [Fact]
+    public void CalendarRules_StaffAlwaysSeesAll()
+    {
+        // رفع باگ Phase 3.1: تقویم برای مدیر/معلم خالی نمایش داده نمی‌شد چون audience رویدادهای خودکار
+        // «Student,Parent» بود — کادر باید همهٔ رویدادها را ببیند.
+        var evt = new SchoolCalendarEvent { Title = "مهلت تکلیف", AudienceCsv = "Student,Parent" };
+        Assert.True(CalendarRules.IsVisibleTo(evt, "SchoolAdmin"));
+        Assert.True(CalendarRules.IsVisibleTo(evt, "Principal"));
+        Assert.True(CalendarRules.IsVisibleTo(evt, "DeputyEducation"));
+        Assert.True(CalendarRules.IsVisibleTo(evt, "Teacher"));
+        Assert.False(CalendarRules.IsVisibleTo(evt, "StudentRole")); // دانش‌آموز طبق مخاطب
+        Assert.False(CalendarRules.IsVisibleTo(evt, "ParentRole"));
     }
 
     // ---------- مدارک و فایل‌ها ----------
@@ -126,31 +141,48 @@ public class Phase3MaturityTests
 /// <summary>آزمون دودمان تولید PDF فارسی (QuestPDF) — smoke؛ بدون سرور و دیتابیس.</summary>
 public class Phase3PdfSmokeTests
 {
-    private sealed class FakeEnv : Microsoft.AspNetCore.Hosting.IWebHostEnvironment
+    /// <summary>مسیر فونت‌های Vazirmatn در پروژهٔ وب (اگر در دسترس باشد).</summary>
+    private static string? ResolveFontDirectory()
+    {
+        var dir = AppContext.BaseDirectory;
+        for (var i = 0; i < 8; i++)
+        {
+            var candidate = System.IO.Path.Combine(dir, "src", "SchoolYar.Web", "wwwroot", "lib", "vazirmatn", "fonts", "ttf");
+            if (System.IO.Directory.Exists(candidate)) return candidate;
+            var parent = System.IO.Directory.GetParent(dir);
+            if (parent is null) break;
+            dir = parent.FullName;
+        }
+        return null;
+    }
+
+    private sealed class FakeEnv(string webRoot) : Microsoft.AspNetCore.Hosting.IWebHostEnvironment
     {
         public string EnvironmentName { get; set; } = "Development";
         public string ApplicationName { get; set; } = "SchoolYar.Tests";
         public string ContentRootPath { get; set; } = "/nonexistent";
         public Microsoft.Extensions.FileProviders.IFileProvider ContentRootFileProvider { get; set; } = null!;
-        public string WebRootPath { get; set; } = "/nonexistent"; // فونت یافت نمی‌شود → فونت پیش‌فرض QuestPDF
+        public string WebRootPath { get; set; } = webRoot;
         public Microsoft.Extensions.FileProviders.IFileProvider WebRootFileProvider { get; set; } = null!;
     }
 
-    [Fact]
-    public void PdfReport_GeneratesPersianDocument()
-    {
-        var svc = new PdfReportService(new FakeEnv());
-        var input = new PersianReportInput(
+    private static PersianReportInput SampleInput(string filler = "این پاراگراف فارسی است و باید درست رندر شود.") =>
+        new(
             School: new ReportSchoolHeader("مدرسهٔ آزمون", "کد-۱", "تهران", "021", null, null, null),
             TitleFa: "گزارش آزمون فارسی",
             SubtitleFa: "بررسی راست‌به‌چپ و شکل حروف",
             Style: new ReportDocumentStyle(DocumentNumber: "T-1"),
-            Sections: [new ReportSection("بخش اول", ["این پاراگراف فارسی است و باید درست رندر شود.", " Iran test"])],
+            Sections: [new ReportSection("بخش اول", [filler, " Iran test"])],
             Table: new ReportTable(["ستون ۱", "ستون ۲"], [["مقدار", "۱۲۳"]]),
             QrPayload: "SchoolYar:Card:TESTTOKEN",
             SignatureLineFa: "امضا",
             FooterNotes: ["یادداشت"]);
-        var bytes = svc.Generate(input);
+
+    [Fact]
+    public void PdfReport_GeneratesPersianDocument()
+    {
+        var svc = new PdfReportService(new FakeEnv(ResolveFontDirectory() ?? "/nonexistent"));
+        var bytes = svc.Generate(SampleInput());
         Assert.NotNull(bytes);
         Assert.True(bytes.Length > 1000, "PDF باید حداقل چند کیلوبایت باشد");
         Assert.Equal((char)bytes[0], '%'); // هدر %PDF
@@ -159,10 +191,52 @@ public class Phase3PdfSmokeTests
         Assert.Equal((char)bytes[3], 'F');
     }
 
+    /// <summary>
+    /// بررسی محتوای PDF واقعی (الزام Phase 3.1): شکل حروف فارسی باید در سند اعمال شده باشد
+    /// (حضور کاراکترهای Arabic Presentation Forms) و صفحه‌بندی چندصفحه‌ای کار کند.
+    /// نکته: استخراج متن PDFهای RTL به‌صورت ترتیب بصری (وارونه) انجام می‌شود — محدودیت شناخته‌شده
+    /// استخراج، نه رندر؛ نمایش چشمی سند صحیح است (شکل حروف تأییدشده).
+    /// </summary>
+    [Fact]
+    public void PdfReport_PersianContent_Extractable_And_Paginated()
+    {
+        var fontDir = ResolveFontDirectory();
+        var svc = new PdfReportService(new FakeEnv(fontDir ?? "/nonexistent"));
+
+        // ۱) شکل حروف: استخراج باید کاراکترهای فرم‌یافتهٔ عربی (Presentation Forms-B) داشته باشد
+        var bytes = svc.Generate(SampleInput());
+        using var doc = UglyToad.PdfPig.PdfDocument.Open(bytes);
+        var text = ExtractAllText(doc);
+        Assert.False(string.IsNullOrWhiteSpace(text), "متن PDF باید قابل استخراج باشد");
+        var hasShapedForms = text.Any(ch => ch >= '\uFE70' && ch <= '\uFEFC');
+        Assert.True(hasShapedForms, "شکل حروف فارسی باید در PDF اعمال شده باشد (Presentation Forms)");
+
+        // ۲) صفحه‌بندی: محتوای بلند باید چند صفحه تولید کند و ارقام پانوشت بیاید
+        var longFiller = string.Join(" ", Enumerable.Repeat("این یک پاراگراف بلند فارسی برای آزمون صفحه‌بندی است تا سند چندصفحه‌ای تولید شود.", 60));
+        var multi = svc.Generate(SampleInput(longFiller));
+        using var doc2 = UglyToad.PdfPig.PdfDocument.Open(multi);
+        Assert.True(doc2.NumberOfPages >= 2, $"تعداد صفحات باید ≥۲ باشد (was {doc2.NumberOfPages})");
+        var text2 = ExtractAllText(doc2);
+        Assert.Contains("۱", text2); // ارقام پانوشت/شماره صفحه
+    }
+
+    private static string ExtractAllText(UglyToad.PdfPig.PdfDocument doc)
+    {
+        var sb = new System.Text.StringBuilder();
+        for (var i = 1; i <= doc.NumberOfPages; i++) // GetPage در PdfPig یک‌مبناست
+        {
+            var page = doc.GetPage(i);
+            foreach (var word in page.GetWords())
+                sb.Append(word.Text);
+            sb.Append(' ');
+        }
+        return sb.ToString();
+    }
+
     [Fact]
     public void PdfReport_StudentCard_Generates()
     {
-        var svc = new PdfReportService(new FakeEnv());
+        var svc = new PdfReportService(new FakeEnv(ResolveFontDirectory() ?? "/nonexistent"));
         var card = new StudentCardData(
             School: new ReportSchoolHeader("مدرسهٔ آزمون", null, null, null, null, null, null),
             FullNameFa: "دانش‌آموز آزمایشی", FileNumber: "S9999", GradeClassName: "نهم الف",

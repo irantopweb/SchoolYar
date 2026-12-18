@@ -356,3 +356,16 @@ a.stat-drill:hover { transform: translateY(-2px); }
     .rc-student, .status-badge { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
     @page { margin: 14mm; }
 }
+
+/* ===== Phase 3.1: چاپ حرفه‌ای ===== */
+.print-only { display: none; }
+@media print {
+    .app-sidebar, .app-header, .page-info-bar, .app-footer, .sidebar-backdrop,
+    .profile-actions, .profile-tabs, .stat-cards, .no-print, .btn { display: none !important; }
+    .app-main { margin: 0 !important; }
+    .app-content { padding: 0 !important; }
+    .print-only { display: block !important; }
+    body { background: #fff !important; }
+    .card-sy { border: 1px solid #dee2e6 !important; box-shadow: none !important; }
+    a { text-decoration: none !important; color: inherit !important; }
+}

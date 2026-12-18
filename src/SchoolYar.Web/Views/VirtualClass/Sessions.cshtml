@@ -16,7 +16,7 @@
     <div class="table-responsive">
         <table class="table table-hover align-middle mb-0">
             <thead>
-                <tr><th>عنوان</th><th>کلاس</th><th>درس</th><th>معلم</th><th>زمان</th><th>وضعیت</th><th>عملیات</th></tr>
+                <tr><th>عنوان</th><th>کلاس</th><th>درس</th><th>معلم</th><th>شروع (شمسی)</th><th>مدت</th><th>شرکت‌کنندگان</th><th>وضعیت</th><th>عملیات</th></tr>
             </thead>
             <tbody>
                 @foreach (var s in Model)
@@ -26,7 +26,9 @@
                         <td>@s.ClassName</td>
                         <td>@(s.SubjectName ?? "—")</td>
                         <td>@(s.TeacherName ?? "—")</td>
-                        <td class="small">@s.ScheduledStartUtc.ToString("yyyy/MM/dd HH:mm")</td>
+                        <td class="small">@s.StartJalali</td>
+                        <td class="small">@s.DurationFa</td>
+                        <td class="small">@s.ParticipantCount نفر</td>
                         <td><span class="badge @s.Badge">@s.StatusFa</span><br /><span class="text-muted small">@s.ProviderFa</span></td>
                         <td class="text-nowrap">
                             <a href="/VirtualClass/Join/@s.Id" class="btn btn-sm @(s.Status == SchoolYar.Domain.Entities.VirtualSessionStatus.Live ? "btn-success" : "btn-outline-primary")">

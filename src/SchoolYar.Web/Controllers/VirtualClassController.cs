@@ -53,6 +53,22 @@ public class VirtualClassController(
     [HttpGet]
     public async Task<IActionResult> Sessions()
     {
+        // مدیریت جلسات رهاشده: جلسهٔ Live که از بازهٔ زمانی‌اش عبور کرده → پایان خودکار
+        // (پوشش هر دو حالت: پایان برنامه‌دار گذشته، یا جلسهٔ بدون پایان که بیش از ۳ ساعت از شروعش گذشته)
+        var nowLocal = TimeZoneInfo.ConvertTimeFromUtc(DateTime.UtcNow, TimeZoneInfo.FindSystemTimeZoneById("Iran Standard Time"));
+        var threeHoursAgo = nowLocal.AddHours(-3);
+        var abandoned = await db.VirtualClassSessions.IgnoreQueryFilters()
+            .Where(s => s.Status == VirtualSessionStatus.Live && s.EndedAtUtc == null
+                        && (s.ScheduledEndUtc < nowLocal.AddHours(-1)
+                            || (s.ScheduledEndUtc == null && s.ScheduledStartUtc < threeHoursAgo)))
+            .ToListAsync();
+        foreach (var s in abandoned)
+        {
+            s.Status = VirtualSessionStatus.Ended;
+            s.EndedAtUtc = DateTime.UtcNow;
+        }
+        if (abandoned.Count > 0) await db.SaveChangesAsync();
+
         var query = db.VirtualClassSessions.IgnoreQueryFilters().Include(s => s.Classroom).AsNoTracking();
         var role = ActiveRole;
         if (role == AppRoles.Student)
@@ -81,6 +97,8 @@ public class VirtualClassController(
                 StatusFa = VirtualClassServer.ToFa(s.Status), Badge = VirtualClassServer.BadgeClass(s.Status),
                 ProviderFa = VirtualClassServer.ToFa(s.ProviderKind),
                 TeacherJoined = s.TeacherJoinedAtUtc != null,
+                ScheduledEndUtc = s.ScheduledEndUtc,
+                ParticipantCount = db.VirtualClassAttendances.IgnoreQueryFilters().Count(a => a.SessionId == s.Id),
             }).ToListAsync();
         ViewData["CanManage"] = await IsStaffManagerAsync();
         return View(rows);
@@ -94,11 +112,20 @@ public class VirtualClassController(
         public string? SubjectName { get; set; }
         public string? TeacherName { get; set; }
         public DateTime ScheduledStartUtc { get; set; }
+        public DateTime? ScheduledEndUtc { get; set; }
+        public int ParticipantCount { get; set; }
         public VirtualSessionStatus Status { get; set; }
         public string StatusFa { get; set; } = string.Empty;
         public string Badge { get; set; } = string.Empty;
         public string ProviderFa { get; set; } = string.Empty;
         public bool TeacherJoined { get; set; }
+
+        // نمایش شمسی/مدت/شرکت‌کنندگان (بازخورد Phase 3.1)
+        public string StartJalali => SchoolYar.Domain.Services.PersianDateHelper.ToJalaliString(ScheduledStartUtc) + " " + ScheduledStartUtc.ToString("HH:mm");
+        public string? EndJalali => ScheduledEndUtc is DateTime e
+            ? SchoolYar.Domain.Services.PersianDateHelper.ToJalaliString(e) + " " + e.ToString("HH:mm") : null;
+        public string DurationFa => ScheduledEndUtc is DateTime e
+            ? $"{Math.Max(1, (int)(e - ScheduledStartUtc).TotalMinutes)} دقیقه" : "—";
     }
     // ===================== ایجاد جلسه =====================
 
@@ -140,6 +167,33 @@ public class VirtualClassController(
     public async Task<IActionResult> CreateSession(SessionForm form)
     {
         if (form.ClassroomId == Guid.Empty) { TempData["Error"] = "کلاس الزامی است."; return RedirectToAction(nameof(Sessions)); }
+        // الزام معلم معتبر + درس/عنوان مشخص (بازخورد ارزیاب Phase 3.1)
+        if (form.TeacherStaffId is null || form.TeacherStaffId == Guid.Empty)
+        {
+            TempData["Error"] = "تعیین معلم (مسئول جلسه) الزامی است.";
+            await FillSessionBagsAsync();
+            return View(nameof(CreateSession), form);
+        }
+        if ((form.SubjectId is null || form.SubjectId == Guid.Empty) && string.IsNullOrWhiteSpace(form.Title))
+        {
+            TempData["Error"] = "درس یا عنوان آموزشی مشخص برای جلسه الزامی است.";
+            await FillSessionBagsAsync();
+            return View(nameof(CreateSession), form);
+        }
+        // کنترل تداخل: جلسهٔ هم‌پوشان فعال برای همین کلاس مجاز نیست
+        var newStart = form.StartLocal;
+        var newEnd = form.EndLocal ?? form.StartLocal.AddHours(2);
+        var activeStatuses = new[] { VirtualSessionStatus.Scheduled, VirtualSessionStatus.WaitingForTeacher, VirtualSessionStatus.Live };
+        var hasConflict = await db.VirtualClassSessions.IgnoreQueryFilters().AnyAsync(s =>
+            s.ClassroomId == form.ClassroomId && !s.IsDeleted && activeStatuses.Contains(s.Status)
+            && s.ScheduledStartUtc < newEnd
+            && newStart < (s.ScheduledEndUtc ?? s.ScheduledStartUtc.AddHours(2)));
+        if (hasConflict)
+        {
+            TempData["Error"] = "برای این کلاس جلسهٔ هم‌پوشان فعال (زمان‌بندی‌شده/در انتظار/جریان) وجود دارد — زمان دیگری انتخاب کنید.";
+            await FillSessionBagsAsync();
+            return View(nameof(CreateSession), form);
+        }
         var server = form.ServerId is Guid sid
             ? await db.VirtualClassServers.IgnoreQueryFilters().FirstOrDefaultAsync(v => v.Id == sid && v.SchoolId == SchoolId && !v.IsDeleted)
             : await db.VirtualClassServers.IgnoreQueryFilters().FirstOrDefaultAsync(v => v.SchoolId == SchoolId && v.IsActive && !v.IsDeleted);

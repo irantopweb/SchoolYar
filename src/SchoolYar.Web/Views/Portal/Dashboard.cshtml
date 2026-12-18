@@ -1,0 +1,97 @@
+﻿@{
+    var teacherName = ViewData["TeacherName"] as string;
+    var todaySlots = ViewData["TodaySlots"] as List<SchoolYar.Web.Controllers.PortalController.TodaySlotRow> ?? [];
+    var nextSlot = ViewData["NextSlot"] as SchoolYar.Web.Controllers.PortalController.TodaySlotRow;
+    var pendingGrading = ViewData["PendingGrading"] as List<SchoolYar.Web.Controllers.PortalController.PendingGradingRow> ?? [];
+    var mySessions = ViewData["MySessions"] as List<SchoolYar.Web.Controllers.PortalController.TeacherSessionRow> ?? [];
+    var myStudentCount = ViewData["MyStudentCount"] is int c ? c : 0;
+    var notifications = ViewData["Notifications"] as List<SchoolYar.Web.Controllers.PortalController.TeacherNotificationRow> ?? [];
+    ViewData["Title"] = "پنل معلم";
+    ViewData["PageDescription"] = "داشبورد فعالیت روزانهٔ معلم";
+}
+
+@if (teacherName is null)
+{
+    <div class="card-sy p-4 text-center">
+        <h5>پنل معلم</h5>
+        <p class="text-muted small mb-3">حساب کاربری شما به پروندهٔ کارمندی متصل نیست. پس از اتصال، برنامهٔ تدریس و ابزارهای روزانهٔ شما اینجا نمایش داده می‌شود.</p>
+        <a href="/SchoolCalendar" class="btn btn-outline-primary btn-sm">تقویم مدرسه</a>
+    </div>
+}
+else
+{
+    <div class="row g-3">
+        <div class="col-12">
+            <div class="card-sy p-3 d-flex flex-wrap gap-3 align-items-center">
+                <div>
+                    <div class="fs-5"><strong>@teacherName</strong></div>
+                    <div class="text-muted small">@ViewData["TodayFa"]</div>
+                </div>
+                <div class="ms-auto d-flex gap-2 flex-wrap">
+                    <a href="/Homework" class="btn btn-outline-primary btn-sm"><i class="bi bi-journal-text"></i> تکالیف (@pendingGrading.Count در انتظار تصحیح)</a>
+                    <a href="/VirtualClass/Sessions" class="btn btn-outline-success btn-sm"><i class="bi bi-camera-video"></i> کلاس مجازی</a>
+                    <a href="/SchoolCalendar" class="btn btn-outline-secondary btn-sm"><i class="bi bi-calendar-event"></i> تقویم</a>
+                    <a href="/Portal" class="btn btn-outline-secondary btn-sm"><i class="bi bi-calendar-week"></i> برنامهٔ هفتگی</a>
+                </div>
+            </div>
+        </div>
+        <div class="col-md-6">
+            <div class="card-sy p-3 h-100">
+                <h6 class="mb-3"><i class="bi bi-calendar-day"></i> کلاس‌های امروز</h6>
+                @if (nextSlot is not null)
+                {
+                    <div class="alert alert-info py-2 small">
+                        <strong>کلاس بعدی:</strong> زنگ @nextSlot.PeriodIndex — @nextSlot.Subject (@nextSlot.Classroom)
+                    </div>
+                }
+                <ul class="list-unstyled small mb-0">
+                    @foreach (var s in todaySlots)
+                    {
+                        <li class="border-bottom py-1">زنگ @s.PeriodIndex — @s.Subject (@s.Classroom)</li>
+                    }
+                </ul>
+                @if (todaySlots.Count == 0) { <p class="text-muted small mb-0">امروز کلاسی ندارید.</p> }
+            </div>
+        </div>
+        <div class="col-md-6">
+            <div class="card-sy p-3 h-100">
+                <h6 class="mb-3"><i class="bi bi-journal-arrow-down"></i> تکالیف منتظر تصحیح (@pendingGrading.Count)</h6>
+                @foreach (var p in pendingGrading.Take(6))
+                {
+                    <div class="border-bottom py-1 small">
+                        <a href="/Homework/Details/@p.HomeworkId" class="text-decoration-none">@p.Title</a>
+                    </div>
+                }
+                @if (pendingGrading.Count == 0) { <p class="text-muted small mb-0">چیزی منتظر تصحیح نیست.</p> }
+                <div class="mt-2 small text-muted">دانش‌آموزان من: <strong>@myStudentCount</strong> نفر</div>
+            </div>
+        </div>
+        <div class="col-md-6">
+            <div class="card-sy p-3 h-100">
+                <h6 class="mb-3"><i class="bi bi-camera-video"></i> کلاس‌های مجازی پیش‌رو</h6>
+                @foreach (var v in mySessions)
+                {
+                    <div class="border-bottom py-1 small d-flex justify-content-between">
+                        <a href="/VirtualClass/Join/@v.Id" class="text-decoration-none">@v.Title</a>
+                        <span class="badge status-info">@v.StatusFa</span>
+                    </div>
+                }
+                @if (mySessions.Count == 0) { <p class="text-muted small mb-0">جلسهٔ مجازی پیش‌رو نیست.</p> }
+            </div>
+        </div>
+        <div class="col-md-6">
+            <div class="card-sy p-3 h-100">
+                <h6 class="mb-3"><i class="bi bi-bell"></i> اعلان‌ها</h6>
+                @foreach (var n in notifications)
+                {
+                    <div class="border-bottom py-1 small">
+                        <strong>@n.Title</strong> <span class="text-muted">(@n.TypeFa)</span>
+                        <div class="text-muted">@n.Body</div>
+                        @if (!string.IsNullOrEmpty(n.LinkUrl)) { <a href="@n.LinkUrl" class="text-decoration-none">مشاهده ←</a> }
+                    </div>
+                }
+                @if (notifications.Count == 0) { <p class="text-muted small mb-0">اعلانی نیست.</p> }
+            </div>
+        </div>
+    </div>
+}
