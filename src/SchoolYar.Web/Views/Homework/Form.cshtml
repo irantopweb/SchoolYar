@@ -44,7 +44,7 @@
             </div>
             <div class="col-md-3">
                 <label class="form-label">مهلت تحویل (شمسی)</label>
-                <input type="text" name="DueAtLocal" class="form-control persian-date" placeholder="۱۴۰۵/۰۹/۲۵" />
+                <input type="text" name="DueAtLocal" class="form-control" data-pdatepicker placeholder="1405/09/25" />
             </div>
             <div class="col-md-3">
                 <label class="form-label">نمره کامل</label>
@@ -88,11 +88,8 @@
 
 @section Scripts {
     <script>
-        // تاریخ شمسی: تبدیل ورودی کاربر به فرمت پذیرفته‌شدهٔ سرور
-        document.querySelectorAll('.persian-date').forEach(el => {
-            if (window.persianDatepicker) {
-                window.persianDatepicker(el, { format: 'YYYY/MM/DD', selector: true });
-            }
-        });
+        // Phase 4 §7: انتخاب تاریخ از روش استاندارد سامانه (data-pdatepicker + site.js) استفاده می‌شود.
+        // کتابخانه persian-datepicker یک jQuery plugin (pDatepicker) است، نه تابع سراسری window.persianDatepicker.
+        // مقدار خروجی شمسی با ارقام لاتین (1405/09/25) به DueAtLocal (DateTime?) بایند و با JalaliToUtc ذخیره می‌شود.
     </script>
 }

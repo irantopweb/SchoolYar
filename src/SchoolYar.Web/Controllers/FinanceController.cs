@@ -99,6 +99,16 @@ public class FinanceController(
                 Description = r.Description,
             }).ToList(),
         };
+        // Phase 4 §13: صفحه‌بندی سمت سرور با.partial مشترک _Pager و حفظ فیلترها/جست‌وجو
+        ViewData["Query"] = new SchoolYar.Web.ViewModels.ListQueryParameters
+        {
+            Search = search, SortBy = "", SortDescending = false,
+            Page = page, PageSize = pageSize, Status = status,
+        };
+        ViewData["Page"] = page;
+        ViewData["PageSize"] = pageSize;
+        ViewData["TotalCount"] = total;
+        ViewData["PagerBaseUrl"] = Url.Action("Index", "Finance") ?? "/Finance";
         return View(model);
     }
 

@@ -20,7 +20,8 @@ namespace SchoolYar.Web.Controllers;
 public class ReportsController(
     SchoolYarDbContext db,
     IPdfReportService pdf,
-    IFileStorage storage) : Controller
+    IFileStorage storage,
+    SchoolYar.Infrastructure.Services.IAcademicEvaluationService evaluation) : Controller
 {
     private Guid? SchoolId => Guid.TryParse(User.FindFirst("school_id")?.Value, out var id) ? id : null;
 
@@ -131,24 +132,28 @@ public class ReportsController(
             .FirstOrDefaultAsync(s => s.Id == id && s.SchoolId == SchoolId && !s.IsDeleted);
         if (student is null) return NotFound();
 
-        var grades = await (from sc in db.Scores.IgnoreQueryFilters().AsNoTracking()
-                            join e in db.Exams.IgnoreQueryFilters().AsNoTracking() on sc.ExamId equals e.Id
-                            where sc.StudentId == id && !sc.IsDeleted && !e.IsDeleted
-                            select new { e.Subject, e.Title, sc.ScoreValue, e.MaxScore }).ToListAsync();
-        var avg = PortalRules.AverageFrom20(grades.Select(g => (g.ScoreValue, g.MaxScore)));
+        // Phase 4 §4: معدل/رتبه با سرویس مرکزی (قواعد یکسان با کارنامهٔ صفحه‌ای)
+        var evaluationResult = await evaluation.EvaluateAsync(student.Id, SchoolId!.Value);
+        var gradesQuery = db.Scores.IgnoreQueryFilters().AsNoTracking()
+            .Where(sc => sc.StudentId == id && !sc.IsDeleted && !sc.Exam.IsDeleted);
+        if (evaluationResult.YearId is Guid ey) gradesQuery = gradesQuery.Where(sc => sc.Exam.AcademicYearId == ey);
+        var grades = await gradesQuery
+            .Select(sc => new { sc.Exam.Subject, sc.Exam.Title, sc.ScoreValue, sc.Exam.MaxScore }).ToListAsync();
 
         var input = new PersianReportInput(
             School: await BuildSchoolHeaderAsync(),
             TitleFa: "کارنامهٔ دانش‌آموز",
-            SubtitleFa: $"{student.FirstName} {student.LastName} — {student.AcademicYear?.Title ?? ""}",
+            SubtitleFa: $"{student.FirstName} {student.LastName} — {evaluationResult.YearTitle ?? student.AcademicYear?.Title ?? ""}",
             Style: new ReportDocumentStyle(DocumentNumber: "RC-" + student.FileNumber),
-            Sections: [new ReportSection("مشخصات", [$"پایه/کلاس: {student.Classroom?.Name ?? "—"}", $"معدل کل (از ۲۰): {avg}"])],
+            Sections: [new ReportSection("مشخصات", [$"پایه/کلاس: {student.Classroom?.Name ?? "—"}", $"معدل کل (از ۲۰): {(evaluationResult.Gpa?.ToString("0.##") ?? "محاسبه نشده")}"])],
             Table: new ReportTable(
                 ["درس", "ارزشیابی", "نمره", "نمره کامل", "درصد"],
                 grades.Select(g => new[] { g.Subject, g.Title, g.ScoreValue.ToString("0.##"), g.MaxScore.ToString("0.##"), GradingRules.Percentage(g.ScoreValue, g.MaxScore).ToString("0.1") + "٪" }).ToList()),
             QrPayload: null,
             SignatureLineFa: "امضا و مهر مدیر مدرسه",
-            FooterNotes: ["معدل با روش میانگین جفت‌های (نمره، نمره کامل) محاسبه شده است."]);
+            FooterNotes: grades.Count > 0
+                ? ["معدل با میانگین نمره‌های نرمال‌شده به مقیاس ۲۰ محاسبه شده است.", evaluationResult.ReasonFa ?? ""]
+                : [evaluationResult.ReasonFa ?? "نمرهٔ معتبری برای این دانش‌آموز در این سال تحصیلی ثبت نشده است."]);
         return File(pdf.Generate(input), "application/pdf", $"reportcard-{student.FileNumber}.pdf");
     }
 

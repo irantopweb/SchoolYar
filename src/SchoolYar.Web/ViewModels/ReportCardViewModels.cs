@@ -30,8 +30,14 @@ public class ReportCardViewModel
 
     // نتایج
     public List<SubjectReport> Subjects { get; set; } = [];
-    public double Gpa { get; set; }
-    public int Rank { get; set; }
+    /// <summary>معدل کل از ۲۰ — null یعنی محاسبه نشده (فقدان نمرهٔ معتبر)، نه صفر.</summary>
+    public double? Gpa { get; set; }
+    /// <summary>رتبه در کلاس — null یعنی محاسبه نشده (فقدان نمرهٔ معتبر).</summary>
+    public int? Rank { get; set; }
     public int ClassSize { get; set; }
     public bool OverallPassed { get; set; }
+    /// <summary>آیا نمرهٔ معتبری وجود دارد؟ (بنیاد نمایش معدل/رتبه).</summary>
+    public bool HasValidScores => Subjects.Count > 0;
+    /// <summary>توضیح شفاف دربارهٔ فقدان نمره یا بستر سال تحصیلی.</summary>
+    public string? ReasonFa { get; set; }
 }

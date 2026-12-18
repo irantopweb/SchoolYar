@@ -52,6 +52,8 @@ public static class DependencyInjection
 
         // همگام‌سازی خودکار تقویم با ماژول‌های اصلی (تکالیف/جلسات مجازی/آزمون‌ها)
         services.AddScoped<ICalendarSyncService, CalendarSyncService>();
+        // Phase 4 §4: سرویس مرکزی محاسبات آموزشی (نمرات/معدل/رتبه با قواعد یکسان)
+        services.AddScoped<IAcademicEvaluationService, AcademicEvaluationService>();
 
         // تولید سند رسمی فارسی (QuestPDF + Vazirmatn)
         services.AddSingleton<IPdfReportService, PdfReportService>();

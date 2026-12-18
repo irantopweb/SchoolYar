@@ -272,7 +272,7 @@
                 if (!year) return;
                 var grades = [];
                 all.forEach(function (c) {
-                    if (c.yearId === year && grades.indexOf(c.gradeLevel) < 0) grades.push(c.gradeLevel);
+                    if (c.yearId.toLowerCase() === (year || '').toLowerCase() && grades.indexOf(c.gradeLevel) < 0) grades.push(c.gradeLevel);
                 });
                 grades.sort(function (a, b) { return a - b; });
                 grades.forEach(function (g) {
@@ -287,11 +287,11 @@
                 if (!year) { if (hint) hint.textContent = 'ابتدا سال تحصیلی را انتخاب کنید.'; return; }
                 var count = 0;
                 all.forEach(function (c) {
-                    if (c.yearId !== year) return;
+                    if (c.yearId.toLowerCase() !== (year || '').toLowerCase()) return;
                     if (grade && String(c.gradeLevel) !== grade) return;
                     var o = document.createElement('option');
                     o.value = c.id; o.textContent = c.name;
-                    if (c.id === selectedClass) o.selected = true;
+                    if (c.id.toLowerCase() === (selectedClass || '').toLowerCase()) o.selected = true;
                     classSel.appendChild(o);
                     count++;
                 });

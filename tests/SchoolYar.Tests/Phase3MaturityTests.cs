@@ -236,6 +236,43 @@ public class Phase3PdfSmokeTests
         Assert.Equal(4, (int)CalendarEventSource.ParentMeeting);
         Assert.Equal(4, (int)CalendarEventCategory.ParentMeeting);
     }
+    // ===================== Phase 4 §4: معدل/رتبه با تشخیص فقدان نمره =====================
+
+    [Fact]
+    public void ReportCardRules_NullSafeGpa_NoScoresMeansNotComputed()
+    {
+        // فقدان نمره ⇒ معدل «محاسبه نشده» (null)، نه صفر مصنوعی
+        var gpa = ReportCardRules.OverallGpaOrNull([]);
+        Assert.Null(gpa);
+    }
+
+    [Fact]
+    public void ReportCardRules_NullSafeGpa_RealZeroIsComputed()
+    {
+        // نمرهٔ صفر واقعی (با وجود آزمون) ⇒ معدل محاسبه می‌شود (۰)، نه null
+        var subjects = ReportCardRules.BuildSubjectReports([new ScoreEntry("ریاضی", 0m, 20m)]);
+        var gpa = ReportCardRules.OverallGpaOrNull(subjects);
+        Assert.NotNull(gpa);
+        Assert.Equal(0d, gpa!.Value);
+    }
+
+    [Fact]
+    public void ReportCardRules_NullSafeRank_NoScoresMeansNoRank()
+    {
+        // دانش‌آموز بدون نمره ⇒ رتبه «محاسبه نشده» (null)، نه رتبهٔ اول مصنوعی
+        var rank = ReportCardRules.ComputeRankOrNull(null, [null, null, null]);
+        Assert.Null(rank);
+    }
+
+    [Fact]
+    public void ReportCardRules_RankOnlyAmongStudentsWithScores()
+    {
+        // رتبه‌بندی فقط بین دارای‌نمره: معدل‌های null از مبنای رتبه حذف می‌شوند
+        var gpa = 15.0;
+        var all = new double?[] { 18.0, 16.0, null, null, null };
+        var rank = ReportCardRules.ComputeRankOrNull(gpa, all);
+        Assert.Equal(3, rank); // دو نفر بهتر ⇒ رتبه ۳ (فقط بین دارای‌نمره)
+    }
 
     /// <summary>
     /// بررسی محتوای PDF واقعی (الزام Phase 3.1): شکل حروف فارسی باید در سند اعمال شده باشد

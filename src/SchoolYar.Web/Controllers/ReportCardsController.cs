@@ -12,7 +12,9 @@ namespace SchoolYar.Web.Controllers;
 
 /// <summary>کارنامه دانش‌آموزان: انتخاب دانش‌آموز و نمایش/چاپ کارنامه (فاز ۲-B).</summary>
 [Authorize]
-public class ReportCardsController(SchoolYarDbContext db) : Controller
+public class ReportCardsController(
+    SchoolYarDbContext db,
+    SchoolYar.Infrastructure.Services.IAcademicEvaluationService evaluation) : Controller
 {
     private Guid? SchoolId =>
         Guid.TryParse(User.FindFirst("school_id")?.Value, out var id) ? id : null;
@@ -56,68 +58,28 @@ public class ReportCardsController(SchoolYarDbContext db) : Controller
             .FirstOrDefaultAsync(s => s.Id == id && s.SchoolId == sid);
         if (student is null) return NotFound();
 
-        // تعیین سال تحصیلی: پارامتر ← سال دانش‌آموز ← سال جاری
-        var resolvedYearId = yearId ?? student.AcademicYearId;
-        if (resolvedYearId is null)
-            resolvedYearId = await db.AcademicYears.AsNoTracking()
-                .Where(y => y.SchoolId == sid && y.IsCurrent)
-                .Select(y => (Guid?)y.Id).FirstOrDefaultAsync();
-
-        var year = resolvedYearId is Guid yid
-            ? await db.AcademicYears.AsNoTracking().FirstOrDefaultAsync(y => y.Id == yid && y.SchoolId == sid)
-            : null;
         var school = await db.Schools.AsNoTracking().FirstOrDefaultAsync(s => s.SchoolId == sid);
 
-        // نمرات این دانش‌آموز (نرمال‌شده به ورودی خالص)
-        var scoresQuery = db.Scores.AsNoTracking().Where(sc => sc.SchoolId == sid && sc.StudentId == id);
-        if (resolvedYearId is Guid ry) scoresQuery = scoresQuery.Where(sc => sc.Exam.AcademicYearId == ry);
-        var raw = await scoresQuery
-            .Select(sc => new { sc.Exam.Subject, sc.ScoreValue, sc.Exam.MaxScore })
-            .ToListAsync();
-        var entries = raw.Select(x => new ScoreEntry(x.Subject, x.ScoreValue, x.MaxScore)).ToList();
-
-        var subjects = ReportCardRules.BuildSubjectReports(entries);
-        var gpa = ReportCardRules.OverallGpa(subjects);
-
-        // رتبه در کلاس: معدل همه‌ی دانش‌آموزان فعال همان کلاس
-        var rank = 0;
-        var classSize = 0;
-        if (student.ClassroomId is Guid cid)
-        {
-            var classmates = await db.Students.AsNoTracking()
-                .Where(s => s.SchoolId == sid && s.ClassroomId == cid && s.Status == StudentStatus.Active)
-                .Select(s => s.Id).ToListAsync();
-            classSize = classmates.Count;
-
-            var classScoresQuery = db.Scores.AsNoTracking()
-                .Where(sc => sc.SchoolId == sid && classmates.Contains(sc.StudentId));
-            if (resolvedYearId is Guid ry2) classScoresQuery = classScoresQuery.Where(sc => sc.Exam.AcademicYearId == ry2);
-            var classRaw = await classScoresQuery
-                .Select(sc => new { sc.StudentId, sc.Exam.Subject, sc.ScoreValue, sc.Exam.MaxScore })
-                .ToListAsync();
-            var gpas = classRaw.GroupBy(x => x.StudentId)
-                .Select(g => ReportCardRules.OverallGpa(
-                    ReportCardRules.BuildSubjectReports(g.Select(x => new ScoreEntry(x.Subject, x.ScoreValue, x.MaxScore)))))
-                .ToList();
-            rank = ReportCardRules.ComputeRank(gpa, gpas);
-        }
+        // ---------- Phase 4 §4: ارزیابی مرکزی (نمرات معتبر، معدل، رتبه، شفاف‌سازی سال) ----------
+        var evaluationResult = await evaluation.EvaluateAsync(student.Id, sid.Value, yearId);
 
         var model = new ReportCardViewModel
         {
             StudentId = student.Id,
-            YearId = resolvedYearId,
+            YearId = evaluationResult.YearId,
             SchoolName = school?.Name ?? "مدرسه",
             PrincipalName = school?.PrincipalName,
-            YearTitle = year?.Title ?? "سال تحصیلی",
+            YearTitle = evaluationResult.YearTitle ?? "سال تحصیلی",
             StudentName = student.FirstName + " " + student.LastName,
             FileNumber = student.FileNumber,
             ClassName = student.Classroom?.Name,
             GradeLevel = student.Classroom?.GradeLevel ?? 0,
-            Subjects = subjects,
-            Gpa = gpa,
-            Rank = rank,
-            ClassSize = classSize,
-            OverallPassed = subjects.Count > 0 && ReportCardRules.IsOverallPassed(gpa),
+            Subjects = evaluationResult.Subjects,
+            Gpa = evaluationResult.Gpa,
+            Rank = evaluationResult.Rank,
+            ClassSize = evaluationResult.ClassSize,
+            OverallPassed = evaluationResult.Gpa is double g && ReportCardRules.IsOverallPassed(g),
+            ReasonFa = evaluationResult.ReasonFa,
         };
 
         ViewData["Title"] = $"کارنامه {model.StudentName}";

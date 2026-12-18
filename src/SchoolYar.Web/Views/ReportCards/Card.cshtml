@@ -68,17 +68,41 @@
             <tfoot>
                 <tr>
                     <td><strong>معدل کل</strong></td>
-                    <td colspan="4"><strong>@Model.Gpa.ToString("0.##") از ۲۰</strong></td>
+                    <td colspan="4">
+                        @if (Model.Gpa is double gpaVal)
+                        {
+                            <strong>@gpaVal.ToString("0.##") از ۲۰</strong>
+                        }
+                        else
+                        {
+                            <strong class="text-muted">محاسبه نشده (نمرهٔ معتبری ثبت نشده است)</strong>
+                        }
+                    </td>
                 </tr>
             </tfoot>
         </table>
+        @if (!string.IsNullOrWhiteSpace(Model.ReasonFa))
+        {
+            <div class="alert alert-light border small mt-2 mb-0">
+                <i class="bi bi-info-circle"></i> @Model.ReasonFa
+            </div>
+        }
     </div>
 
     <div class="rc-footer">
         <div class="row">
             <div class="col-md-4">
                 <span class="rc-label">رتبه در کلاس</span>
-                <span>@(Model.Rank > 0 ? $"{Model.Rank} از {Model.ClassSize}" : "—")</span>
+                <span>
+                    @if (Model.Rank is int rankVal)
+                    {
+                        @($"{rankVal} از {Model.ClassSize}")
+                    }
+                    else
+                    {
+                        <span class="text-muted">محاسبه نشده</span>
+                    }
+                </span>
             </div>
             <div class="col-md-4">
                 <span class="rc-label">وضعیت کل</span>

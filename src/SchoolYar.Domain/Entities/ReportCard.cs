@@ -97,6 +97,33 @@ public static class ReportCardRules
         return better + 1;
     }
 
+    // ===================== Phase 4 §4: محاسبهٔ Aware از فقدان نمره =====================
+    // تفاوت «نمرهٔ صفر واقعی» با «فقدان نمرهٔ معتبر» — برای پرهیز از رتبه/معدل مصنوعی.
+
+    /// <summary>معدل کل با تشخیص فقدان: اگر هیچ درسی وجود نداشته باشد → null (محاسبه نشده).</summary>
+    public static double? OverallGpaOrNull(IEnumerable<SubjectReport> subjects)
+    {
+        var list = subjects.ToList();
+        return list.Count == 0 ? null : OverallGpa(list);
+    }
+
+    /// <summary>
+    /// رتبه با تشخیص فقدان: فقط بین دانش‌آموزان دارای نمرهٔ معتبر رتبه‌بندی می‌شود.
+    /// اگر معدل خودِ دانش‌آموز null (بدون نمرهٔ معتبر) باشد → null (رتبه محاسبه نشده).
+    /// </summary>
+    public static int? ComputeRankOrNull(double? gpa, IEnumerable<double?> allGpas)
+    {
+        if (gpa is null) return null; // فاقد نمرهٔ معتبر ⇒ رتبه محاسبه نشده
+        // فقط GPAهای معتبر (غیر null) در مبنای رتبه‌بندی لحاظ می‌شوند
+        var valid = allGpas.Where(v => v.HasValue).Select(v => v!.Value).ToList();
+        if (valid.Count == 0) return null;
+        var better = valid.Count(v => v > gpa.Value);
+        return better + 1;
+    }
+
+    /// <summary>آیا این معدل/رتبه برای نمایش است؟ (فقدان نمره ⇒ نه معدل، نه رتبه).</summary>
+    public static bool IsComputed(double? gpa) => gpa.HasValue;
+
     /// <summary>پذیرفته بودن یک درس (معدل درس ≥ نمره پذیرش).</summary>
     public static bool IsPassed(double subjectAverage) => subjectAverage >= PassMark;
 

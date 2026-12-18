@@ -60,7 +60,7 @@
                 <div class="d-flex justify-content-between border-bottom py-2 small">
                     <div>
                         <a href="/StudentPortal/Homework/@h.Id" class="text-decoration-none">@h.Title</a>
-                        <div class="text-muted">@h.Subject — @(h.DueAtUtc?.ToString("MM/dd") ?? "—")</div>
+                        <div class="text-muted">@h.Subject — @(h.DueAtUtc is DateTime dueD ? SchoolYar.Domain.Services.PersianDateHelper.ToJalaliDateTimeString(dueD) : "—")</div>
                     </div>
                     <span class="badge @SchoolYar.Domain.Entities.HomeworkRules.BadgeClass(h.Status) align-self-center">@h.StatusFa</span>
                 </div>

@@ -122,8 +122,8 @@
                 </tbody>
             </table>
         </div>
-        <div class="p-3 text-muted small">
-            <i class="bi bi-list-ol"></i> @Model.TotalCount صورت‌حساب — صفحه @Model.Page از @Math.Max(1, Model.TotalPages)
+        <div class="p-3">
+            <partial name="_Pager" />
         </div>
     }
 </div>

@@ -91,13 +91,40 @@ public class DevelopmentController(
                     .FirstOrDefaultAsync();
             }
 
+            // توضیح والد از دادهٔ واقعی رابطه استخراج می‌شود (Phase 4 §9 — بدون Hardcode نسبت)
+            var description = info.Description;
+            if (info.Role == AppRoles.Parent)
+            {
+                var guardian = await db.Guardians.IgnoreQueryFilters().AsNoTracking()
+                    .FirstOrDefaultAsync(g => g.UserId == user.Id && !g.IsDeleted);
+                if (guardian is not null)
+                {
+                    var link = await db.StudentGuardians.IgnoreQueryFilters().AsNoTracking()
+                        .Where(l => l.GuardianId == guardian.Id && !l.IsDeleted)
+                        .OrderByDescending(l => l.IsPrimary).ThenBy(l => l.ContactPriority)
+                        .Select(l => new { l.Relationship, l.StudentId }).FirstOrDefaultAsync();
+                    if (link is not null)
+                    {
+                        var relFa = link.Relationship.ToString() switch
+                        {
+                            "Father" => "پدر", "Mother" => "مادر", "Grandfather" => "پدربزرگ",
+                            "Grandmother" => "مادربزرگ", _ => "سرپرست",
+                        };
+                        var child = await db.Students.IgnoreQueryFilters().AsNoTracking()
+                            .Where(s => s.Id == link.StudentId && !s.IsDeleted)
+                            .Select(s => s.FirstName + " " + s.LastName).FirstOrDefaultAsync();
+                        description = $"سرپرست {child} ({relFa}) — رصد پیشرفت، نمرات و درخواست جلسه";
+                    }
+                }
+            }
+
             var (icon, color) = RoleAvatar(info.Role);
             accounts.Add(new DemoAccountRow
             {
                 UserName = info.UserName,
                 DisplayName = string.IsNullOrWhiteSpace(user.FullName) ? info.UserName : user.FullName!,
                 RoleFa = AppRoles.ToFa(info.Role),
-                Description = info.Description,
+                Description = description,
                 ActiveRole = info.Role,
                 SchoolName = schoolName,
                 ClassName = className,

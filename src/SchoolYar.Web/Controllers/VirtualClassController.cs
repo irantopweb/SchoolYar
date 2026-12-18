@@ -67,7 +67,15 @@ public class VirtualClassController(
             s.Status = VirtualSessionStatus.Ended;
             s.EndedAtUtc = DateTime.UtcNow;
         }
-        if (abandoned.Count > 0) await db.SaveChangesAsync();
+        if (abandoned.Count > 0)
+        {
+            await db.SaveChangesAsync();
+            // Phase 4 §12: رویداد تقویم جلسات رهاشدهٔ پایان‌یافته نیز لغو می‌شود
+            // تا به‌عنوان «رویداد آینده/فعال» نمایش داده نشوند (فیلتر تقویم فقط Planned را نشان می‌دهد).
+            foreach (var s in abandoned)
+                await calendarSync.SyncVirtualSessionAsync(s.SchoolId, s.Id,
+                    s.Title ?? "کلاس مجازی", s.ScheduledStartUtc, s.ScheduledEndUtc, false, "Student,Teacher");
+        }
 
         var query = db.VirtualClassSessions.IgnoreQueryFilters().Include(s => s.Classroom).AsNoTracking();
         var role = ActiveRole;
