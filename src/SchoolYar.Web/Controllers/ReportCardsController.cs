@@ -61,7 +61,9 @@ public class ReportCardsController(
         var school = await db.Schools.AsNoTracking().FirstOrDefaultAsync(s => s.SchoolId == sid);
 
         // ---------- Phase 4 §4: ارزیابی مرکزی (نمرات معتبر، معدل، رتبه، شفاف‌سازی سال) ----------
-        var evaluationResult = await evaluation.EvaluateAsync(student.Id, sid.Value, yearId);
+        // Phase 7.1 §0-3: اگر سال صریح ارسال نشده، از سال نمایشی کاربر (منبع مشترک) استفاده کن
+        var effectiveYear = yearId ?? await SchoolYar.Web.Services.AcademicYearContext.ResolveDisplayYearAsync(Request.Cookies, sid.Value, db);
+        var evaluationResult = await evaluation.EvaluateAsync(student.Id, sid.Value, effectiveYear);
 
         var model = new ReportCardViewModel
         {
@@ -88,10 +90,8 @@ public class ReportCardsController(
 
     private async Task FillYearOptionsAsync(Guid sid, Guid? selected)
     {
-        var currentYearId = await db.AcademicYears.AsNoTracking()
-            .Where(y => y.SchoolId == sid && y.IsCurrent)
-            .Select(y => (Guid?)y.Id).FirstOrDefaultAsync();
-        var effective = selected ?? currentYearId;
+        // Phase 7.1 §0-3: پیش‌فرض سال = سال نمایشی کاربر (کوکی ← در غیر این صورت سال جاری)، نه صرفاً سال جاری
+        var effective = selected ?? await SchoolYar.Web.Services.AcademicYearContext.ResolveDisplayYearAsync(Request.Cookies, sid, db);
 
         var years = await db.AcademicYears.AsNoTracking()
             .Where(y => y.SchoolId == sid)

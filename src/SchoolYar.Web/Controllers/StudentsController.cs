@@ -507,15 +507,9 @@ public class StudentsController(
 
         // ---------- Phase 6: معدل از سرویس محاسبه کارنامه + روند نمرات + آخرین نمرات ----------
         var sidForEval = SchoolId ?? student.SchoolId;
-        // Phase 6.2 §3: «سال نمایشی» انتخاب‌شده توسط کاربر (کوکی، تأییدشده نسبت به مدرسه) بر سالِ دانش‌آموز
-        // اولویت دارد تا معدل/نمودار/جدول با کارنامهٔ رسمی همان سال هم‌راستا باشند. اگر نمره‌ای برای سال
-        // انتخاب‌شده نباشد، سرویس GPA=null و دلیل فارسی برمی‌گرداند (اشاره به سالِ دارای نمره).
-        Guid? displayYearId = null;
-        var dyCookie = Request.Cookies["sy-display-year"];
-        if (Guid.TryParse(dyCookie, out var dyGuid) &&
-            await db.AcademicYears.IgnoreQueryFilters().AsNoTracking()
-                .AnyAsync(y => y.Id == dyGuid && y.SchoolId == sidForEval && !y.IsDeleted))
-            displayYearId = dyGuid;
+        // Phase 7.1 §0-3: سال نمایشی از منبع مشترک AcademicYearContext (کوکی کاربر ← در غیر این صورت سال جاری مدرسه)
+        // تا پرونده، کارنامه و سربرگ همواره یک سال را نشان دهند و معدل سال قبل جای سال انتخاب‌شده را نگیرد.
+        var displayYearId = await SchoolYar.Web.Services.AcademicYearContext.ResolveDisplayYearAsync(Request.Cookies, sidForEval, db);
         var evaluationResult = await evaluation.EvaluateAsync(id, sidForEval, displayYearId ?? student.AcademicYearId);
         ViewData["Gpa"] = evaluationResult.Gpa;              // double? — null یعنی «محاسبه نشده»
         ViewData["GpaReasonFa"] = evaluationResult.ReasonFa;

@@ -1,0 +1,93 @@
+@model List<SchoolYar.Web.Controllers.DocumentTypesController.DocumentTypeRow>
+@using Microsoft.AspNetCore.Mvc.Rendering
+@{
+    var categories = ViewData["Categories"] as IEnumerable<SelectListItem> ?? [];
+}
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+    <div>
+        <h5 class="mb-1"><i class="bi bi-folder-check"></i> انواع مدرک</h5>
+        <div class="text-muted small">انواع مدرک موردنیاز پرونده‌ها را تعریف کنید؛ چک‌لیست مدارک دانش‌آموز از همین‌جا ساخته می‌شود.</div>
+    </div>
+    <form method="post" asp-action="SeedStandardTemplates">
+        @Html.AntiForgeryToken()
+        <button class="btn btn-outline-primary btn-sm"><i class="bi bi-magic"></i> ایجاد الگوی استاندارد مدارک</button>
+    </form>
+</div>
+
+<div class="card-sy p-3 mb-3">
+    <h6 class="section-title"><i class="bi bi-plus-circle"></i> تعریف نوع مدرک جدید</h6>
+    <form method="post" asp-action="Create">
+        @Html.AntiForgeryToken()
+        <div class="row g-2">
+            <div class="col-md-4">
+                <label class="form-label small mb-1">عنوان مدرک<span class="required-star">*</span></label>
+                <input name="name" class="form-control form-control-sm" required maxlength="120" />
+            </div>
+            <div class="col-md-3">
+                <label class="form-label small mb-1">دسته</label>
+                <select name="category" class="form-select form-select-sm">
+                    @foreach (var c in categories)
+                    { <option value="@c.Value">@c.Text</option> }
+                </select>
+            </div>
+            <div class="col-md-2">
+                <label class="form-label small mb-1">کد (اختیاری)</label>
+                <input name="code" class="form-control form-control-sm" maxlength="40" />
+            </div>
+            <div class="col-md-1">
+                <label class="form-label small mb-1">حجم (MB)</label>
+                <input name="maxSizeMb" type="number" min="1" value="5" class="form-control form-control-sm" />
+            </div>
+            <div class="col-md-2 d-flex align-items-end">
+                <div class="form-check">
+                    <input class="form-check-input" type="checkbox" name="isRequired" value="true" />
+                    <label class="form-check-label small">الزامی</label>
+                </div>
+            </div>
+            <div class="col-12">
+                <label class="form-label small mb-1">توضیحات (اختیاری)</label>
+                <input name="description" class="form-control form-control-sm" maxlength="300" />
+            </div>
+        </div>
+        <button class="btn btn-primary btn-sm mt-2"><i class="bi bi-check2"></i> ثبت نوع مدرک</button>
+    </form>
+</div>
+
+<div class="card-sy p-3">
+    <h6 class="section-title"><i class="bi bi-list-check"></i> انواع مدرک تعریف‌شده</h6>
+    @if (Model.Count == 0)
+    {
+        <p class="text-muted small mb-0">هنوز نوع مدرکی تعریف نشده است. از فرم بالا یا دکمهٔ «الگوی استاندارد» استفاده کنید.</p>
+    }
+    else
+    {
+        <div class="table-responsive">
+            <table class="table-sy">
+                <thead><tr><th>عنوان</th><th>دسته</th><th>الزام</th><th>حجم مجاز</th><th>فرمت‌ها</th><th></th></tr></thead>
+                <tbody>
+                @foreach (var t in Model)
+                {
+                    <tr>
+                        <td>@t.Name @if (!string.IsNullOrEmpty(t.Code)) { <span class="text-muted small">(@t.Code)</span> }</td>
+                        <td>@t.CategoryFa</td>
+                        <td>
+                            @if (t.IsRequired)
+                            { <span class="badge status-danger">الزامی</span> }
+                            else
+                            { <span class="badge status-info">اختیاری</span> }
+                        </td>
+                        <td>@t.MaxSizeMb مگابایت</td>
+                        <td class="small text-muted">@(string.IsNullOrEmpty(t.AllowedExtensions) ? "پیش‌فرض سامانه" : t.AllowedExtensions)</td>
+                        <td>
+                            <form method="post" asp-action="Delete" asp-route-id="@t.Id" onsubmit="return confirm('آیا از حذف این نوع مدرک مطمئن هستید؟');">
+                                @Html.AntiForgeryToken()
+                                <button class="btn btn-sm btn-outline-danger" title="حذف"><i class="bi bi-trash"></i></button>
+                            </form>
+                        </td>
+                    </tr>
+                }
+                </tbody>
+            </table>
+        </div>
+    }
+</div>
