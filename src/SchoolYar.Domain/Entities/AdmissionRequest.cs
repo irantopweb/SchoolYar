@@ -3,15 +3,25 @@ using SchoolYar.Domain.Common;
 namespace SchoolYar.Domain.Entities;
 
 /// <summary>وضعیت‌های چرخه عمر درخواست پذیرش (ثبت‌نام).</summary>
+/// <remarks>
+/// شناسه‌های عددی وضعیت‌های قبلی (0 تا 6) حفظ شده‌اند تا دادهٔ موجود در دیتابیس بدون تغییر بماند.
+/// وضعیت‌های جدید Phase 7.1 §8 با مقادیر 7 به بالا اضافه شده‌اند.
+/// </remarks>
 public enum AdmissionStatus
 {
     Draft = 0,
     Submitted = 1,
     UnderReview = 2,
     DocumentsVerified = 3,
-    Approved = 4,
-    Enrolled = 5,
+    Approved = 4,          // پذیرفته‌شده (Accepted)
+    Enrolled = 5,          // ثبت‌نام نهایی
     Rejected = 6,
+    // ===== Phase 7.1 §8 — وضعیت‌های جدید گردش کار پذیرش =====
+    DocumentsIncomplete = 7,   // نقص مدارک
+    AssessmentPending = 8,     // در انتظار ارزیابی/مصاحبه
+    Waitlisted = 9,            // لیست انتظار
+    ReadyForEnrollment = 10,   // آماده ثبت‌نام
+    Withdrawn = 11,            // انصراف‌شده
 }
 
 /// <summary>
@@ -54,12 +64,17 @@ public static class AdmissionWorkflow
     private static readonly Dictionary<AdmissionStatus, AdmissionStatus[]> Allowed = new()
     {
         [AdmissionStatus.Draft] = new[] { AdmissionStatus.Submitted, AdmissionStatus.Rejected },
-        [AdmissionStatus.Submitted] = new[] { AdmissionStatus.UnderReview, AdmissionStatus.Rejected },
-        [AdmissionStatus.UnderReview] = new[] { AdmissionStatus.DocumentsVerified, AdmissionStatus.Rejected },
-        [AdmissionStatus.DocumentsVerified] = new[] { AdmissionStatus.Approved, AdmissionStatus.Rejected },
-        [AdmissionStatus.Approved] = new[] { AdmissionStatus.Enrolled },
+        [AdmissionStatus.Submitted] = new[] { AdmissionStatus.UnderReview, AdmissionStatus.DocumentsIncomplete, AdmissionStatus.Rejected, AdmissionStatus.Withdrawn },
+        [AdmissionStatus.UnderReview] = new[] { AdmissionStatus.DocumentsIncomplete, AdmissionStatus.DocumentsVerified, AdmissionStatus.AssessmentPending, AdmissionStatus.Rejected, AdmissionStatus.Withdrawn },
+        [AdmissionStatus.DocumentsIncomplete] = new[] { AdmissionStatus.DocumentsVerified, AdmissionStatus.UnderReview, AdmissionStatus.Rejected, AdmissionStatus.Withdrawn },
+        [AdmissionStatus.DocumentsVerified] = new[] { AdmissionStatus.AssessmentPending, AdmissionStatus.Approved, AdmissionStatus.Rejected, AdmissionStatus.Withdrawn },
+        [AdmissionStatus.AssessmentPending] = new[] { AdmissionStatus.Approved, AdmissionStatus.Waitlisted, AdmissionStatus.Rejected, AdmissionStatus.Withdrawn },
+        [AdmissionStatus.Waitlisted] = new[] { AdmissionStatus.Approved, AdmissionStatus.ReadyForEnrollment, AdmissionStatus.Rejected, AdmissionStatus.Withdrawn },
+        [AdmissionStatus.Approved] = new[] { AdmissionStatus.ReadyForEnrollment, AdmissionStatus.Enrolled, AdmissionStatus.Rejected, AdmissionStatus.Withdrawn },
+        [AdmissionStatus.ReadyForEnrollment] = new[] { AdmissionStatus.Enrolled, AdmissionStatus.Waitlisted, AdmissionStatus.Rejected },
         [AdmissionStatus.Enrolled] = Array.Empty<AdmissionStatus>(),
         [AdmissionStatus.Rejected] = Array.Empty<AdmissionStatus>(),
+        [AdmissionStatus.Withdrawn] = Array.Empty<AdmissionStatus>(),
     };
 
     public static bool CanTransition(AdmissionStatus from, AdmissionStatus to)
@@ -100,6 +115,11 @@ public static class AdmissionWorkflow
         AdmissionStatus.Approved => "پذیرفته‌شده",
         AdmissionStatus.Enrolled => "ثبت‌نام نهایی",
         AdmissionStatus.Rejected => "رد شده",
+        AdmissionStatus.DocumentsIncomplete => "نقص مدارک",
+        AdmissionStatus.AssessmentPending => "در انتظار ارزیابی",
+        AdmissionStatus.Waitlisted => "لیست انتظار",
+        AdmissionStatus.ReadyForEnrollment => "آماده ثبت‌نام",
+        AdmissionStatus.Withdrawn => "انصراف‌شده",
         _ => status.ToString(),
     };
 }
