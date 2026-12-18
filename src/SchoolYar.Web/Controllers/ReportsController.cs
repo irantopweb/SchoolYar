@@ -456,6 +456,9 @@ public class ReportsController(
         StudentStatus.Transferred => "منتقل‌شده",
         StudentStatus.Graduated => "فارغ‌التحصیل",
         StudentStatus.Withdrawn => "انصراف",
+        StudentStatus.Deceased => "فوت‌شده",
+        StudentStatus.DroppedOut => "ترک تحصیل",
+        StudentStatus.Archived => "بایگانی‌شده",
         _ => s.ToString(),
     };
 

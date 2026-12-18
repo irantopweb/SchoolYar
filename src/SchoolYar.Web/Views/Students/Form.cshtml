@@ -194,6 +194,14 @@
                     <div class="col-md-3">
                         <label asp-for="EnrollmentDateJalali" class="form-label">تاریخ ثبت‌نام (شمسی)</label>
                         <input asp-for="EnrollmentDateJalali" class="form-control" data-pdatepicker placeholder="1404-09-25" />
+                    </div>
+                    <div class="col-md-6">
+                        <label asp-for="PreviousSchool" class="form-label">مدرسهٔ قبلی</label>
+                        <input asp-for="PreviousSchool" class="form-control" maxlength="200" placeholder="سوابق آموزشی — مدرسهٔ قبلی (اختیاری)" />
+                    </div>
+                </div>
+            </div>
+
             <div class="card-sy p-3 mb-3">
                 <h6 class="section-title"><i class="bi bi-folder"></i> مدارک و مستندات</h6>
                 @if (isEdit)

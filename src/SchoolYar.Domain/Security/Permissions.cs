@@ -21,6 +21,10 @@ public static class Permissions
     public const string StudentDelete = "student.delete";
     public const string StudentExport = "student.export";
     public const string StudentSensitiveView = "student.sensitive.view";
+    /// <summary>مشاهده سوابق انضباطی/تشویقی دانش‌آموز (Phase 6 §7).</summary>
+    public const string StudentDisciplineView = "student.discipline.view";
+    /// <summary>ثبت/پیگیری/بستن سوابق انضباطی/تشویقی دانش‌آموز (Phase 6 §7).</summary>
+    public const string StudentDisciplineManage = "student.discipline.manage";
 
     // والدین
     public const string GuardianView = "guardian.view";
@@ -85,6 +89,7 @@ public static class Permissions
         [
             SchoolManage, AcademicYearManage, UserManage, RoleAssign, ErrorPanelView, AuditView, ScheduleManage, ScheduleView,
             StudentView, StudentCreate, StudentEdit, StudentDelete, StudentExport, StudentSensitiveView,
+            StudentDisciplineView, StudentDisciplineManage,
             GuardianView, GuardianCreate, GuardianEdit, GuardianDelete,
             ClassroomView, ClassroomManage,
             AdmissionView, AdmissionCreate, AdmissionProcess,
@@ -98,6 +103,7 @@ public static class Permissions
         [
             SchoolManage, AcademicYearManage, AuditView, ScheduleManage, ScheduleView,
             StudentView, StudentCreate, StudentEdit, StudentExport, StudentSensitiveView,
+            StudentDisciplineView, StudentDisciplineManage,
             GuardianView, GuardianCreate, GuardianEdit,
             ClassroomView, ClassroomManage,
             AdmissionView, AdmissionCreate, AdmissionProcess,
@@ -122,6 +128,7 @@ public static class Permissions
         [
             StudentView, GuardianView, ClassroomView, AttendanceView,
             DocumentView, CalendarView,
+            StudentDisciplineView, StudentDisciplineManage,
         ],
         [AppRoles.Teacher] =
         [
@@ -132,6 +139,7 @@ public static class Permissions
         [
             StudentView, StudentSensitiveView, GuardianView, AttendanceView,
             DocumentView, CalendarView,
+            StudentDisciplineView,
         ],
         [AppRoles.FinancialOfficer] =
         [

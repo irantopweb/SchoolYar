@@ -23,6 +23,12 @@ public class ListQueryParameters
     public int Page { get; set; } = 1;
     public int PageSize { get; set; } = 25;
     public string? Status { get; set; }
+    // فیلترهای Phase 6 (فهرست دانش‌آموزان) — اختیاری و قابل حفظ در ناوبری.
+    public string? YearId { get; set; }
+    public string? Grade { get; set; }
+    public string? ClassroomId { get; set; }
+    public string? Gender { get; set; }
+    public string? FileComplete { get; set; }
 
     public Dictionary<string, string?> ToRouteValues()
     {
@@ -33,6 +39,11 @@ public class ListQueryParameters
         if (Page > 1) dict["page"] = Page.ToString();
         if (PageSize != 25) dict["pageSize"] = PageSize.ToString();
         if (!string.IsNullOrWhiteSpace(Status)) dict["status"] = Status;
+        if (!string.IsNullOrWhiteSpace(YearId)) dict["yearId"] = YearId;
+        if (!string.IsNullOrWhiteSpace(Grade)) dict["grade"] = Grade;
+        if (!string.IsNullOrWhiteSpace(ClassroomId)) dict["classroomId"] = ClassroomId;
+        if (!string.IsNullOrWhiteSpace(Gender)) dict["gender"] = Gender;
+        if (!string.IsNullOrWhiteSpace(FileComplete)) dict["fileComplete"] = FileComplete;
         return dict;
     }
 }

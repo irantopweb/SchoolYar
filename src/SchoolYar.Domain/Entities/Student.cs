@@ -16,6 +16,10 @@ public enum StudentStatus
     Deceased = 4,
     /// <summary>انصراف</summary>
     Withdrawn = 5,
+    /// <summary>ترک تحصیل (Phase 6)</summary>
+    DroppedOut = 6,
+    /// <summary>بایگانی‌شده (Phase 6)</summary>
+    Archived = 7,
 }
 
 public enum Gender
@@ -62,6 +66,8 @@ public class Student : AuditableEntity, ISchoolScoped
     public string? EmergencyContactRelationship { get; set; }
     /// <summary>تاریخ ثبت‌نام جاری (روز تقویمی).</summary>
     public DateTime? EnrollmentDate { get; set; }
+    /// <summary>مدرسه قبلی (Phase 6 — سوابق آموزشی)</summary>
+    public string? PreviousSchool { get; set; }
     /// <summary>توضیحات ضروری پرونده.</summary>
     public string? Notes { get; set; }
     /// <summary>لینک به حساب کاربری دانش‌آموز (ورود به پنل دانش‌آموز).</summary>

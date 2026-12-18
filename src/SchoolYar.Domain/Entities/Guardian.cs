@@ -8,6 +8,10 @@ public enum GuardianRelationship
     Mother = 1,
     Grandfather = 2,
     Grandmother = 3,
+    /// <summary>قیم قانونی (Phase 6)</summary>
+    LegalGuardian = 5,
+    /// <summary>سرپرست (Phase 6)</summary>
+    Custodian = 6,
     Other = 4,
 }
 

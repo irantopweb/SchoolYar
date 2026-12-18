@@ -26,6 +26,10 @@ public enum DocumentValidationStatus
     Approved = 1,
     /// <summary>رد شده (با اعلام نقص)</summary>
     Rejected = 2,
+    /// <summary>نیازمند اصلاح (Phase 6)</summary>
+    NeedsCorrection = 3,
+    /// <summary>معاف از ارائه (Phase 6 — در درصد تکمیل اثر ندارد)</summary>
+    Exempt = 4,
 }
 
 /// <summary>قواعد خالص اعتبارسنجی فایل (قابل تست بدون EF/HTTP).</summary>
@@ -52,6 +56,8 @@ public static class DocumentRules
     {
         DocumentValidationStatus.Approved => "status-active",
         DocumentValidationStatus.Rejected => "status-danger",
+        DocumentValidationStatus.NeedsCorrection => "status-pending",
+        DocumentValidationStatus.Exempt => "status-info",
         _ => "status-pending",
     };
 
@@ -72,6 +78,8 @@ public static class DocumentRules
     {
         DocumentValidationStatus.Approved => "تأیید شده",
         DocumentValidationStatus.Rejected => "رد شده",
+        DocumentValidationStatus.NeedsCorrection => "نیازمند اصلاح",
+        DocumentValidationStatus.Exempt => "معاف از ارائه",
         _ => "در انتظار بررسی",
     };
 }

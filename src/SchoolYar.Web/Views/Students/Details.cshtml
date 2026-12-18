@@ -6,10 +6,18 @@
 @{
     var student = Model.Student;
     var completion = ViewData["Completion"] is int c ? c : 0;
-    var average = ViewData["Average"] is decimal av ? av : 0m;
+    var gpa = ViewData["Gpa"] is double gpv ? gpv : (double?)null;
+    var gpaReason = ViewData["GpaReasonFa"] as string;
+    var hasValidScores = ViewData["HasValidScores"] is bool hvs && hvs;
     var attRate = ViewData["AttendanceRate"] is double ar ? ar : 0d;
     var pendingHw = ViewData["PendingHomework"] is int ph ? ph : 0;
+    var overdueHw = ViewData["OverdueHomework"] is int oh ? oh : 0;
     var vcUpcoming = ViewData["VirtualUpcoming"] is int vu ? vu : 0;
+    var canFinance2 = ViewData["CanFinance"] is bool cf2 && cf2;
+    var tuitionBalance = ViewData["TuitionBalance"] is decimal tb ? tb : (decimal?)null;
+    var gradeTrend = ViewData["GradeTrend"] as List<SchoolYar.Web.ViewModels.GradeTrendPoint> ?? [];
+    var latestGrades = ViewData["LatestGrades"] as List<SchoolYar.Web.ViewModels.LatestGradeRow> ?? [];
+    var activities = ViewData["Activities"] as List<SchoolYar.Web.ViewModels.StudentActivityItem> ?? [];
     var userIdRaw = User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value;
     var activeRole = User.FindFirst("active_role")?.Value ?? "";
     HashSet<string> perms = [];
@@ -36,6 +44,9 @@
         ("virtual", "کلاس‌های مجازی", "bi-camera-video", true),
         ("documents", "مدارک", "bi-folder", true),
     };
+    // Phase 6 §7: تب‌های حساس فقط با مجوز مناسب
+    if (Can(Permissions.StudentSensitiveView)) tabs.Add(("health", "اطلاعات سلامت", "bi-heart-pulse", true));
+    if (Can(Permissions.StudentDisciplineView) || Can(Permissions.StudentDisciplineManage)) tabs.Add(("discipline", "انضباط و تشویق", "bi-shield-exclamation", true));
     if (canFinance) tabs.Add(("finance", "وضعیت مالی", "bi-cash-coin", true));
     tabs.Add(("history", "تاریخچه تغییرات", "bi-list-ul", false));
 }
@@ -59,45 +70,94 @@
                 </div>
             </div>
         </div>
-        <div class="profile-actions d-flex flex-column gap-1">
+        <div class="profile-actions d-flex flex-wrap gap-1 align-items-start">
             @if (canEdit)
             {
                 <a href="@Url.Action("Edit", "Students", new { id = student.Id })" class="btn btn-primary btn-sm"><i class="bi bi-pencil"></i> ویرایش</a>
             }
-            <a href="/Reports/StudentProfilePdf/@student.Id" target="_blank" class="btn btn-outline-primary btn-sm"><i class="bi bi-file-pdf"></i> پروندهٔ کامل (PDF)</a>
-            <a href="/Reports/StudentSummaryPdf/@student.Id" target="_blank" class="btn btn-outline-primary btn-sm"><i class="bi bi-file-earmark-text"></i> خلاصهٔ پرونده</a>
-            <a href="/Reports/StudentCardPdf/@student.Id" target="_blank" class="btn btn-outline-primary btn-sm"><i class="bi bi-qr-code"></i> صدور کارت</a>
-            <a href="/Reports/ReportCardPdf/@student.Id" target="_blank" class="btn btn-outline-primary btn-sm"><i class="bi bi-award"></i> کارنامه</a>
-            <a href="/Reports/EnrollmentFormPdf/@student.Id" target="_blank" class="btn btn-outline-primary btn-sm"><i class="bi bi-clipboard-plus"></i> فرم ثبت‌نام</a>
-            <a href="/Reports/CertificatePdf/@student.Id" target="_blank" class="btn btn-outline-primary btn-sm"><i class="bi bi-patch-check"></i> گواهی اشتغال</a>
             <button type="button" class="btn btn-outline-secondary btn-sm" onclick="window.print()"><i class="bi bi-printer"></i> چاپ</button>
+            <div class="btn-group btn-group-sm">
+                <button type="button" class="btn btn-outline-primary dropdown-toggle" data-bs-toggle="dropdown" aria-expanded="false"><i class="bi bi-file-earmark-pdf"></i> اسناد</button>
+                <ul class="dropdown-menu dropdown-menu-start">
+                    <li><a class="dropdown-item" href="/Reports/StudentProfilePdf/@student.Id" target="_blank"><i class="bi bi-file-earmark-pdf"></i> پروندهٔ کامل</a></li>
+                    <li><a class="dropdown-item" href="/Reports/StudentSummaryPdf/@student.Id" target="_blank"><i class="bi bi-file-earmark-text"></i> خلاصهٔ پرونده</a></li>
+                    <li><a class="dropdown-item" href="/Reports/StudentCardPdf/@student.Id" target="_blank"><i class="bi bi-qr-code"></i> کارت دانش‌آموزی</a></li>
+                    <li><a class="dropdown-item" href="/Reports/EnrollmentFormPdf/@student.Id" target="_blank"><i class="bi bi-clipboard-plus"></i> فرم ثبت‌نام</a></li>
+                    <li><a class="dropdown-item" href="/Reports/CertificatePdf/@student.Id" target="_blank"><i class="bi bi-patch-check"></i> گواهی اشتغال به تحصیل</a></li>
+                    <li><a class="dropdown-item" href="/Reports/ReportCardPdf/@student.Id" target="_blank"><i class="bi bi-award"></i> کارنامه</a></li>
+                    <li><a class="dropdown-item" href="/Reports/AttendanceReportPdf/@student.Id" target="_blank"><i class="bi bi-calendar-check"></i> گزارش حضور و غیاب</a></li>
+                    @if (canFinance)
+                    {
+                        <li><a class="dropdown-item" href="/Finance?studentId=@student.Id"><i class="bi bi-cash-coin"></i> گزارش مالی</a></li>
+                    }
+                </ul>
+            </div>
         </div>
     </div>
 </div>
 <div class="row g-3 mb-3 stat-cards">
     <div class="col-6 col-lg-3">
-        <div class="card-sy p-3 stat-card">
-            <div class="stat-value">@(average == 0m ? "—" : average.ToString("0.##"))</div>
-            <div class="stat-label"><i class="bi bi-graph-up"></i> معدل (از ۲۰)</div>
-        </div>
+        <button type="button" class="card-sy p-3 stat-card stat-drill w-100 border-0 text-start" onclick="loadTab('grades', document.querySelector('[data-tab=grades]'))" title="مشاهده نمرات">
+            <div class="d-flex align-items-center gap-2">
+                <div class="stat-icon icon-teal"><i class="bi bi-mortarboard"></i></div>
+                <div class="min-w-0">
+                    <div class="stat-value">@(gpa.HasValue ? gpa.Value.ToString("0.##") : "نامشخص")</div>
+                    <div class="stat-label">معدل (از ۲۰)@(hasValidScores ? "" : " — محاسبه نشده")</div>
+                </div>
+            </div>
+            @if (!gpa.HasValue && !string.IsNullOrEmpty(gpaReason))
+            { <div class="text-muted mt-1" style="font-size:.68rem">@gpaReason</div> }
+        </button>
     </div>
     <div class="col-6 col-lg-3">
-        <div class="card-sy p-3 stat-card">
-            <div class="stat-value">@attRate.ToString("0.1")٪</div>
-            <div class="stat-label"><i class="bi bi-calendar-check"></i> نرخ حضور</div>
-        </div>
+        <button type="button" class="card-sy p-3 stat-card stat-drill w-100 border-0 text-start" onclick="loadTab('attendance', document.querySelector('[data-tab=attendance]'))" title="مشاهده حضور و غیاب">
+            <div class="d-flex align-items-center gap-2">
+                <div class="stat-icon icon-green"><i class="bi bi-calendar-check"></i></div>
+                <div class="min-w-0">
+                    <div class="stat-value">@attRate.ToString("0.#")٪</div>
+                    <div class="stat-label">درصد حضور (بر اساس جلسات ثبت‌شده)</div>
+                </div>
+            </div>
+        </button>
     </div>
     <div class="col-6 col-lg-3">
-        <div class="card-sy p-3 stat-card">
-            <div class="stat-value">@pendingHw</div>
-            <div class="stat-label"><i class="bi bi-journal-text"></i> تکلیف در انتظار</div>
-        </div>
+        <button type="button" class="card-sy p-3 stat-card stat-drill w-100 border-0 text-start" onclick="loadTab('homework', document.querySelector('[data-tab=homework]'))" title="مشاهده تکالیف">
+            <div class="d-flex align-items-center gap-2">
+                <div class="stat-icon icon-amber"><i class="bi bi-journal-text"></i></div>
+                <div class="min-w-0">
+                    <div class="stat-value">@pendingHw.ToString("#,0")</div>
+                    <div class="stat-label">تکالیف باز</div>
+                </div>
+            </div>
+            @if (overdueHw > 0)
+            { <div class="text-danger mt-1" style="font-size:.68rem"><i class="bi bi-exclamation-circle"></i> @overdueHw مورد معوق (گذشته از مهلت)</div> }
+        </button>
     </div>
     <div class="col-6 col-lg-3">
-        <div class="card-sy p-3 stat-card">
-            <div class="stat-value">@vcUpcoming</div>
-            <div class="stat-label"><i class="bi bi-camera-video"></i> کلاس مجازی پیش‌رو</div>
-        </div>
+        @if (canFinance2)
+        {
+            <button type="button" class="card-sy p-3 stat-card stat-drill w-100 border-0 text-start" onclick="loadTab('finance', document.querySelector('[data-tab=finance]'))" title="مشاهده امور مالی">
+                <div class="d-flex align-items-center gap-2">
+                    <div class="stat-icon icon-purple"><i class="bi bi-cash-stack"></i></div>
+                    <div class="min-w-0">
+                        <div class="stat-value">@(tuitionBalance.HasValue ? tuitionBalance.Value.ToString("#,0") : "۰")</div>
+                        <div class="stat-label">مانده شهریه (ریال)</div>
+                    </div>
+                </div>
+            </button>
+        }
+        else
+        {
+            <div class="card-sy p-3 stat-card w-100">
+                <div class="d-flex align-items-center gap-2">
+                    <div class="stat-icon"><i class="bi bi-cash-stack"></i></div>
+                    <div class="min-w-0">
+                        <div class="stat-value text-muted">—</div>
+                        <div class="stat-label">مانده شهریه (بدون مجوز مالی)</div>
+                    </div>
+                </div>
+            </div>
+        }
     </div>
 </div>
 
@@ -115,38 +175,79 @@
     </ul>
     <div class="tab-content p-3" id="profileTabContent">
 
-        <!-- نمای کلی (سرور) -->
+        <!-- نمای کلی (سرور) — Phase 6: نمودار روند + آخرین نمرات + تایم‌لاین فعالیت‌ها -->
         <div class="tab-pane fade show active" data-pane="overview">
             <div class="row g-3">
-                <div class="col-md-6">
-                    <h6 class="section-title"><i class="bi bi-info-circle"></i> خلاصه وضعیت</h6>
-                    <ul class="list-unstyled small mb-0">
-                        <li class="border-bottom py-1">نام کامل: <strong>@student.FirstName @student.LastName</strong></li>
-                        <li class="border-bottom py-1">شماره پرونده: @student.FileNumber</li>
-                        <li class="border-bottom py-1">کلاس: @(student.Classroom?.Name ?? "—")</li>
-                        <li class="border-bottom py-1">سال تحصیلی: @(student.AcademicYear?.Title ?? "—")</li>
-                        <li class="border-bottom py-1">تاریخ ثبت‌نام: @(student.EnrollmentDate is DateTime ed ? PersianDateHelper.ToJalaliString(ed) : "—")</li>
-                        <li class="py-1">تکمیل پرونده: <strong>@completion٪</strong></li>
-                    </ul>
+                <div class="col-12 col-lg-7">
+                    <div class="card-sy p-3 h-100">
+                        <div class="dash-card-title"><i class="bi bi-graph-up-arrow"></i> روند نمرات</div>
+                        @if (gradeTrend.Count == 0)
+                        {
+                            <div class="empty-state-sm py-4"><i class="bi bi-graph-up"></i>
+                                نمره‌ای برای نمایش روند ثبت نشده است.<br /><span class="small">ماه‌های بدون نمره به‌صورت صفر محاسبه نمی‌شوند.</span>
+                            </div>
+                        }
+                        else
+                        {
+                            <div class="chart-box"><canvas id="gradeTrendChart"></canvas></div>
+                            <div class="text-muted small mt-1" style="font-size:.68rem">میانگین درصد نمرات در هر ماه شمسی (مهر تا شهریور). ماه بدون نمره نمایش داده نمی‌شود.</div>
+                        }
+                    </div>
                 </div>
-                <div class="col-md-6">
-                    <h6 class="section-title"><i class="bi bi-clock-history"></i> فعالیت‌های اخیر</h6>
-                    @if (Model.AuditHistory.Count == 0)
-                    {
-                        <p class="text-muted small mb-0">رویدادی ثبت نشده است.</p>
-                    }
-                    else
-                    {
-                        <ul class="timeline small mb-0 ps-3">
-                            @foreach (var h in Model.AuditHistory.Take(8))
-                            {
-                                <li class="border-bottom py-1">
-                                    <strong>@h.Action</strong> — @PersianDateHelper.ToJalaliDateTimeString(h.OccurredAt)
-                                    @if (!string.IsNullOrWhiteSpace(h.SummaryFa)) { <div class="text-muted">@h.SummaryFa</div> }
-                                </li>
-                            }
-                        </ul>
-                    }
+                <div class="col-12 col-lg-5">
+                    <div class="card-sy p-3 h-100">
+                        <div class="dash-card-title"><i class="bi bi-table"></i> آخرین نمرات</div>
+                        @if (latestGrades.Count == 0)
+                        {
+                            <div class="empty-state-sm py-4"><i class="bi bi-pencil"></i> نمره‌ای ثبت نشده است.</div>
+                        }
+                        else
+                        {
+                            <div class="table-responsive">
+                                <table class="table-sy">
+                                    <thead><tr><th>درس</th><th>ارزشیابی</th><th>نمره</th><th>تاریخ</th></tr></thead>
+                                    <tbody>
+                                    @foreach (var g in latestGrades)
+                                    {
+                                        <tr>
+                                            <td>@g.Subject</td>
+                                            <td class="small clamp-1">@g.ExamTitle <span class="text-muted">(@g.TypeFa)</span></td>
+                                            <td class="fw-semibold text-nowrap">@g.Score.ToString("0.##") / @g.Max.ToString("0.##")</td>
+                                            <td class="small text-nowrap">@g.DateJalali</td>
+                                        </tr>
+                                    }
+                                    </tbody>
+                                </table>
+                            </div>
+                        }
+                    </div>
+                </div>
+                <div class="col-12">
+                    <div class="card-sy p-3">
+                        <div class="dash-card-title"><i class="bi bi-clock-history"></i> فعالیت‌های اخیر</div>
+                        @if (activities.Count == 0)
+                        {
+                            <div class="empty-state-sm py-3"><i class="bi bi-activity"></i> فعالیتی ثبت نشده است.</div>
+                        }
+                        else
+                        {
+                            <ul class="today-timeline">
+                                @foreach (var a in activities)
+                                {
+                                    <li class="tl-item">
+                                        <span class="tl-time">@PersianDateHelper.ToJalaliString(a.Date)</span>
+                                        <span class="tl-dot"></span>
+                                        <span class="tl-body min-w-0">
+                                            <a href="@a.Url">
+                                                <span class="tl-title d-block clamp-1"><i class="bi @a.Icon"></i> @a.Title</span>
+                                                <span class="tl-meta d-block clamp-1">@a.Description@(string.IsNullOrEmpty(a.Detail) ? "" : " — " + a.Detail)</span>
+                                            </a>
+                                        </span>
+                                    </li>
+                                }
+                            </ul>
+                        }
+                    </div>
                 </div>
             </div>
         </div>
@@ -162,6 +263,7 @@
                         <dt class="col-5">کد ملی</dt><dd class="col-7">@(student.NationalId ?? "—")</dd>
                         <dt class="col-5">تاریخ تولد</dt><dd class="col-7">@PersianDateHelper.ToJalaliString(student.BirthDate)</dd>
                         <dt class="col-5">شناسنامه</dt><dd class="col-7">@(student.BirthCertificateNumber ?? "—")</dd>
+                        <dt class="col-5">مدرسهٔ قبلی</dt><dd class="col-7">@(student.PreviousSchool ?? "—")</dd>
                         <dt class="col-5">تابعیت</dt><dd class="col-7">@student.Citizenship</dd>
                     </dl>
                 </div>
@@ -250,15 +352,23 @@
 }
 
 @section Scripts {
+    <script src="~/lib/chartjs/chart.umd.js"></script>
     <script>
         (function () {
             var host = document.getElementById('lazyPane');
             var cache = {};
+            var studentId = '@student.Id';
             window.loadTab = function (key, btn) {
                 document.querySelectorAll('#profileTabs .nav-link').forEach(function (b) { b.classList.remove('active'); });
-                btn.classList.add('active');
+                if (btn) btn.classList.add('active');
                 document.querySelectorAll('#profileTabContent .tab-pane').forEach(function (p) { p.classList.remove('show', 'active'); });
-                var isLazy = btn.getAttribute('data-lazy') === 'true';
+                // حفظ تب انتخاب‌شده در URL (قابل بازیابی پس از Refresh) — Phase 6
+                try {
+                    var url = new URL(window.location.href);
+                    url.searchParams.set('tab', key);
+                    window.history.replaceState(null, '', url.toString());
+                } catch (e) { /* ignore */ }
+                var isLazy = btn && btn.getAttribute('data-lazy') === 'true';
                 if (!isLazy) {
                     var pane = document.querySelector('[data-pane="' + key + '"]');
                     if (pane) { pane.classList.add('show', 'active'); }
@@ -267,7 +377,7 @@
                 host.classList.add('show', 'active');
                 if (cache[key]) { host.innerHTML = cache[key]; return; }
                 host.innerHTML = '<div class="lazy-loading"><span class="spinner-border spinner-border-sm"></span> در حال بارگذاری…</div>';
-                fetch('/Students/TabContent/@student.Id/' + encodeURIComponent(key), { headers: { 'X-Requested-With': 'XMLHttpRequest' } })
+                fetch('/Students/TabContent/' + studentId + '/' + encodeURIComponent(key), { headers: { 'X-Requested-With': 'XMLHttpRequest' } })
                     .then(function (r) {
                         if (!r.ok) throw new Error('status ' + r.status);
                         return r.text();
@@ -280,6 +390,55 @@
                         host.innerHTML = '<div class="alert alert-danger small mb-0">بارگذاری این بخش ممکن نبود؛ لطفاً دوباره تلاش کنید.</div>';
                     });
             };
+            // فعال‌سازی تب ذخیره‌شده در URL هنگام بارگذاری
+            try {
+                var initial = new URL(window.location.href).searchParams.get('tab');
+                if (initial) {
+                    var btn = document.querySelector('#profileTabs .nav-link[data-tab="' + initial + '"]');
+                    if (btn) { window.loadTab(initial, btn); }
+                }
+            } catch (e) { /* ignore */ }
+        })();
+
+        // نمودار روند نمرات (Phase 6) — ماه‌های شمسی، Tooltip فارسی، بدون صفر مصنوعی
+        (function () {
+            var canvas = document.getElementById('gradeTrendChart');
+            if (!canvas) return;
+            var data = @Html.Raw(System.Text.Json.JsonSerializer.Serialize(gradeTrend.Select(g => new { g.MonthFa, g.Avg })));
+            var isDark = document.documentElement.getAttribute('data-bs-theme') === 'dark';
+            Chart.defaults.font.family = 'Vazirmatn';
+            var toFa = (window.SY && window.SY.toPersianDigits) || ((s) => String(s).replace(/[0-9]/g, (d) => String.fromCodePoint(0x06F0 + (d.charCodeAt(0) - 48))));
+            var axisColor = isDark ? '#9fb0c3' : '#64748B';
+            new Chart(canvas, {
+                type: 'line',
+                data: {
+                    labels: data.map(function (d) { return d.MonthFa; }),
+                    datasets: [{
+                        label: 'میانگین درصد',
+                        data: data.map(function (d) { return d.Avg; }),
+                        borderColor: '#009688',
+                        backgroundColor: isDark ? 'rgba(38,166,154,0.15)' : 'rgba(0,150,136,0.12)',
+                        fill: true,
+                        tension: 0.35,
+                        pointRadius: 4,
+                        pointBackgroundColor: '#009688',
+                        spanGaps: true,
+                    }],
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: {
+                        legend: { display: false },
+                        tooltip: { callbacks: { label: function (ctx) { return 'میانگین: ' + toFa(ctx.parsed.y) + '٪'; } } }
+                    },
+                    scales: {
+                        y: { min: 0, max: 100, ticks: { color: axisColor, callback: function (v) { return toFa(v) + '٪'; } }, grid: { color: isDark ? '#2c3a4d' : '#E2E8F0' } },
+                        x: { ticks: { color: axisColor }, grid: { display: false } },
+                    },
+                },
+            });
+            if (document.fonts && document.fonts.ready) document.fonts.ready.then(function () { /* re-render */ });
         })();
     </script>
 }

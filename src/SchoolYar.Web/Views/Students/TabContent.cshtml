@@ -222,6 +222,183 @@
             </table>
         }
     }
+    else if (Model.Tab == "health")
+    {
+        <h6 class="section-title"><i class="bi bi-heart-pulse"></i> اطلاعات سلامت
+            <span class="badge status-danger">دادهٔ حساس</span></h6>
+        @if (Model.Health is null)
+        {
+            <p class="text-muted small">رکورد سلامتیتی برای این دانش‌آموز ثبت نشده است.</p>
+        }
+        else
+        {
+            <dl class="row small mb-2">
+                <dt class="col-4">حساسیت‌های اعلام‌شده</dt>
+                <dd class="col-8">@(Model.Health.AllergiesOrSensitivities ?? "—")</dd>
+                <dt class="col-4">محدودیت فعالیت بدنی</dt>
+                <dd class="col-8">@(Model.Health.PhysicalActivityLimitations ?? "—")</dd>
+                <dt class="col-4">شرایط نیازمند توجه</dt>
+                <dd class="col-8">@(Model.Health.ConditionsRequiringAttention ?? "—")</dd>
+                <dt class="col-4">دستورالعمل اضطراری</dt>
+                <dd class="col-8">@(Model.Health.EmergencyInstructions ?? "—")
+                    @if (Model.Health.EmergencyInstructionsApproved)
+                    { <span class="badge status-active">تأییدشده توسط مسئول مجاز</span> }
+                </dd>
+                <dt class="col-4">یادداشت مسئول سلامت</dt>
+                <dd class="col-8">@(Model.Health.HealthOfficerNotes ?? "—")</dd>
+                <dt class="col-4">آخرین ثبت</dt>
+                <dd class="col-8">@JalaliDateTime(Model.Health.RecordedAt)</dd>
+            </dl>
+        }
+        @if (Model.CanEditHealth)
+        {
+            <form method="post" action="/Students/SaveHealth" class="mt-2">
+                @Html.AntiForgeryToken()
+                <input type="hidden" name="id" value="@student.Id" />
+                <div class="row g-2">
+                    <div class="col-md-6">
+                        <label class="form-label small mb-1">حساسیت‌های اعلام‌شده (غذایی/دارویی)</label>
+                        <textarea name="AllergiesOrSensitivities" rows="2" class="form-control form-control-sm" maxlength="1000">@(Model.Health?.AllergiesOrSensitivities ?? "")</textarea>
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label small mb-1">محدودیت فعالیت بدنی</label>
+                        <textarea name="PhysicalActivityLimitations" rows="2" class="form-control form-control-sm" maxlength="1000">@(Model.Health?.PhysicalActivityLimitations ?? "")</textarea>
+                    </div>
+                    <div class="col-12">
+                        <label class="form-label small mb-1">شرایط نیازمند توجه</label>
+                        <textarea name="ConditionsRequiringAttention" rows="2" class="form-control form-control-sm" maxlength="2000">@(Model.Health?.ConditionsRequiringAttention ?? "")</textarea>
+                    </div>
+                    <div class="col-12">
+                        <label class="form-label small mb-1">دستورالعمل اضطراری</label>
+                        <textarea name="EmergencyInstructions" rows="2" class="form-control form-control-sm" maxlength="2000">@(Model.Health?.EmergencyInstructions ?? "")</textarea>
+                    </div>
+                    <div class="col-12">
+                        <label class="form-label small mb-1">یادداشت مسئول سلامت</label>
+                        <textarea name="HealthOfficerNotes" rows="2" class="form-control form-control-sm" maxlength="2000">@(Model.Health?.HealthOfficerNotes ?? "")</textarea>
+                    </div>
+                    <div class="col-12">
+                        <div class="form-check">
+                            <input class="form-check-input" type="checkbox" name="EmergencyInstructionsApproved" value="true"
+                                   checked="@(Model.Health?.EmergencyInstructionsApproved == true)" />
+                            <label class="form-check-label small">دستورالعمل اضطراری توسط مسئول مجاز تأیید شده است</label>
+                        </div>
+                    </div>
+                </div>
+                <button class="btn btn-primary btn-sm mt-2"><i class="bi bi-check2"></i> ذخیرهٔ اطلاعات سلامت</button>
+            </form>
+        }
+    }
+    else if (Model.Tab == "discipline")
+    {
+        <h6 class="section-title"><i class="bi bi-shield-exclamation"></i> سوابق انضباطی و تشویقی</h6>
+        @if (Model.Discipline is null || Model.Discipline.Count == 0)
+        {
+            <p class="text-muted small mb-0">رویداد انضباطی/تشویقی‌ای برای این دانش‌آموز ثبت نشده است.</p>
+        }
+        else
+        {
+            <div class="table-responsive">
+                <table class="table table-sm small align-middle">
+                    <thead>
+                        <tr>
+                            <th>تاریخ</th><th>نوع</th><th>عنوان / شرح</th><th>اقدام انجام‌شده</th><th>پیگیری</th><th>والدین</th>
+                            @if (Model.CanManageDiscipline) { <th></th> }
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var d in Model.Discipline)
+                        {
+                            <tr>
+                                <td class="text-nowrap">@JalaliDay(d.Date)</td>
+                                <td><span class="badge @StudentDisciplineRecord.BadgeClass(d.EventType)">@StudentDisciplineRecord.ToFa(d.EventType)</span></td>
+                                <td>
+                                    <strong>@d.Title</strong>
+                                    @if (!string.IsNullOrEmpty(d.Description)) { <div class="text-muted">@d.Description</div> }
+                                </td>
+                                <td class="text-muted">@(d.ActionTaken ?? "—")</td>
+                                <td>
+                                    @if (Model.CanManageDiscipline)
+                                    {
+                                        <form method="post" action="/Students/UpdateDisciplineStatus" class="d-flex gap-1">
+                                            @Html.AntiForgeryToken()
+                                            <input type="hidden" name="id" value="@student.Id" />
+                                            <input type="hidden" name="recordId" value="@d.Id" />
+                                            <select name="status" class="form-select form-select-sm" style="width:auto">
+                                                @foreach (var st in Enum.GetValues<DisciplineFollowUpStatus>())
+                                                {
+                                                    <option value="@st" selected="@(st == d.FollowUpStatus)">@DisciplineRules.ToFa(st)</option>
+                                                }
+                                            </select>
+                                            <button class="btn btn-sm btn-outline-primary" title="ثبت وضعیت پیگیری"><i class="bi bi-check2"></i></button>
+                                        </form>
+                                    }
+                                    else
+                                    {
+                                        <span class="badge @DisciplineRules.BadgeClass(d.FollowUpStatus)">@DisciplineRules.ToFa(d.FollowUpStatus)</span>
+                                    }
+                                </td>
+                                <td>@(d.CanParentView ? "قابل مشاهده" : "—")</td>
+                                @if (Model.CanManageDiscipline)
+                                {
+                                    <td>
+                                        <form method="post" action="/Students/DeleteDisciplineRecord"
+                                              onsubmit="return confirm('آیا از حذف این رویداد مطمئن هستید؟');">
+                                            @Html.AntiForgeryToken()
+                                            <input type="hidden" name="id" value="@student.Id" />
+                                            <input type="hidden" name="recordId" value="@d.Id" />
+                                            <button class="btn btn-sm btn-outline-danger" title="حذف منطقی"><i class="bi bi-trash"></i></button>
+                                        </form>
+                                    </td>
+                                }
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        }
+        @if (Model.CanManageDiscipline)
+        {
+            <form method="post" action="/Students/AddDiscipline" class="mt-2">
+                @Html.AntiForgeryToken()
+                <input type="hidden" name="id" value="@student.Id" />
+                <h6 class="section-title mt-3"><i class="bi bi-plus-circle"></i> ثبت رویداد جدید</h6>
+                <div class="row g-2">
+                    <div class="col-md-3">
+                        <label class="form-label small mb-1">نوع رویداد</label>
+                        <select name="EventType" class="form-select form-select-sm">
+                            @foreach (var t in Enum.GetValues<DisciplineEventType>())
+                            {
+                                <option value="@t">@StudentDisciplineRecord.ToFa(t)</option>
+                            }
+                        </select>
+                    </div>
+                    <div class="col-md-3">
+                        <label class="form-label small mb-1">تاریخ (شمسی)<span class="required-star">*</span></label>
+                        <input name="DateJalali" class="form-control form-control-sm" data-pdatepicker placeholder="1404-09-25" required />
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label small mb-1">عنوان<span class="required-star">*</span></label>
+                        <input name="Title" class="form-control form-control-sm" maxlength="250" required />
+                    </div>
+                    <div class="col-12">
+                        <label class="form-label small mb-1">شرح</label>
+                        <textarea name="Description" rows="2" class="form-control form-control-sm" maxlength="2000"></textarea>
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label small mb-1">اقدام انجام‌شده</label>
+                        <input name="ActionTaken" class="form-control form-control-sm" maxlength="1000" />
+                    </div>
+                    <div class="col-md-6 d-flex align-items-end">
+                        <div class="form-check">
+                            <input class="form-check-input" type="checkbox" name="CanParentView" value="true" />
+                            <label class="form-check-label small">در پرتال والدین نیز نمایش داده شود</label>
+                        </div>
+                    </div>
+                </div>
+                <button class="btn btn-primary btn-sm mt-2"><i class="bi bi-plus-lg"></i> ثبت رویداد</button>
+            </form>
+        }
+    }
     else
     {
         <p class="text-muted small mb-0">این بخش در صفحهٔ اصلی پرونده نمایش داده می‌شود.</p>

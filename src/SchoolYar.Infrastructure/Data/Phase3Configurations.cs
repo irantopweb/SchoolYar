@@ -224,3 +224,34 @@ public class StudentEnrollmentConfiguration : IEntityTypeConfiguration<StudentEn
         b.Property(x => x.RowVersion).IsRowVersion();
     }
 }
+// ===================== Phase 6: سلامت و انضباط (داده حساس) =====================
+
+public class StudentHealthRecordConfiguration : IEntityTypeConfiguration<StudentHealthRecord>
+{
+    public void Configure(EntityTypeBuilder<StudentHealthRecord> b)
+    {
+        b.ToTable("StudentHealthRecords");
+        b.Property(x => x.AllergiesOrSensitivities).HasMaxLength(1000);
+        b.Property(x => x.PhysicalActivityLimitations).HasMaxLength(1000);
+        b.Property(x => x.ConditionsRequiringAttention).HasMaxLength(2000);
+        b.Property(x => x.EmergencyInstructions).HasMaxLength(2000);
+        b.Property(x => x.HealthOfficerNotes).HasMaxLength(2000);
+        b.HasIndex(x => new { x.SchoolId, x.StudentId });
+        b.HasOne(x => x.Student).WithMany().HasForeignKey(x => x.StudentId).OnDelete(DeleteBehavior.Cascade);
+        b.Property(x => x.RowVersion).IsRowVersion();
+    }
+}
+
+public class StudentDisciplineRecordConfiguration : IEntityTypeConfiguration<StudentDisciplineRecord>
+{
+    public void Configure(EntityTypeBuilder<StudentDisciplineRecord> b)
+    {
+        b.ToTable("StudentDisciplineRecords");
+        b.Property(x => x.Title).HasMaxLength(250).IsRequired();
+        b.Property(x => x.Description).HasMaxLength(2000);
+        b.Property(x => x.ActionTaken).HasMaxLength(1000);
+        b.HasIndex(x => new { x.SchoolId, x.StudentId, x.Date });
+        b.HasOne(x => x.Student).WithMany().HasForeignKey(x => x.StudentId).OnDelete(DeleteBehavior.Cascade);
+        b.Property(x => x.RowVersion).IsRowVersion();
+    }
+}

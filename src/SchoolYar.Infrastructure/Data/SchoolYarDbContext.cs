@@ -74,6 +74,10 @@ public class SchoolYarDbContext(
     public DbSet<ParentMeetingRequest> ParentMeetingRequests => Set<ParentMeetingRequest>();
     public DbSet<GradebookConfig> GradebookConfigs => Set<GradebookConfig>();
 
+    // Phase 6: سلامت و انضباط (داده حساس — دسترسی مستقل)
+    public DbSet<StudentHealthRecord> StudentHealthRecords => Set<StudentHealthRecord>();
+    public DbSet<StudentDisciplineRecord> StudentDisciplineRecords => Set<StudentDisciplineRecord>();
+
     protected override void OnModelCreating(ModelBuilder builder)
     {
         base.OnModelCreating(builder);

@@ -17,8 +17,19 @@ public class StudentsController(
     SchoolYarDbContext db,
     IAuditService auditService,
     IImageService imageService,
-    IFileStorage fileStorage) : Controller
+    IFileStorage fileStorage,
+    IPermissionEvaluator permissionEvaluator,
+    SchoolYar.Infrastructure.Services.IAcademicEvaluationService evaluation) : Controller
 {
+    /// <summary>آیا کاربر مجوز مشاهده اطلاعات حساس (کد ملی/تماس والدین) را دارد؟ (Phase 6)</summary>
+    private async Task<bool> CanViewSensitiveAsync()
+    {
+        var uid = UserId;
+        if (uid is null) return false;
+        var role = User.FindFirst("active_role")?.Value ?? "";
+        var perms = await permissionEvaluator.GetEffectivePermissionsAsync(uid.Value, role);
+        return perms.Contains("*") || perms.Contains(Permissions.StudentSensitiveView) || perms.Contains(Permissions.GuardianView);
+    }
     private static readonly Dictionary<string, string> SortableColumns = new()
     {
         ["fileNumber"] = "FileNumber",
@@ -38,23 +49,58 @@ public class StudentsController(
     [HasPermission(Permissions.StudentView)]
     public async Task<IActionResult> Index(
         string? search, string? sortBy, bool sortDesc = false,
-        int page = 1, int pageSize = 25, string? status = null)
+        int page = 1, int pageSize = 25, string? status = null,
+        Guid? yearId = null, int? grade = null, Guid? classroomId = null,
+        string? gender = null, string? fileComplete = null)
     {
         pageSize = PagedListViewModel<StudentListRow>.AllowedPageSizes.Contains(pageSize) ? pageSize : 25;
         page = Math.Max(1, page);
 
         var query = db.Students.AsNoTracking().AsQueryable();
 
-        if (!string.IsNullOrWhiteSpace(search))
+        // جست‌وجوی نرمال‌شده (ارقام فارسی/عربی + شکل حروف) — نام، نام خانوادگی، شماره پرونده، کد ملی
+        var normalized = PersianSearchNormalizer.Normalize(search ?? string.Empty);
+        if (!string.IsNullOrWhiteSpace(normalized))
         {
-            var s = search.Trim();
-            query = query.Where(x =>
-                x.FirstName.Contains(s) || x.LastName.Contains(s) ||
-                x.FileNumber.Contains(s) || (x.NationalId != null && x.NationalId.Contains(s)));
+            var s = normalized;
+            if (await CanViewSensitiveAsync())
+                // کاربران مجاز: جست‌وجو در شماره تماس والدین/سرپرستان نیز انجام می‌شود.
+                query = query.Where(x =>
+                    x.FirstName.Contains(s) || x.LastName.Contains(s) ||
+                    x.FileNumber.Contains(s) || (x.NationalId != null && x.NationalId.Contains(s)) ||
+                    x.GuardianLinks.Any(l => !l.IsDeleted && l.Guardian.Mobile.Contains(s)));
+            else
+                query = query.Where(x =>
+                    x.FirstName.Contains(s) || x.LastName.Contains(s) ||
+                    x.FileNumber.Contains(s) || (x.NationalId != null && x.NationalId.Contains(s)));
         }
 
+        // فیلترهای پیشرفته
+        if (yearId is Guid yid) query = query.Where(x => x.AcademicYearId == yid);
+        if (grade is int gl) query = query.Where(x => x.Classroom != null && x.Classroom.GradeLevel == gl);
+        if (classroomId is Guid cid) query = query.Where(x => x.ClassroomId == cid);
+        if (!string.IsNullOrWhiteSpace(gender) && Enum.TryParse<Gender>(gender, out var genderEnum))
+            query = query.Where(x => x.Gender == genderEnum);
         if (!string.IsNullOrWhiteSpace(status) && Enum.TryParse<StudentStatus>(status, out var statusEnum))
             query = query.Where(x => x.Status == statusEnum);
+        // فیلتر کامل/ناقص بودن پرونده (نماینده: فیلدهای کلیدی خالی)
+        if (fileComplete == "incomplete")
+            query = query.Where(x => x.NationalId == null || x.PhotoPath == null || x.Address == null || (x.HomePhone == null && x.Mobile == null));
+        else if (fileComplete == "complete")
+            query = query.Where(x => x.NationalId != null && x.PhotoPath != null && x.Address != null && (x.HomePhone != null || x.Mobile != null));
+
+        // شاخص‌های بالای صفحه — یک کوئری تجمیعی (بدون N+1)
+        var kpi = await db.Students.AsNoTracking().AsQueryable()
+            .GroupBy(_ => 1)
+            .Select(g => new
+            {
+                Total = g.Count(),
+                Active = g.Count(x => x.Status == StudentStatus.Active),
+                IncompleteRegistration = g.Count(x => x.Status == StudentStatus.Pending),
+                IncompleteFile = g.Count(x => x.NationalId == null || x.PhotoPath == null || x.Address == null
+                    || (x.HomePhone == null && x.Mobile == null)),
+            })
+            .FirstOrDefaultAsync();
 
         if (SortableColumns.TryGetValue(sortBy ?? "", out var column))
         {
@@ -86,7 +132,10 @@ public class StudentsController(
                 x.Gender,
                 x.Status,
                 x.PhotoPath,
-                ClassName = x.Classroom!.Name,
+                ClassName = x.Classroom != null ? x.Classroom.Name : null,
+                GradeLevel = x.Classroom != null ? x.Classroom.GradeLevel : 0,
+                FileIncomplete = x.NationalId == null || x.PhotoPath == null || x.Address == null
+                    || (x.HomePhone == null && x.Mobile == null),
             })
             .ToListAsync();
         var items = entities.Select(x => new StudentListRow
@@ -100,6 +149,9 @@ public class StudentsController(
             StatusFa = StatusFa(x.Status),
             ClassName = x.ClassName,
             PhotoPath = x.PhotoPath,
+            GradeLevel = x.GradeLevel,
+            GradeName = GradeNameFa(x.GradeLevel),
+            FileIncomplete = x.FileIncomplete,
         }).ToList();
 
         var model = new PagedListViewModel<StudentListRow> { Items = items, TotalCount = total, Page = page, PageSize = pageSize };
@@ -107,11 +159,48 @@ public class StudentsController(
         {
             Search = search, SortBy = sortBy ?? "", SortDescending = sortDesc,
             Page = page, PageSize = pageSize, Status = status,
+            YearId = yearId?.ToString(), Grade = grade?.ToString(), ClassroomId = classroomId?.ToString(),
+            Gender = gender, FileComplete = fileComplete,
         };
         ViewData["StatusOptions"] = Enum.GetValues<StudentStatus>()
             .Select(s => new SelectListItem(StatusFa(s), s.ToString(), s.ToString() == status));
+        ViewData["KpiTotal"] = kpi?.Total ?? 0;
+        ViewData["KpiActive"] = kpi?.Active ?? 0;
+        ViewData["KpiIncompleteReg"] = kpi?.IncompleteRegistration ?? 0;
+        ViewData["KpiIncompleteFile"] = kpi?.IncompleteFile ?? 0;
+        ViewData["CanSensitive"] = await CanViewSensitiveAsync();
+
+        // گزینه‌های فیلتر: سال‌های تحصیلی و کلاس‌های فعال (با پایه)
+        var sid = SchoolId;
+        ViewData["YearOptions"] = sid is Guid s2
+            ? await db.AcademicYears.AsNoTracking()
+                .Where(y => y.SchoolId == s2 && !y.IsDeleted)
+                .OrderByDescending(y => y.StartJalaliYear)
+                .Select(y => new { y.Id, y.Title, y.IsCurrent })
+                .ToListAsync()
+            : new List<object>();
+        ViewData["ClassOptions"] = await db.Classrooms.AsNoTracking()
+            .Where(c => c.IsActive && !c.IsDeleted)
+            .OrderBy(c => c.GradeLevel).ThenBy(c => c.Name)
+            .Select(c => new { c.Id, c.Name, c.GradeLevel })
+            .ToListAsync();
         return View(model);
     }
+
+    /// <summary>نام فارسی پایه (Phase 6).</summary>
+    private static string GradeNameFa(int grade) => grade switch
+    {
+        7 => "هفتم", 8 => "هشتم", 9 => "نهم", 10 => "دهم", 11 => "یازدهم", 12 => "دوازدهم",
+        _ => grade > 0 ? $"پایه {grade}" : "—",
+    };
+
+    /// <summary>نام ماه شمسی (Phase 6 — نمودار روند نمرات). ماه ۱=مهر … ۱۲=شهریور.</summary>
+    private static string PersianMonthFa(int jalaliMonth) => jalaliMonth switch
+    {
+        1 => "مهر", 2 => "آبان", 3 => "آذر", 4 => "دی", 5 => "بهمن", 6 => "اسفند",
+        7 => "فروردین", 8 => "اردیبهشت", 9 => "خرداد", 10 => "تیر", 11 => "مرداد", 12 => "شهریور",
+        _ => $"ماه {jalaliMonth}",
+    };
 
     // ---------- خروجی Excel با مجوز جداگانه (بند 08.10) ----------
     [HttpGet]
@@ -200,6 +289,7 @@ public class StudentsController(
             EmergencyContactName = model.EmergencyContactName?.Trim(),
             EmergencyContactPhone = model.EmergencyContactPhone?.Trim(),
             EmergencyContactRelationship = model.EmergencyContactRelationship?.Trim(),
+            PreviousSchool = model.PreviousSchool?.Trim(),
             Notes = model.Notes?.Trim(),
         };
         if (PersianDateHelper.TryParseJalali(model.EnrollmentDateJalali, out var enrollDay))
@@ -298,6 +388,7 @@ public class StudentsController(
         student.EmergencyContactName = model.EmergencyContactName?.Trim();
         student.EmergencyContactPhone = model.EmergencyContactPhone?.Trim();
         student.EmergencyContactRelationship = model.EmergencyContactRelationship?.Trim();
+        student.PreviousSchool = model.PreviousSchool?.Trim();
         student.Notes = model.Notes?.Trim();
         if (PersianDateHelper.TryParseJalali(model.EnrollmentDateJalali, out var enrollDay2))
             student.EnrollmentDate = enrollDay2;
@@ -392,11 +483,52 @@ public class StudentsController(
             !string.IsNullOrEmpty(student.PhotoPath),
             await db.StudentEnrollments.AnyAsync(e => e.StudentId == id));
 
-        var scorePairs = await db.Scores.IgnoreQueryFilters().AsNoTracking()
-            .Where(sc => sc.StudentId == id)
-            .Join(db.Exams.IgnoreQueryFilters().AsNoTracking(), sc => sc.ExamId, e => e.Id, (sc, e) => new { sc.ScoreValue, e.MaxScore })
+        // ---------- Phase 6: معدل از سرویس محاسبه کارنامه + روند نمرات + آخرین نمرات ----------
+        var sidForEval = SchoolId ?? student.SchoolId;
+        var evaluationResult = await evaluation.EvaluateAsync(id, sidForEval, student.AcademicYearId);
+        ViewData["Gpa"] = evaluationResult.Gpa;              // double? — null یعنی «محاسبه نشده»
+        ViewData["GpaReasonFa"] = evaluationResult.ReasonFa;
+        ViewData["HasValidScores"] = evaluationResult.HasValidScores;
+        ViewData["EvalYearTitle"] = evaluationResult.YearTitle;
+
+        // آخرین نمرات (برای جدول) + داده روند نمودار بر اساس ماه شمسی (فقط ماه‌های دارای نمره — بدون صفر مصنوعی)
+        var scoreRows = await db.Scores.IgnoreQueryFilters().AsNoTracking()
+            .Where(sc => sc.StudentId == id && !sc.IsDeleted && !sc.Exam.IsDeleted)
+            .Join(db.Exams.IgnoreQueryFilters().AsNoTracking(), sc => sc.ExamId, e => e.Id, (sc, e) => new
+            {
+                sc.ScoreValue,
+                e.MaxScore,
+                e.Date,
+                Subject = e.Subject,
+                e.Title,
+                e.Type,
+                sc.Comment,
+            })
             .ToListAsync();
-        ViewData["Average"] = PortalRules.AverageFrom20(scorePairs.Select(x => (x.ScoreValue, x.MaxScore)));
+
+        ViewData["LatestGrades"] = scoreRows
+            .OrderByDescending(x => x.Date)
+            .Take(8)
+            .Select(x => new LatestGradeRow(
+                x.Subject,
+                x.Title,
+                Exam.ToFa(x.Type),
+                x.ScoreValue,
+                x.MaxScore,
+                PersianDateHelper.ToJalaliString(x.Date),
+                x.Comment))
+            .ToList();
+
+        // روند نمرات: میانگین درصد در هر ماه شمسی (به‌ترتیب ماه‌های شمسی؛ ماه بدون نمره حذف می‌شود)
+        var jalaliOrder = new[] { 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12 }; // مهر..شهریور
+        var byMonth = scoreRows
+            .GroupBy(x => { var jy = PersianDateHelper.ToJalaliString(x.Date); return jy.Length >= 7 ? int.TryParse(jy.Substring(5, 2), out var m) ? m : 0 : 0; })
+            .Where(g => g.Key > 0)
+            .ToDictionary(g => g.Key, g => Math.Round(g.Average(x => GradingRules.Percentage(x.ScoreValue, x.MaxScore)), 1));
+        ViewData["GradeTrend"] = jalaliOrder
+            .Where(m => byMonth.ContainsKey(m))
+            .Select(m => new GradeTrendPoint(m, PersianMonthFa(m), byMonth[m]))
+            .ToList();
 
         var attStatuses = await db.AttendanceRecords.IgnoreQueryFilters().AsNoTracking()
             .Where(a => a.StudentId == id).Select(a => a.Status).ToListAsync();
@@ -413,8 +545,92 @@ public class StudentsController(
                 && (v.Status == VirtualSessionStatus.Scheduled || v.Status == VirtualSessionStatus.WaitingForTeacher)
                 && v.ScheduledStartUtc >= DateTime.UtcNow.AddHours(-2));
 
+        // ---------- Phase 6: تکالیف باز/معوق، مانده شهریه و تایم‌لاین فعالیت‌ها ----------
+        var nowUtc = DateTime.UtcNow;
+        ViewData["OverdueHomework"] = await db.HomeworkSubmissions.IgnoreQueryFilters().AsNoTracking()
+            .CountAsync(s => s.StudentId == id
+                && (s.Status == SubmissionStatus.NotSubmitted || s.Status == SubmissionStatus.Draft
+                    || s.Status == SubmissionStatus.Late || s.Status == SubmissionStatus.ReturnedForRevision)
+                && s.Homework.DueAtUtc != null && s.Homework.DueAtUtc < nowUtc && !s.Homework.IsDeleted);
+
+        // مانده شهریه — فقط با مجوز مالی؛ مبنای معتبر: صورت‌حساب‌های صادرشده منهای پرداخت‌های ثبت‌شده.
+        var canFinance = await CanViewFinanceAsync();
+        ViewData["CanFinance"] = canFinance;
+        if (canFinance)
+        {
+            var billed = await db.TuitionInvoices.IgnoreQueryFilters().AsNoTracking()
+                .Where(i => i.StudentId == id && !i.IsDeleted
+                    && i.Status != InvoiceStatus.Draft && i.Status != InvoiceStatus.Cancelled)
+                .SumAsync(i => i.TotalAmount);
+            var paid = await db.Payments.IgnoreQueryFilters().AsNoTracking()
+                .Where(p => p.Invoice.StudentId == id && !p.IsDeleted)
+                .SumAsync(p => p.Amount);
+            ViewData["TuitionBalance"] = Math.Max(0m, billed - paid);
+        }
+
+        // تایم‌لاین واقعی فعالیت‌های اخیر (چند منبع) — حداکثر ۱۰ مورد، بدون اطلاعات حساس.
+        var activities = new List<StudentActivityItem>();
+        var recentScores = await db.Scores.IgnoreQueryFilters().AsNoTracking()
+            .Where(sc => sc.StudentId == id && !sc.IsDeleted && !sc.Exam.IsDeleted)
+            .Join(db.Exams.IgnoreQueryFilters().AsNoTracking(), sc => sc.ExamId, e => e.Id, (sc, e) => new { sc.Id, e.Title, e.Subject, e.Date, sc.ScoreValue, e.MaxScore })
+            .OrderByDescending(x => x.Date).Take(4).ToListAsync();
+        foreach (var s in recentScores)
+            activities.Add(new StudentActivityItem("bi-pencil-square", "ثبت نمره", $"{s.Subject} — {s.Title}", s.Date, $"نمره: {s.ScoreValue} از {s.MaxScore}", "/Grading"));
+        var recentSubs = await db.HomeworkSubmissions.IgnoreQueryFilters().AsNoTracking()
+            .Where(h => h.StudentId == id && !h.IsDeleted && h.SubmittedAtUtc != null)
+            .Join(db.Homeworks.IgnoreQueryFilters().AsNoTracking(), h => h.HomeworkId, hw => hw.Id, (h, hw) => new { h.SubmittedAtUtc, hw.Title, h.Status })
+            .OrderByDescending(x => x.SubmittedAtUtc).Take(3).ToListAsync();
+        foreach (var s in recentSubs)
+            activities.Add(new StudentActivityItem("bi-journal-check", "تحویل تکلیف", s.Title, s.SubmittedAtUtc!.Value, SubmissionStatusFa(s.Status), "/Homework"));
+        var recentAtt = await db.AttendanceRecords.IgnoreQueryFilters().AsNoTracking()
+            .Where(a => a.StudentId == id && a.Status == AttendanceStatus.Absent)
+            .OrderByDescending(a => a.Date).Take(3).Select(a => new { a.Date }).ToListAsync();
+        foreach (var a in recentAtt)
+            activities.Add(new StudentActivityItem("bi-person-x", "ثبت غیبت", "غیبت در مدرسه", a.Date, "—", "/Attendance/Report"));
+        var recentPay = await db.Payments.IgnoreQueryFilters().AsNoTracking()
+            .Where(p => p.Invoice.StudentId == id && !p.IsDeleted)
+            .OrderByDescending(p => p.PaidAt).Take(3).Select(p => new { p.PaidAt, p.Amount }).ToListAsync();
+        foreach (var p in recentPay)
+            activities.Add(new StudentActivityItem("bi-cash-stack", "پرداخت شهریه", "پرداخت شهریه", p.PaidAt, $"{p.Amount:#,0} ریال", canFinance ? "/Finance" : "#"));
+        if (student.EnrollmentDate is DateTime ed)
+            activities.Add(new StudentActivityItem("bi-clipboard-check", "ثبت‌نام", "ثبت‌نام دانش‌آموز", ed, "شروع فعالیت", "/Students"));
+        ViewData["Activities"] = activities
+            .OrderByDescending(a => a.Date)
+            .Take(10)
+            .ToList();
+
         return View(model);
     }
+
+    /// <summary>آیا کاربر مجوز مشاهده مالی را دارد؟ (Phase 6)</summary>
+    private async Task<bool> CanViewFinanceAsync()
+    {
+        var uid = UserId;
+        if (uid is null) return false;
+        var role = User.FindFirst("active_role")?.Value ?? "";
+        var perms = await permissionEvaluator.GetEffectivePermissionsAsync(uid.Value, role);
+        return perms.Contains("*") || perms.Contains(Permissions.FinanceView);
+    }
+
+    /// <summary>مجوزهای مؤثر نقش فعال کاربر (Phase 6 — گیت‌های تب سلامت/انضباطی).</summary>
+    private async Task<HashSet<string>> GetPermissionsAsync()
+    {
+        var uid = UserId;
+        if (uid is null) return [];
+        var role = User.FindFirst("active_role")?.Value ?? "";
+        return await permissionEvaluator.GetEffectivePermissionsAsync(uid.Value, role);
+    }
+
+    private static string? TrimToNull(string? s) => string.IsNullOrWhiteSpace(s) ? null : s.Trim();
+
+    private static string SubmissionStatusFa(SubmissionStatus s) => s switch
+    {
+        SubmissionStatus.Submitted => "تحویل شده",
+        SubmissionStatus.Late => "تحویل دیرهنگام",
+        SubmissionStatus.Graded => "ارزشیابی شده",
+        SubmissionStatus.ReturnedForRevision => "بازخورد برای اصلاح",
+        _ => "در انتظار",
+    };
 
     // ---------- حذف منطقی با تأیید دومرحله‌ای (بند 09.08) ----------
     [HttpPost]
@@ -484,6 +700,7 @@ public class StudentsController(
         fresh.EmergencyContactRelationship = model.EmergencyContactRelationship;
         fresh.Notes = model.Notes;
         fresh.EnrollmentDateJalali = model.EnrollmentDateJalali;
+        fresh.PreviousSchool = model.PreviousSchool;
         fresh.HasPhoto = model.HasPhoto;
         fresh.GuardianSummary = model.GuardianSummary;
         fresh.DocumentCount = model.DocumentCount;
@@ -542,6 +759,7 @@ public class StudentsController(
             model.EmergencyContactRelationship = student.EmergencyContactRelationship;
             model.Notes = student.Notes;
             model.HasPhoto = !string.IsNullOrEmpty(student.PhotoPath);
+            model.PreviousSchool = student.PreviousSchool;
             if (student.EnrollmentDate is DateTime ed)
                 model.EnrollmentDateJalali = PersianDateHelper.ToJalaliString(ed);
             var guardianNames = await db.StudentGuardians
@@ -569,7 +787,7 @@ public class StudentsController(
         s.FatherName, s.MotherName, s.BirthCertificateNumber, s.BirthCertificateIssuingPlace,
         s.Citizenship, s.ForeignIdNumber, s.HomePhone, s.Mobile, s.PostalCode, s.Province, s.City,
         s.EmergencyContactName, s.EmergencyContactPhone, s.EmergencyContactRelationship,
-        s.EnrollmentDate, s.Notes,
+        s.EnrollmentDate, s.PreviousSchool, s.Notes,
     };
 
     public static string StatusFa(StudentStatus status) => status switch
@@ -580,6 +798,8 @@ public class StudentsController(
         StudentStatus.Graduated => "فارغ‌التحصیل",
         StudentStatus.Deceased => "فوت‌شده",
         StudentStatus.Withdrawn => "انصراف‌کرده",
+        StudentStatus.DroppedOut => "ترک تحصیل",
+        StudentStatus.Archived => "بایگانی‌شده",
         _ => status.ToString(),
     };
     // ===================== Phase 3: پروندهٔ جامع دانش‌آموز (Student 360) =====================
@@ -838,6 +1058,32 @@ public class StudentsController(
                             .Where(i => i.InvoiceId == inv.Id && i.PaidAt != null).Sum(i => (decimal?)i.Amount) ?? 0m,
                     }).ToListAsync();
                 break;
+            case "health":
+                {
+                    // اطلاعات سلامت دادهٔ حساس است: فقط مجوز StudentSensitiveView (مسئول سلامت/مدیر) — Phase 6 §7
+                    var hPerms = await GetPermissionsAsync();
+                    if (!hPerms.Contains("*") && !hPerms.Contains(Permissions.StudentSensitiveView))
+                        return Forbid();
+                    model.Health = await db.StudentHealthRecords.IgnoreQueryFilters().AsNoTracking()
+                        .Where(h => h.StudentId == id && !h.IsDeleted)
+                        .OrderByDescending(h => h.RecordedAt)
+                        .FirstOrDefaultAsync();
+                    model.CanEditHealth = hPerms.Contains("*") || hPerms.Contains(Permissions.StudentSensitiveView);
+                    break;
+                }
+            case "discipline":
+                {
+                    var dPerms = await GetPermissionsAsync();
+                    if (!dPerms.Contains("*") && !dPerms.Contains(Permissions.StudentDisciplineView)
+                        && !dPerms.Contains(Permissions.StudentDisciplineManage))
+                        return Forbid();
+                    model.Discipline = await db.StudentDisciplineRecords.IgnoreQueryFilters().AsNoTracking()
+                        .Where(d => d.StudentId == id && !d.IsDeleted)
+                        .OrderByDescending(d => d.Date).ThenByDescending(d => d.CreatedAt)
+                        .ToListAsync();
+                    model.CanManageDiscipline = dPerms.Contains("*") || dPerms.Contains(Permissions.StudentDisciplineManage);
+                    break;
+                }
             case "history":
                 model.History = await db.AuditLogs.IgnoreQueryFilters().AsNoTracking()
                     .Where(a => a.EntityType == nameof(Student) && a.EntityId == id.ToString())
@@ -847,6 +1093,119 @@ public class StudentsController(
                 return NotFound();
         }
         return PartialView("TabContent", model);
+    }
+
+    // ===================== Phase 6 §7: اطلاعات سلامت و سوابق انضباطی/تشویقی =====================
+
+    /// <summary>ثبت/به‌روزرسانی اطلاعات سلامت دانش‌آموز (دادهٔ حساس — فقط StudentSensitiveView).</summary>
+    [HttpPost]
+    [HasPermission(Permissions.StudentSensitiveView)]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> SaveHealth(Guid id, HealthFormModel form)
+    {
+        var student = await db.Students.IgnoreQueryFilters().AsNoTracking()
+            .FirstOrDefaultAsync(s => s.Id == id && !s.IsDeleted);
+        if (student is null || (SchoolId is Guid sid && student.SchoolId != sid)) return NotFound();
+
+        var record = await db.StudentHealthRecords.IgnoreQueryFilters()
+            .FirstOrDefaultAsync(h => h.StudentId == id && !h.IsDeleted);
+        if (record is null)
+        {
+            record = new StudentHealthRecord { SchoolId = student.SchoolId, StudentId = id };
+            db.StudentHealthRecords.Add(record);
+        }
+        record.AllergiesOrSensitivities = TrimToNull(form.AllergiesOrSensitivities);
+        record.PhysicalActivityLimitations = TrimToNull(form.PhysicalActivityLimitations);
+        record.ConditionsRequiringAttention = TrimToNull(form.ConditionsRequiringAttention);
+        record.EmergencyInstructions = TrimToNull(form.EmergencyInstructions);
+        record.HealthOfficerNotes = TrimToNull(form.HealthOfficerNotes);
+        record.EmergencyInstructionsApproved = form.EmergencyInstructionsApproved;
+        if (form.EmergencyInstructionsApproved && record.ApprovedAt is null)
+        {
+            record.ApprovedByUserId = UserId;
+            record.ApprovedAt = DateTime.UtcNow;
+        }
+        record.RecordedByUserId = UserId ?? record.RecordedByUserId;
+        await db.SaveChangesAsync();
+        await auditService.LogAsync(nameof(StudentHealthRecord), id.ToString(), AuditAction.Update,
+            summaryFa: "اطلاعات سلامت دانش‌آموز به‌روزرسانی شد.");
+        TempData["Success"] = "اطلاعات سلامت ذخیره شد.";
+        return RedirectToAction(nameof(Details), new { id, tab = "health" });
+    }
+
+    /// <summary>ثبت رویداد انضباطی/تشویقی برای دانش‌آموز (Phase 6 §7).</summary>
+    [HttpPost]
+    [HasPermission(Permissions.StudentDisciplineManage)]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> AddDiscipline(Guid id, DisciplineFormModel form)
+    {
+        var student = await db.Students.IgnoreQueryFilters().AsNoTracking()
+            .FirstOrDefaultAsync(s => s.Id == id && !s.IsDeleted);
+        if (student is null || (SchoolId is Guid sid && student.SchoolId != sid)) return NotFound();
+
+        if (string.IsNullOrWhiteSpace(form.Title))
+        {
+            TempData["Error"] = "عنوان رویداد الزامی است.";
+            return RedirectToAction(nameof(Details), new { id, tab = "discipline" });
+        }
+        if (!PersianDateHelper.TryParseJalali(form.DateJalali, out var day))
+        {
+            TempData["Error"] = "تاریخ رویداد شمسی معتبر نیست. مثال: 1404-05-10";
+            return RedirectToAction(nameof(Details), new { id, tab = "discipline" });
+        }
+
+        var record = new StudentDisciplineRecord
+        {
+            SchoolId = student.SchoolId,
+            StudentId = id,
+            EventType = form.EventType,
+            Date = day.Date,
+            Title = form.Title.Trim(),
+            Description = TrimToNull(form.Description),
+            ActionTaken = TrimToNull(form.ActionTaken),
+            CanParentView = form.CanParentView,
+            RecordedByUserId = UserId,
+        };
+        db.StudentDisciplineRecords.Add(record);
+        await db.SaveChangesAsync();
+        await auditService.LogAsync(nameof(StudentDisciplineRecord), record.Id.ToString(), AuditAction.Create,
+            summaryFa: $"رویداد «{StudentDisciplineRecord.ToFa(record.EventType)}» برای دانش‌آموز ثبت شد.");
+        TempData["Success"] = "رویداد ثبت شد.";
+        return RedirectToAction(nameof(Details), new { id, tab = "discipline" });
+    }
+
+    /// <summary>تغییر وضعیت پیگیری رویداد انضباطی/تشویقی (Phase 6 §7).</summary>
+    [HttpPost]
+    [HasPermission(Permissions.StudentDisciplineManage)]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> UpdateDisciplineStatus(Guid id, Guid recordId, DisciplineFollowUpStatus status)
+    {
+        var record = await db.StudentDisciplineRecords.IgnoreQueryFilters()
+            .FirstOrDefaultAsync(d => d.Id == recordId && d.StudentId == id && !d.IsDeleted);
+        if (record is null) return NotFound();
+        record.FollowUpStatus = status;
+        await db.SaveChangesAsync();
+        await auditService.LogAsync(nameof(StudentDisciplineRecord), recordId.ToString(), AuditAction.Update,
+            summaryFa: $"وضعیت پیگیری رویداد انضباطی به «{DisciplineRules.ToFa(status)}» تغییر کرد.");
+        TempData["Success"] = "وضعیت پیگیری به‌روزرسانی شد.";
+        return RedirectToAction(nameof(Details), new { id, tab = "discipline" });
+    }
+
+    /// <summary>حذف منطقی رویداد انضباطی/تشویقی (Phase 6 §7).</summary>
+    [HttpPost]
+    [HasPermission(Permissions.StudentDisciplineManage)]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> DeleteDisciplineRecord(Guid id, Guid recordId)
+    {
+        var record = await db.StudentDisciplineRecords.IgnoreQueryFilters()
+            .FirstOrDefaultAsync(d => d.Id == recordId && d.StudentId == id && !d.IsDeleted);
+        if (record is null) return NotFound();
+        db.StudentDisciplineRecords.Remove(record); // interceptor => حذف منطقی
+        await db.SaveChangesAsync();
+        await auditService.LogAsync(nameof(StudentDisciplineRecord), recordId.ToString(), AuditAction.SoftDelete,
+            summaryFa: "رویداد انضباطی/تشویقی حذف (منطقی) شد.");
+        TempData["Success"] = "رویداد حذف شد.";
+        return RedirectToAction(nameof(Details), new { id, tab = "discipline" });
     }
 
     public sealed class StudentTabModel
@@ -864,6 +1223,10 @@ public class StudentsController(
         public List<VirtualTabRow>? VirtualSessions { get; set; }
         public List<DocumentTabRow>? Documents { get; set; }
         public List<FinanceTabRow>? Finance { get; set; }
+        public StudentHealthRecord? Health { get; set; }
+        public bool CanEditHealth { get; set; }
+        public List<StudentDisciplineRecord>? Discipline { get; set; }
+        public bool CanManageDiscipline { get; set; }
         public List<AuditLog>? History { get; set; }
     }
 
@@ -933,5 +1296,27 @@ public class StudentsController(
         public decimal TotalAmount { get; set; }
         public string Status { get; set; } = string.Empty;
         public decimal PaidAmount { get; set; }
+    }
+
+    /// <summary>فرم اطلاعات سلامت دانش‌آموز (Phase 6 §7 — دادهٔ حساس).</summary>
+    public sealed class HealthFormModel
+    {
+        public string? AllergiesOrSensitivities { get; set; }
+        public string? PhysicalActivityLimitations { get; set; }
+        public string? ConditionsRequiringAttention { get; set; }
+        public string? EmergencyInstructions { get; set; }
+        public string? HealthOfficerNotes { get; set; }
+        public bool EmergencyInstructionsApproved { get; set; }
+    }
+
+    /// <summary>فرم رویداد انضباطی/تشویقی (Phase 6 §7).</summary>
+    public sealed class DisciplineFormModel
+    {
+        public DisciplineEventType EventType { get; set; } = DisciplineEventType.Violation;
+        public string DateJalali { get; set; } = string.Empty;
+        public string Title { get; set; } = string.Empty;
+        public string? Description { get; set; }
+        public string? ActionTaken { get; set; }
+        public bool CanParentView { get; set; }
     }
 }

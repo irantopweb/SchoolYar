@@ -15,10 +15,24 @@ public class StudentListRow
     public string StatusFa { get; set; } = string.Empty;
     public string? ClassName { get; set; }
     public string? PhotoPath { get; set; }
+    /// <summary>پایه (GradeLevel) برای نمایش و فیلتر (Phase 6).</summary>
+    public int GradeLevel { get; set; }
+    public string GradeName { get; set; } = string.Empty;
+    /// <summary>آیا پرونده ناقص است؟ (فیلدهای کلیدی خالی) (Phase 6).</summary>
+    public bool FileIncomplete { get; set; }
     public string PhotoUrl => string.IsNullOrEmpty(PhotoPath)
         ? "/images/default-avatar.svg"
         : $"/Files/Photo?ownerType=Student&ownerId={Id}&thumb=true";
 }
+
+/// <summary>آیتم تایم‌لاین فعالیت‌های دانش‌آموز (Phase 6 — نمای کلی).</summary>
+public sealed record StudentActivityItem(string Icon, string Title, string Description, DateTime Date, string? Detail, string Url);
+
+/// <summary>نقطه روند نمرات بر اساس ماه شمسی (Phase 6 — نمودار).</summary>
+public sealed record GradeTrendPoint(int Month, string MonthFa, double Avg);
+
+/// <summary>ردیف آخرین نمره (Phase 6 — جدول).</summary>
+public sealed record LatestGradeRow(string Subject, string ExamTitle, string TypeFa, decimal Score, decimal Max, string DateJalali, string? Comment);
 
 public class StudentFormViewModel
 {
@@ -138,6 +152,11 @@ public class StudentFormViewModel
 
     [Display(Name = "تاریخ ثبت‌نام (شمسی)")]
     public string EnrollmentDateJalali { get; set; } = string.Empty;
+
+    /// <summary>مدرسهٔ قبلی (Phase 6 — سوابق آموزشی).</summary>
+    [StringLength(200)]
+    [Display(Name = "مدرسهٔ قبلی")]
+    public string? PreviousSchool { get; set; }
 
     // ---------- بخش ۸: تکمیلی ----------
     [Display(Name = "توضیحات ضروری پرونده")]

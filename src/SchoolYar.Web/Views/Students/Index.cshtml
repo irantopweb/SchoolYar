@@ -1,17 +1,23 @@
-@model PagedListViewModel<StudentListRow>
+﻿@model PagedListViewModel<StudentListRow>
 @using SchoolYar.Web.Security
 @using SchoolYar.Domain.Security
 @inject SchoolYar.Infrastructure.Services.IPermissionEvaluator PermEval
 @{
-    ViewData["Title"] = "دانش‌آموزان";
-    ViewData["PageDescription"] = "جستجو، فیلتر، مرتب‌سازی و خروجی اکسل پرونده دانش‌آموزان";
+    ViewData["Title"] = "مدیریت دانش‌آموزان";
+    ViewData["PageDescription"] = "جستجو، فیلتر، مرتب‌سازی و عملیات پرونده دانش‌آموزان";
     var q = ViewData["Query"] as ListQueryParameters ?? new ListQueryParameters();
     var statusOptions = ViewData["StatusOptions"] as IEnumerable<SelectListItem> ?? [];
+    var yearOptions = ViewData["YearOptions"] as IEnumerable<dynamic> ?? [];
+    var classOptions = ViewData["ClassOptions"] as IEnumerable<dynamic> ?? [];
+    var canSensitive = ViewData["CanSensitive"] is bool cs && cs;
+    var kpiTotal = ViewData["KpiTotal"] is int kt ? kt : 0;
+    var kpiActive = ViewData["KpiActive"] is int ka ? ka : 0;
+    var kpiIncReg = ViewData["KpiIncompleteReg"] is int kir ? kir : 0;
+    var kpiIncFile = ViewData["KpiIncompleteFile"] is int kif ? kif : 0;
     var userId = User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value;
     var activeRole = User.FindFirst("active_role")?.Value;
     var perms = Guid.TryParse(userId, out var pid) ? await PermEval.GetEffectivePermissionsAsync(pid, activeRole) : new HashSet<string>();
     bool Can(string p) => perms.Contains("*") || perms.Contains(p);
-    ViewData["Query"] = q;
     ViewData["TotalCount"] = Model.TotalCount;
     ViewData["Page"] = Model.Page;
     ViewData["PageSize"] = Model.PageSize;
@@ -30,17 +36,107 @@
     string SortIcon(string column) => q.SortBy == column
         ? (q.SortDescending ? "<i class=\"bi bi-sort-down\"></i>" : "<i class=\"bi bi-sort-up\"></i>")
         : "<i class=\"bi bi-arrow-down-up opacity-50\"></i>";
+    string GradeName(int g) => g switch { 7 => "هفتم", 8 => "هشتم", 9 => "نهم", 10 => "دهم", 11 => "یازدهم", 12 => "دوازدهم", _ => g > 0 ? $"پایه {g}" : "—" };
 }
 
-<div class="card-sy p-3 mb-3">
-    <form method="get" asp-action="Index" class="row g-2 align-items-end">
-        <div class="col-md-4">
-            <label class="form-label small mb-1" for="searchInput">جستجو</label>
-            <input type="search" id="searchInput" name="search" value="@q.Search" class="form-control form-control-sm"
-                   placeholder="نام، نام خانوادگی، شماره پرونده یا کد ملی…" />
+<!-- ردیف شاخص‌های مدیریت دانش‌آموزان (داده واقعی) -->
+<div class="row g-3 mb-3">
+    <div class="col-6 col-lg-3">
+        <div class="card-sy stat-card h-100">
+            <div class="stat-icon"><i class="bi bi-people"></i></div>
+            <div class="min-w-0"><div class="stat-value">@kpiTotal.ToString("#,0")</div><div class="stat-label">کل دانش‌آموزان</div></div>
         </div>
-        <div class="col-md-3">
-            <label class="form-label small mb-1" for="statusSelect">وضعیت</label>
+    </div>
+    <div class="col-6 col-lg-3">
+        <div class="card-sy stat-card h-100">
+            <div class="stat-icon icon-green"><i class="bi bi-person-check"></i></div>
+            <div class="min-w-0"><div class="stat-value text-success">@kpiActive.ToString("#,0")</div><div class="stat-label">دانش‌آموز فعال</div></div>
+        </div>
+    </div>
+    <div class="col-6 col-lg-3">
+        <div class="card-sy stat-card h-100">
+            <div class="stat-icon icon-amber"><i class="bi bi-person-plus"></i></div>
+            <div class="min-w-0"><div class="stat-value">@kpiIncReg.ToString("#,0")</div><div class="stat-label">ثبت‌نام ناقص / در انتظار</div></div>
+        </div>
+    </div>
+    <div class="col-6 col-lg-3">
+        <div class="card-sy stat-card h-100">
+            <div class="stat-icon icon-red"><i class="bi bi-exclamation-triangle"></i></div>
+            <div class="min-w-0"><div class="stat-value @(kpiIncFile > 0 ? "text-danger" : "")">@kpiIncFile.ToString("#,0")</div><div class="stat-label">پرونده ناقص</div></div>
+        </div>
+    </div>
+</div>
+
+<!-- نوار عملیات + جستجو + فیلترها -->
+<div class="card-sy p-3 mb-3">
+    <div class="d-flex flex-wrap gap-2 align-items-center mb-2">
+        @if (Can(Permissions.StudentCreate))
+        {
+            <a asp-action="Create" class="btn btn-primary btn-sm"><i class="bi bi-plus-lg"></i> افزودن دانش‌آموز</a>
+        }
+        @if (Can(Permissions.AdmissionCreate))
+        {
+            <a href="/Admissions/Create" class="btn btn-outline-primary btn-sm"><i class="bi bi-clipboard-plus"></i> ثبت‌نام جدید</a>
+        }
+        @if (Can(Permissions.StudentExport))
+        {
+            <a asp-action="Export" asp-route-search="@q.Search" asp-route-status="@q.Status" class="btn btn-outline-success btn-sm"><i class="bi bi-file-earmark-excel"></i> خروجی اکسل</a>
+        }
+        <button type="button" class="btn btn-outline-secondary btn-sm" onclick="window.print()"><i class="bi bi-printer"></i> چاپ فهرست</button>
+        <div class="ms-auto btn-group btn-group-sm" role="group" aria-label="حالت نمایش">
+            <button type="button" id="viewTableBtn" class="btn btn-outline-secondary active" title="نمایش جدولی"><i class="bi bi-table"></i></button>
+            <button type="button" id="viewCardBtn" class="btn btn-outline-secondary" title="نمایش کارتی"><i class="bi bi-grid-3x2-gap"></i></button>
+        </div>
+    </div>
+    <form method="get" asp-action="Index" class="row g-2 align-items-end">
+        <div class="col-md-@((canSensitive)?"3":"3")">
+            <label class="form-label small mb-1" for="searchInput">جست‌وجوی سریع</label>
+            <input type="search" id="searchInput" name="search" value="@q.Search" class="form-control form-control-sm"
+                   placeholder="نام، نام خانوادگی، شماره پرونده@(canSensitive ? "، کد ملی، تماس والدین" : "، کد ملی")…" />
+        </div>
+        <div class="col-md-2">
+            <label class="form-label small mb-1" for="yearSelect">سال تحصیلی</label>
+            <select id="yearSelect" name="yearId" class="form-select form-select-sm">
+                <option value="">همه</option>
+                @foreach (dynamic y in yearOptions)
+                {
+                    <option value="@y.Id" selected="@(q.YearId == y.Id.ToString() ? "selected" : null)">@y.Title@(y.IsCurrent ? " (جاری)" : "")</option>
+                }
+            </select>
+        </div>
+        <div class="col-md-2">
+            <label class="form-label small mb-1" for="gradeSelect">پایه</label>
+            <select id="gradeSelect" name="grade" class="form-select form-select-sm" onchange="this.form.submit()">
+                <option value="">همه</option>
+                @foreach (int g in (classOptions.Select(c => (int)c.GradeLevel)).Distinct().OrderBy(x => x))
+                {
+                    <option value="@g" selected="@(q.Grade == g.ToString() ? "selected" : null)">@GradeName(g)</option>
+                }
+            </select>
+        </div>
+        <div class="col-md-2">
+            <label class="form-label small mb-1" for="classSelect">کلاس</label>
+            <select id="classSelect" name="classroomId" class="form-select form-select-sm">
+                <option value="">همه</option>
+                @foreach (dynamic c in classOptions)
+                {
+                    if (q.Grade is null || c.GradeLevel.ToString() == q.Grade)
+                    {
+                        <option value="@c.Id" selected="@(q.ClassroomId == c.Id.ToString() ? "selected" : null)">@c.Name (@GradeName(c.GradeLevel))</option>
+                    }
+                }
+            </select>
+        </div>
+        <div class="col-md-2">
+            <label class="form-label small mb-1" for="genderSelect">جنسیت</label>
+            <select id="genderSelect" name="gender" class="form-select form-select-sm">
+                <option value="">همه</option>
+                <option value="Male" selected="@(q.Gender == "Male" ? "selected" : null)">پسر</option>
+                <option value="Female" selected="@(q.Gender == "Female" ? "selected" : null)">دختر</option>
+            </select>
+        </div>
+        <div class="col-md-2">
+            <label class="form-label small mb-1" for="statusSelect">وضعیت تحصیل</label>
             <select id="statusSelect" name="status" class="form-select form-select-sm">
                 <option value="">همه</option>
                 @foreach (var opt in statusOptions)
@@ -50,64 +146,56 @@
             </select>
         </div>
         <div class="col-md-2">
-            <button type="submit" class="btn btn-sm btn-primary w-100"><i class="bi bi-search"></i> جستجو</button>
+            <label class="form-label small mb-1" for="fileSelect">وضعیت پرونده</label>
+            <select id="fileSelect" name="fileComplete" class="form-select form-select-sm">
+                <option value="">همه</option>
+                <option value="complete" selected="@(q.FileComplete == "complete" ? "selected" : null)">پرونده کامل</option>
+                <option value="incomplete" selected="@(q.FileComplete == "incomplete" ? "selected" : null)">پرونده ناقص</option>
+            </select>
         </div>
-        <div class="col-md-3 d-flex gap-2 justify-content-end">
-            @if (!string.IsNullOrWhiteSpace(q.Search) || !string.IsNullOrWhiteSpace(q.Status))
+        <div class="col-12 d-flex gap-2">
+            <button type="submit" class="btn btn-sm btn-primary"><i class="bi bi-search"></i> اعمال فیلترها</button>
+            @if (!string.IsNullOrWhiteSpace(q.Search) || !string.IsNullOrWhiteSpace(q.Status) || !string.IsNullOrWhiteSpace(q.YearId) || !string.IsNullOrWhiteSpace(q.Grade) || !string.IsNullOrWhiteSpace(q.ClassroomId) || !string.IsNullOrWhiteSpace(q.Gender) || !string.IsNullOrWhiteSpace(q.FileComplete))
             {
-                <a asp-action="Index" class="btn btn-sm btn-outline-secondary"><i class="bi bi-x-lg"></i> پاک کردن</a>
-            }
-            @if (Can(Permissions.StudentExport))
-            {
-                <a asp-action="Export" asp-route-search="@q.Search" asp-route-status="@q.Status"
-                   class="btn btn-sm btn-outline-success">
-                    <i class="bi bi-file-earmark-excel"></i> خروجی اکسل
-                </a>
-            }
-            @if (Can(Permissions.StudentCreate))
-            {
-                <a asp-action="Create" class="btn btn-sm btn-primary">
-                    <i class="bi bi-plus-lg"></i> دانش‌آموز جدید
-                </a>
+                <a asp-action="Index" class="btn btn-sm btn-outline-secondary"><i class="bi bi-x-lg"></i> پاک کردن فیلترها</a>
             }
         </div>
     </form>
 </div>
-
-<div class="card-sy">
+<div class="card-sy" id="studentsResults">
     @if (Model.Items.Count == 0)
     {
         <div class="empty-state">
             <i class="bi bi-inbox"></i>
-            @if (string.IsNullOrWhiteSpace(q.Search) && string.IsNullOrWhiteSpace(q.Status))
+            @if (string.IsNullOrWhiteSpace(q.Search) && string.IsNullOrWhiteSpace(q.Status) && string.IsNullOrWhiteSpace(q.YearId) && string.IsNullOrWhiteSpace(q.Grade) && string.IsNullOrWhiteSpace(q.ClassroomId) && string.IsNullOrWhiteSpace(q.Gender) && string.IsNullOrWhiteSpace(q.FileComplete))
             {
                 <div>هنوز دانش‌آموزی ثبت نشده است.</div>
-                if (Can(Permissions.StudentCreate))
+                @if (Can(Permissions.StudentCreate))
                 {
                     <a asp-action="Create" class="btn btn-primary btn-sm mt-2">ثبت اولین دانش‌آموز</a>
                 }
             }
             else
             {
-                <div>نتیجه‌ای مطابق فیلترهای جستجو یافت نشد.</div>
+                <div>نتیجه‌ای مطابق فیلترهای جستجو/فیلتر یافت نشد.</div>
                 <a asp-action="Index" class="btn btn-outline-secondary btn-sm mt-2">پاک کردن فیلترها</a>
             }
         </div>
     }
     else
     {
-        <div class="table-responsive">
+        <!-- نمای جدولی -->
+        <div class="table-responsive" id="tableView">
             <table class="table-sy">
                 <thead>
                     <tr>
                         <th style="width:44px"></th>
-                <th><a class="sort-link" href="@SortUrl("fileNumber")">شماره پرونده @Html.Raw(SortIcon("fileNumber"))</a></th>
                         <th><a class="sort-link" href="@SortUrl("name")">نام و نام خانوادگی @Html.Raw(SortIcon("name"))</a></th>
-                        <th>کد ملی</th>
-                        <th><a class="sort-link" href="@SortUrl("birthDate")">تاریخ تولد @Html.Raw(SortIcon("birthDate"))</a></th>
-                        <th>جنسیت</th>
-                        <th><a class="sort-link" href="@SortUrl("status")">وضعیت @Html.Raw(SortIcon("status"))</a></th>
+                        <th><a class="sort-link" href="@SortUrl("fileNumber")">شماره پرونده @Html.Raw(SortIcon("fileNumber"))</a></th>
+                        <th>پایه</th>
                         <th>کلاس</th>
+                        <th><a class="sort-link" href="@SortUrl("status")">وضعیت تحصیل @Html.Raw(SortIcon("status"))</a></th>
+                        <th>وضعیت پرونده</th>
                         <th>عملیات</th>
                     </tr>
                 </thead>
@@ -115,32 +203,102 @@
                 @foreach (var item in Model.Items)
                 {
                     <tr>
-                        <td><img src="@item.PhotoUrl" alt="" class="rounded" style="width:34px;height:34px;object-fit:cover" onerror="this.src='/images/default-avatar.svg'" /></td>
-                <td><span class="file-number">@item.FileNumber</span></td>
-                        <td>@item.FullName</td>
-                        <td><span class="bdi-ltr">@(item.NationalId ?? "—")</span></td>
-                        <td>@item.BirthDateJalali</td>
-                        <td>@item.GenderFa</td>
-                        <td><span class="status-badge @(item.StatusFa == "مشغول به تحصیل" ? "status-active" : item.StatusFa == "در انتظار پذیرش" ? "status-pending" : "status-info")">@item.StatusFa</span></td>
+                        <td><a href="@Url.Action("Details","Students", new { id = item.Id })"><img src="@item.PhotoUrl" alt="" class="rounded" style="width:34px;height:34px;object-fit:cover" onerror="this.src='/images/default-avatar.svg'" /></a></td>
+                        <td><a class="fw-semibold" href="@Url.Action("Details","Students", new { id = item.Id })">@item.FullName</a></td>
+                        <td><span class="file-number">@item.FileNumber</span></td>
+                        <td>@item.GradeName</td>
                         <td>@(item.ClassName ?? "—")</td>
-                        <td class="actions-cell">
-                            <a asp-action="Details" asp-route-id="@item.Id" class="btn btn-sm btn-outline-primary" title="مشاهده">
-                                <i class="bi bi-eye"></i>
-                            </a>
+                        <td><span class="status-badge @(item.StatusFa == "مشغول به تحصیل" ? "status-active" : item.StatusFa.Contains("انتظار") ? "status-pending" : "status-info")">@item.StatusFa</span></td>
+                        <td>
+                            @if (item.FileIncomplete)
+                            { <span class="status-badge status-danger">ناقص</span> }
+                            else
+                            { <span class="status-badge status-active">مکمل</span> }
+                        </td>
+                        <td class="actions-cell text-nowrap">
+                            <a asp-action="Details" asp-route-id="@item.Id" class="btn btn-sm btn-outline-primary" title="مشاهده پرونده"><i class="bi bi-eye"></i></a>
                             @if (Can(Permissions.StudentEdit))
                             {
-                                <a asp-action="Edit" asp-route-id="@item.Id" class="btn btn-sm btn-outline-secondary" title="ویرایش">
-                                    <i class="bi bi-pencil"></i>
-                                </a>
+                                <a asp-action="Edit" asp-route-id="@item.Id" class="btn btn-sm btn-outline-secondary" title="ویرایش"><i class="bi bi-pencil"></i></a>
                             }
+                            <div class="btn-group btn-group-sm">
+                                <button type="button" class="btn btn-sm btn-outline-secondary dropdown-toggle" data-bs-toggle="dropdown" title="عملیات بیشتر" aria-expanded="false"><i class="bi bi-three-dots"></i></button>
+                                <ul class="dropdown-menu dropdown-menu-start">
+                                    <li><a class="dropdown-item" href="/Reports/StudentProfilePdf/@item.Id" target="_blank"><i class="bi bi-file-earmark-pdf"></i> چاپ پرونده</a></li>
+                                    <li><a class="dropdown-item" href="/Reports/StudentCardPdf/@item.Id" target="_blank"><i class="bi bi-qr-code"></i> صدور کارت</a></li>
+                                    <li><a class="dropdown-item" href="/Reports/ReportCardPdf/@item.Id" target="_blank"><i class="bi bi-award"></i> کارنامه</a></li>
+                                    @if (Can(Permissions.FinanceView))
+                                    {
+                                        <li><a class="dropdown-item" href="/Finance?studentId=@item.Id"><i class="bi bi-cash-coin"></i> وضعیت مالی</a></li>
+                                    }
+                                </ul>
+                            </div>
                         </td>
                     </tr>
                 }
                 </tbody>
             </table>
         </div>
-        <div class="p-3 pt-0">
-            <partial name="_Pager" />
+
+        <!-- نمای کارتی (موبایل/انتخاب کاربر) -->
+        <div class="row g-3 p-3" id="cardView" style="display:none">
+            @foreach (var item in Model.Items)
+            {
+                <div class="col-12 col-md-6 col-xl-4">
+                    <div class="card-sy p-3 h-100">
+                        <div class="d-flex gap-2 align-items-center">
+                            <a href="@Url.Action("Details","Students", new { id = item.Id })"><img src="@item.PhotoUrl" alt="" class="rounded" style="width:48px;height:48px;object-fit:cover" onerror="this.src='/images/default-avatar.svg'" /></a>
+                            <div class="min-w-0 flex-grow-1">
+                                <a class="fw-semibold d-block clamp-1" href="@Url.Action("Details","Students", new { id = item.Id })">@item.FullName</a>
+                                <div class="text-muted small"><span class="file-number">@item.FileNumber</span> — @item.GradeName @(item.ClassName is null ? "" : "— " + item.ClassName)</div>
+                            </div>
+                        </div>
+                        <div class="d-flex gap-1 mt-2 flex-wrap">
+                            <span class="status-badge @(item.StatusFa == "مشغول به تحصیل" ? "status-active" : "status-info")">@item.StatusFa</span>
+                            @if (item.FileIncomplete) { <span class="status-badge status-danger">پرونده ناقص</span> }
+                        </div>
+                        <div class="d-flex gap-1 mt-2">
+                            <a asp-action="Details" asp-route-id="@item.Id" class="btn btn-sm btn-outline-primary flex-grow-1"><i class="bi bi-eye"></i> پرونده</a>
+                            @if (Can(Permissions.StudentEdit))
+                            {
+                                <a asp-action="Edit" asp-route-id="@item.Id" class="btn btn-sm btn-outline-secondary"><i class="bi bi-pencil"></i></a>
+                            }
+                        </div>
+                    </div>
+                </div>
+            }
         </div>
     }
 </div>
+@if (Model.Items.Count > 0)
+{
+    <div class="p-3 pt-0">
+        <partial name="_Pager" />
+    </div>
+}
+
+@section Scripts {
+    <script>
+        (function () {
+            // حفظ انتخاب حالت نمایش (جدول/کارت) در localStorage — Phase 6
+            var KEY = 'sy-students-view';
+            var tableView = document.getElementById('tableView');
+            var cardView = document.getElementById('cardView');
+            var btnTable = document.getElementById('viewTableBtn');
+            var btnCard = document.getElementById('viewCardBtn');
+            if (!tableView || !cardView) return;
+            function apply(mode) {
+                var isCard = mode === 'card';
+                tableView.style.display = isCard ? 'none' : '';
+                cardView.style.display = isCard ? '' : 'none';
+                btnTable?.classList.toggle('active', !isCard);
+                btnCard?.classList.toggle('active', isCard);
+            }
+            apply(localStorage.getItem(KEY) || 'table');
+            btnTable?.addEventListener('click', function () { localStorage.setItem(KEY, 'table'); apply('table'); });
+            btnCard?.addEventListener('click', function () { localStorage.setItem(KEY, 'card'); apply('card'); });
+            // در موبایل به‌طور خودکار نمای کارتی خواناتر است
+            if (window.innerWidth < 576 && !localStorage.getItem(KEY)) apply('card');
+        })();
+    </script>
+}

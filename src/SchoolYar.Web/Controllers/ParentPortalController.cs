@@ -169,6 +169,20 @@ public class ParentPortalController(SchoolYarDbContext db) : Controller
         ViewData["Subjects"] = await db.Subjects.IgnoreQueryFilters().AsNoTracking()
             .Where(s => s.IsActive && !s.IsDeleted).Select(s => new { s.Id, s.Name }).ToListAsync();
 
+        // ---------- Phase 6 §7: رویدادهای انضباطی/تشویقی — فقط مواردی که مدرسه صریحاً قابل مشاهدهٔ والدین علامت زده ----------
+        var discRecords = await db.StudentDisciplineRecords.IgnoreQueryFilters().AsNoTracking()
+            .Where(d => d.StudentId == id && d.CanParentView && !d.IsDeleted)
+            .OrderByDescending(d => d.Date)
+            .Take(6)
+            .ToListAsync();
+        ViewData["Discipline"] = discRecords.Select(d => new DisciplineParentRow
+        {
+            TypeFa = StudentDisciplineRecord.ToFa(d.EventType),
+            DateJalali = PersianDateHelper.ToJalaliString(d.Date),
+            Title = d.Title,
+            Description = d.Description,
+        }).ToList();
+
         return View(model);
     }
 
@@ -271,5 +285,14 @@ public class ParentPortalController(SchoolYarDbContext db) : Controller
         public string Body { get; set; } = string.Empty;
         public DateTime CreatedAt { get; set; }
         public string? LinkUrl { get; set; }
+    }
+
+    /// <summary>رویداد انضباطی/تشویقی قابل مشاهده برای والدین (Phase 6 §7 — فقط CanParentView).</summary>
+    public sealed class DisciplineParentRow
+    {
+        public string TypeFa { get; set; } = string.Empty;
+        public string DateJalali { get; set; } = string.Empty;
+        public string Title { get; set; } = string.Empty;
+        public string? Description { get; set; }
     }
 }

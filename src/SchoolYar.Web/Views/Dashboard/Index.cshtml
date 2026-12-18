@@ -1,4 +1,4 @@
-@model DashboardViewModel
+﻿@model DashboardViewModel
 @{
     ViewData["Title"] = "مدیریت امروز";
     ViewData["PageDescription"] = $"{Model.SchoolName} — {Model.TodayJalali}";
@@ -7,18 +7,17 @@
     var fs = Model.FinanceSummary;
 }
 
-<h1 class="dash-section-title"><i class="bi bi-grid-1x2"></i> مدیریت امروز</h1>
 @if (Model.IsDisplayYearDifferent)
 {
     <div class="alert alert-info small py-2"><i class="bi bi-info-circle"></i> سال نمایشی «@Model.DisplayYearTitle» انتخاب شده است — سال فعال کل مدرسه تغییر نکرده است. <a href="/">بازگشت به سال جاری</a></div>
 }
 
-<!-- ردیف اول — شاخص‌های کلیدی -->
+<!-- ردیف ۱ — شاخص‌های کلیدی (هر ردیف مستقل در سطح Grid) -->
 <div class="row g-3 mb-3">
     <div class="col-6 col-lg-3">
         <a href="/Students" class="card-sy stat-card stat-drill text-decoration-none h-100">
             <div class="stat-icon"><i class="bi bi-people"></i></div>
-            <div>
+            <div class="min-w-0">
                 <div class="stat-value">@Model.StudentCount.ToString("#,0")</div>
                 <div class="stat-label">دانش‌آموز فعال</div>
             </div>
@@ -27,21 +26,21 @@
     <div class="col-6 col-lg-3">
         <a href="/Attendance/Mark" class="card-sy stat-card stat-drill text-decoration-none h-100">
             <div class="stat-icon icon-blue"><i class="bi bi-person-check"></i></div>
-            <div>
+            <div class="min-w-0">
                 <div class="stat-value @(Model.TodayAttendanceState == TodayAttendanceState.Complete ? "text-success" : Model.TodayAttendanceState == TodayAttendanceState.Partial ? "text-warning" : "")">@(Model.TodayAttendanceState == TodayAttendanceState.NotRecorded ? "ثبت نشده" : rateText)</div>
                 <div class="stat-label">وضعیت حضور امروز</div>
-                <div class="small text-muted" style="font-size:.7rem">@Model.TodayAttendanceDetail</div>
+                <div class="small text-muted clamp-1" style="font-size:.7rem">@Model.TodayAttendanceDetail</div>
             </div>
         </a>
     </div>
     <div class="col-6 col-lg-3">
         <a href="/Attendance/Report" class="card-sy stat-card stat-drill text-decoration-none h-100">
             <div class="stat-icon icon-amber"><i class="bi bi-person-x"></i></div>
-            <div>
+            <div class="min-w-0">
                 <div class="stat-value @(Model.TodayAbsentCount > 0 ? "text-danger" : "")">@absentText</div>
                 <div class="stat-label">غیبت امروز</div>
                 @if (Model.TodayAttendanceState == TodayAttendanceState.NotRecorded)
-                { <div class="small text-muted" style="font-size:.7rem">هنوز حضور امروز ثبت نشده است.</div> }
+                { <div class="small text-muted clamp-1" style="font-size:.7rem">هنوز حضور امروز ثبت نشده است.</div> }
             </div>
         </a>
     </div>
@@ -50,7 +49,7 @@
         <div class="col-6 col-lg-3">
             <a href="/Finance" class="card-sy stat-card stat-drill text-decoration-none h-100">
                 <div class="stat-icon icon-purple"><i class="bi bi-coin"></i></div>
-                <div>
+                <div class="min-w-0">
                     <div class="stat-value" style="font-size:1.15rem">@Model.FinancialReceivable.ToString("#,0")</div>
                     <div class="stat-label">مطالبات (ریال)</div>
                 </div>
@@ -59,7 +58,7 @@
     }
 </div>
 
-<!-- ردیف دوم — عملیات سریع -->
+<!-- ردیف ۲ — عملیات سریع -->
 <div class="card-sy p-2 mb-3">
     <div class="row g-2">
         <div class="col-6 col-md-3">
@@ -67,9 +66,19 @@
         </div>
         <div class="col-6 col-md-3">
             <a href="/Admissions/Create" class="quick-action-btn w-100"><i class="bi bi-person-plus"></i> پذیرش دانش‌آموز</a>
-<!-- ردیف سوم — مرکز عملیات روزانه -->
+        </div>
+        <div class="col-6 col-md-3">
+            <a href="/Grading" class="quick-action-btn w-100"><i class="bi bi-pencil-square"></i> ثبت نمرات</a>
+        </div>
+        <div class="col-6 col-md-3">
+            <a href="/Reports" class="quick-action-btn w-100"><i class="bi bi-bar-chart"></i> گزارش‌ها</a>
+        </div>
+    </div>
+</div>
+
+<!-- ردیف ۳ — مرکز عملیات روزانه: کارهای امروز (۷/۱۲) + برنامه امروز (۵/۱۲) — مستقل و در سطح صحیح Grid -->
 <div class="row g-3 mb-3">
-    <div class="col-lg-7">
+    <div class="col-12 col-lg-7">
         <div class="card-sy p-3 h-100">
             <div class="dash-card-title"><i class="bi bi-clipboard-check"></i> کارهای امروز</div>
             @if (Model.MyActions.Count == 0)
@@ -82,9 +91,9 @@
                 {
                     <a class="task-item" href="@action.Url">
                         <span class="task-count sev-@action.Priority">@(action.Priority == "high" ? "!" : "•")</span>
-                        <span class="flex-grow-1">
-                            <span class="task-title d-block">@action.Title</span>
-                            <span class="task-desc d-block">@action.Description</span>
+                        <span class="flex-grow-1 min-w-0">
+                            <span class="task-title d-block clamp-1">@action.Title</span>
+                            <span class="task-desc d-block clamp-2">@action.Description</span>
                         </span>
                         <i class="bi bi-chevron-left task-arrow"></i>
                     </a>
@@ -92,7 +101,7 @@
             }
         </div>
     </div>
-    <div class="col-lg-5">
+    <div class="col-12 col-lg-5">
         <div class="card-sy p-3 h-100">
             <div class="dash-card-title"><i class="bi bi-calendar-day"></i> برنامه امروز مدرسه</div>
             @if (Model.TodaySchedule.Count == 0)
@@ -110,10 +119,10 @@
                         <li class="tl-item">
                             <span class="tl-time">@(string.IsNullOrEmpty(item.Time) ? "—" : item.Time)</span>
                             <span class="tl-dot dot-@item.Color"></span>
-                            <span class="tl-body">
+                            <span class="tl-body min-w-0">
                                 <a href="@item.Url">
-                                    <span class="tl-title d-block">@item.Title</span>
-                                    <span class="tl-meta d-block">@(string.IsNullOrEmpty(item.ClassName) ? item.TypeFa : $"{item.TypeFa} — {item.ClassName}")@(string.IsNullOrEmpty(item.Meta) ? "" : $" — {item.Meta}")</span>
+                                    <span class="tl-title d-block clamp-1">@item.Title</span>
+                                    <span class="tl-meta d-block clamp-1">@(string.IsNullOrEmpty(item.ClassName) ? item.TypeFa : $"{item.TypeFa} — {item.ClassName}")@(string.IsNullOrEmpty(item.Meta) ? "" : $" — {item.Meta}")</span>
                                 </a>
                             </span>
                         </li>
@@ -127,18 +136,10 @@
         </div>
     </div>
 </div>
-        </div>
-        <div class="col-6 col-md-3">
-            <a href="/Grading" class="quick-action-btn w-100"><i class="bi bi-pencil-square"></i> ثبت نمرات</a>
-        </div>
-        <div class="col-6 col-md-3">
-            <a href="/Reports" class="quick-action-btn w-100"><i class="bi bi-bar-chart"></i> گزارش‌ها</a>
-        </div>
-    </div>
-</div>
-<!-- ردیف چهارم — نمودارهای مدیریتی -->
+
+<!-- ردیف ۴ — نمودارهای مدیریتی: نمودار حضور (۶/۱۲) + خلاصه مالی (۶/۱۲) -->
 <div class="row g-3 mb-3">
-    <div class="col-lg-7">
+    <div class="col-12 col-lg-6">
         <div class="card-sy p-3 h-100">
             <div class="dash-card-title"><i class="bi bi-bar-chart"></i> نمودار وضعیت حضور هفتگی</div>
             @if (Model.WeeklyAttendance.All(w => w.Value is null))
@@ -150,12 +151,12 @@
             }
             else
             {
-                <canvas id="weeklyAttendanceChart" height="120"></canvas>
+                <div class="chart-box"><canvas id="weeklyAttendanceChart"></canvas></div>
                 <div class="text-muted small mt-1" style="font-size:.7rem">مخرج درصدها: رکوردهای ثبت‌شدهٔ همان روز. روزهای تعطیل/ثبت‌نشده در نمودار ظاهر نمی‌شوند.</div>
             }
         </div>
     </div>
-    <div class="col-lg-5">
+    <div class="col-12 col-lg-6">
         <div class="card-sy p-3 h-100">
             <div class="dash-card-title"><i class="bi bi-cash-stack"></i> خلاصه امور مالی</div>
             @if (!Model.ShowFinance)
@@ -189,11 +190,11 @@
     </div>
 </div>
 
-<!-- ردیف پنجم — اطلاعات تکمیلی (فقط با داده و مجوز) -->
+<!-- ردیف ۵ — اطلاعات تکمیلی (فقط با داده و مجوز؛ بدون داده فضای خالی نمی‌سازد) -->
 @if (Model.ShowGrading && Model.GradePerformances.Count > 0)
 {
     <div class="row g-3 mb-3">
-        <div class="col-lg-6">
+        <div class="col-12 col-lg-6">
             <div class="card-sy p-3 h-100">
                 <div class="dash-card-title"><i class="bi bi-graph-up"></i> عملکرد آموزشی پایه‌ها</div>
                 <div class="text-muted small mb-2" style="font-size:.72rem">@Model.GradingBasis</div>
@@ -208,7 +209,7 @@
                 }
             </div>
         </div>
-        <div class="col-lg-6">
+        <div class="col-12 col-lg-6">
             <div class="card-sy p-3 h-100">
                 <div class="dash-card-title"><i class="bi bi-bell"></i> هشدارهای مهم</div>
                 @if (Model.SmartAlerts.Count == 0)
@@ -252,10 +253,13 @@
                         backgroundColor: '#009688',
                         borderRadius: 6,
                         spanGaps: false,
+                        maxBarThickness: 42,
                     }],
                 },
                 options: {
                     responsive: true,
+                    maintainAspectRatio: false,
+                    layout: { padding: { top: 4 } },
                     plugins: {
                         legend: { display: false },
                         tooltip: {
@@ -267,7 +271,7 @@
                                 },
                                 afterLabel: (ctx) => {
                                     const d = data[ctx.dataIndex];
-                                    return d.Note ? '(' + d.Note + ')' : '';
+                                    return d && d.Note ? '(' + d.Note + ')' : '';
                                 }
                             }
                         }
