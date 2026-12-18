@@ -1,0 +1,59 @@
+@model EnrollmentResultViewModel
+@using SchoolYar.Domain.Services
+@{
+    ViewData["Title"] = "رسید ثبت‌نام نهایی";
+    var s = Model.Student;
+}
+<div class="row justify-content-center">
+    <div class="col-lg-8">
+        <div class="card-sy p-4 mb-3 text-center admission-receipt">
+            <div class="mb-3"><span class="badge status-active fs-6"><i class="bi bi-check2-circle"></i> ثبت‌نام نهایی با موفقیت انجام شد</span></div>
+            <div class="d-flex justify-content-center mb-3">
+                <div class="applicant-avatar @(Model.PhotoUrl is null ? "avatar-initials" : "")" style="width:90px;height:90px;">
+                    @if (Model.PhotoUrl is not null)
+                    {
+                        <img src="@Model.PhotoUrl" alt="تصویر دانش‌آموز" />
+                    }
+                    else
+                    {
+                        <span class="fs-3">@s.FirstName.Substring(0, 1)</span>
+                    }
+                </div>
+            </div>
+            <h5 class="fw-bold mb-1">@s.FirstName @s.LastName</h5>
+            <div class="text-muted small mb-3">شمارهٔ ثبت‌نام: <strong class="bdi-ltr">@Model.EnrollmentNumber</strong> — پروندهٔ <strong class="bdi-ltr">@Model.StudentFileNumber</strong></div>
+            <div class="row g-2 text-start small">
+                <div class="col-6 col-md-4"><span class="text-muted">سال تحصیلی:</span> @Model.YearTitle</div>
+                <div class="col-6 col-md-4"><span class="text-muted">پایه:</span> @Model.GradeFa</div>
+                <div class="col-6 col-md-4"><span class="text-muted">کلاس:</span> @Model.ClassroomName</div>
+                <div class="col-6 col-md-4"><span class="text-muted">تاریخ ثبت‌نام:</span> @Model.EnrollmentDateJalali</div>
+                <div class="col-6 col-md-4"><span class="text-muted">وضعیت مدارک:</span> @Model.DocumentStatusFa</div>
+                <div class="col-6 col-md-4"><span class="text-muted">کد ملی:</span> <span class="bdi-ltr">@(s.NationalId ?? "—")</span></div>
+            </div>
+        </div>
+        <div class="card-sy p-3">
+            <div class="d-flex flex-wrap gap-2">
+                <a asp-controller="Students" asp-action="Details" asp-route-id="@s.Id" class="btn btn-primary btn-sm"><i class="bi bi-person-lines-fill"></i> مشاهدهٔ پروندهٔ دانش‌آموز</a>
+                <button type="button" class="btn btn-outline-secondary btn-sm admission-print"><i class="bi bi-printer"></i> چاپ رسید ثبت‌نام</button>
+                @if (Model.Request.AssignedClassroomId is not null)
+                {
+                    <a asp-controller="Classrooms" asp-action="Details" asp-route-id="@Model.Request.AssignedClassroomId" class="btn btn-outline-secondary btn-sm"><i class="bi bi-door-open"></i> مشاهدهٔ کلاس</a>
+                }
+                <a asp-action="Details" asp-route-id="@Model.Request.Id" class="btn btn-outline-secondary btn-sm"><i class="bi bi-clock-history"></i> مشاهدهٔ تاریخچه</a>
+                <a asp-action="Index" class="btn btn-outline-secondary btn-sm"><i class="bi bi-arrow-right"></i> بازگشت به پذیرش</a>
+            </div>
+        </div>
+    </div>
+</div>
+<style>
+    .applicant-avatar { border-radius: 50%; overflow: hidden; display: flex; align-items: center; justify-content: center; }
+    .applicant-avatar img { width: 100%; height: 100%; object-fit: cover; }
+    .applicant-avatar.avatar-initials { color: #fff; background: linear-gradient(135deg, #10213D, #009688); }
+    @@media print {
+        .btn, nav, footer, .admission-print { display: none !important; }
+        .admission-receipt { border: 1px solid #ccc !important; box-shadow: none !important; }
+    }
+</style>
+<script>
+    document.querySelector('.admission-print')?.addEventListener('click', function () { window.print(); });
+</script>

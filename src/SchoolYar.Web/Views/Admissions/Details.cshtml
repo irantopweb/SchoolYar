@@ -1,4 +1,4 @@
-@model AdmissionDetailViewModel
+﻿@model AdmissionDetailViewModel
 @using SchoolYar.Domain.Entities
 @using SchoolYar.Domain.Services
 @{
@@ -107,6 +107,7 @@
     <li class="nav-item" role="presentation"><button class="nav-link @tabActive("documents")" data-bs-toggle="tab" data-bs-target="#tab-documents" type="button"><i class="bi bi-file-earmark-check"></i> مدارک</button></li>
     <li class="nav-item" role="presentation"><button class="nav-link @tabActive("notes")" data-bs-toggle="tab" data-bs-target="#tab-notes" type="button"><i class="bi bi-sticky-note"></i> یادداشت‌ها</button></li>
     <li class="nav-item" role="presentation"><button class="nav-link @tabActive("history")" data-bs-toggle="tab" data-bs-target="#tab-history" type="button"><i class="bi bi-clock-history"></i> تاریخچه</button></li>
+    <li class="nav-item" role="presentation"><button class="nav-link @tabActive("enrollment")" data-bs-toggle="tab" data-bs-target="#tab-enrollment" type="button"><i class="bi bi-person-check"></i> ثبت‌نام نهایی</button></li>
 </ul>
 <div class="tab-content card-sy p-4 admission-tab-content">
     @* ===== نمای کلی ===== *@
@@ -394,6 +395,160 @@
                     </li>
                 }
             </ul>
+        }
+    </div>
+    @* ===== Phase 7.1.3 — ثبت‌نام نهایی، ظرفیت و آمادگی ===== *@
+    <div class="tab-pane @tabShow("enrollment")" id="tab-enrollment" role="tabpanel">
+        @if (a.Status == AdmissionStatus.Enrolled)
+        {
+            <div class="alert alert-success d-flex justify-content-between align-items-center flex-wrap gap-2">
+                <span><i class="bi bi-check2-circle"></i> این متقاضی ثبت‌نام نهایی شده است.@(Model.StudentFileNumber is not null ? $" پروندهٔ دانش‌آموز {Model.StudentFileNumber}." : "")</span>
+                @if (Model.StudentLink is not null)
+                {
+                    <a asp-controller="Students" asp-action="Details" asp-route-id="@Model.StudentLink" class="btn btn-sm btn-success"><i class="bi bi-person-lines-fill"></i> مشاهدهٔ پروندهٔ دانش‌آموز</a>
+                }
+            </div>
+        }
+        else
+        {
+            <h6 class="section-title"><i class="bi bi-clipboard-check"></i> کنترل شرایط ثبت‌نام نهایی</h6>
+            <div class="table-responsive mb-3">
+                <table class="table-sy">
+                    <thead><tr><th>شرط</th><th>وضعیت</th><th>علت / اصلاح</th></tr></thead>
+                    <tbody>
+                    @foreach (var c in Model.ReadinessChecks)
+                    {
+                        <tr>
+                            <td>@c.Name</td>
+                            <td><span class="badge @(c.StateClass == "stage-done" ? "status-active" : c.StateClass == "stage-skipped" ? "status-muted" : "status-danger")">@c.StateFa</span></td>
+                            <td class="small">
+                                @if (c.Reason is not null)
+                                {
+                                    <span class="text-danger">@c.Reason</span>
+                                    @if (c.FixUrl is not null)
+                                    {
+                                        <button type="button" class="btn btn-link btn-sm p-0 ms-1 js-goto-tab" data-tab="@c.FixUrl.TrimStart('#')">رفتن به بخش</button>
+                                    }
+                                }
+                                else { <span class="text-muted">—</span> }
+                            </td>
+                        </tr>
+                    }
+                    </tbody>
+                </table>
+            </div>
+            <h6 class="section-title" id="class-assignment"><i class="bi bi-door-open"></i> تخصیص کلاس @(Model.AssignedClassroomName is not null ? $"(فعلی: {Model.AssignedClassroomName})" : "")</h6>
+            @if (Model.ClassCards.Count == 0)
+            {
+                <div class="alert alert-light border small">
+                    <i class="bi bi-info-circle"></i> کلاس مناسبی یافت نشد.
+                    دلیل: @(Model.Request.DesiredGrade > 0 ? $"هیچ کلاس فعالی برای {Model.GradeFa} در سال تحصیلی {Model.YearTitle} وجود ندارد." : "پایهٔ متقاضی تعیین نشده است.")
+                    @if (Model.CanManageCapacity)
+                    {
+                        <a asp-controller="Classrooms" asp-action="Index" class="ms-1">مدیریت کلاس‌ها</a>
+                    }
+                </div>
+            }
+            else
+            {
+                <div class="row g-2 mb-3">
+                    @foreach (var card in Model.ClassCards)
+                    {
+                        <div class="col-md-6 col-lg-4">
+                            <div class="card-sy p-3 h-100 @(card.IsAssigned ? "border border-success" : "")">
+                                <div class="d-flex justify-content-between align-items-start">
+                                    <strong>@card.Name</strong>
+                                    <span class="status-badge @card.StatusClass">@card.StatusFa</span>
+                                </div>
+                                <div class="small text-muted mt-1">@card.GradeFa — ظرفیت: @card.Capacity — ثبت‌نام‌شده: @card.Enrolled — آزاد: @(card.Capacity > 0 ? card.Remaining.ToString() : "—")</div>
+                                <div class="progress thin my-2"><div class="progress-bar @(card.Occupancy >= 100 ? "bg-danger" : card.Occupancy >= 80 ? "bg-warning" : "bg-success")" style="width:@(Math.Min(100, card.Occupancy))%"></div></div>
+                                @if (card.TeacherName is not null) { <div class="small text-muted">مسئول: @card.TeacherName</div> }
+                                @if (card.IsAssigned)
+                                {
+                                    <div class="mt-2"><span class="badge status-active"><i class="bi bi-check2"></i> به این کلاس تخصیص یافته</span></div>
+                                }
+                                else if (Model.CanManageCapacity && card.Selectable)
+                                {
+                                    <form method="post" asp-action="AssignClass" asp-route-id="@a.Id" class="mt-2">
+                                        @Html.AntiForgeryToken()
+                                        <input type="hidden" name="classroomId" value="@card.ClassroomId" />
+                                        <button type="submit" class="btn btn-sm btn-outline-primary w-100"><i class="bi bi-check2"></i> انتخاب این کلاس</button>
+                                    </form>
+                                }
+                                else if (Model.CanManageCapacity)
+                                {
+                                    <div class="small text-danger mt-2">ظرفیت کافی نیست یا کلاس غیرفعال است.</div>
+                                }
+                            </div>
+                        </div>
+                    }
+                </div>
+            }
+            @* ثبت‌نام نهایی *@
+            <div class="d-flex align-items-center gap-2 mb-3 flex-wrap">
+                <form method="post" asp-action="FinalEnroll" asp-route-id="@a.Id" onsubmit="return confirm('ثبت‌نام نهایی انجام شود؟');">
+                    @Html.AntiForgeryToken()
+                    <button type="submit" class="btn btn-success" @(Model.CanFinalEnroll ? "" : "disabled")>
+                        <i class="bi bi-check2-circle"></i> ثبت‌نام نهایی
+                    </button>
+                </form>
+                @if (!Model.CanFinalEnroll)
+                {
+                    <span class="small text-muted"><i class="bi bi-info-circle"></i> دکمهٔ ثبت‌نام نهایی پس از تأیید همهٔ شروط الزامی چک‌لیست فعال می‌شود.</span>
+                }
+            </div>
+
+            @* رزرو ظرفیت *@
+            <h6 class="section-title"><i class="bi bi-bookmark"></i> رزرو ظرفیت</h6>
+            @if (Model.Reservations.Count == 0)
+            {
+                <p class="text-muted small">رزروی ثبت نشده است. (رزرو اختیاری است و رزرو منقضی ظرفیت را اشغال نمی‌کند.)</p>
+            }
+            else
+            {
+                <ul class="list-group mb-3">
+                    @foreach (var r in Model.Reservations)
+                    {
+                        <li class="list-group-item d-flex justify-content-between align-items-center flex-wrap gap-2 small">
+                            <span>@r.ClassroomName — <span class="status-badge @(r.IsEffectivelyActive ? "status-active" : "status-muted")">@r.StatusFa</span>@(r.ExpiresJalali is not null ? $" — انقضا: {r.ExpiresJalali}" : "")</span>
+                            @if (r.IsEffectivelyActive && Model.CanManageCapacity)
+                            {
+                                <form method="post" asp-action="CancelReservation" asp-route-id="@a.Id">
+                                    @Html.AntiForgeryToken()
+                                    <input type="hidden" name="reservationId" value="@r.Id" />
+                                    <button type="submit" class="btn btn-sm btn-outline-danger">لغو رزرو</button>
+                                </form>
+                            }
+                        </li>
+                    }
+                </ul>
+            }
+
+            @* لیست انتظار *@
+            <h6 class="section-title"><i class="bi bi-hourglass-split"></i> لیست انتظار</h6>
+            @if (Model.WaitlistEntries.Count == 0)
+            {
+                <p class="text-muted small">در لیست انتظار ثبت نشده است.</p>
+            }
+            else
+            {
+                <ul class="list-group mb-3">
+                    @foreach (var w in Model.WaitlistEntries)
+                    {
+                        <li class="list-group-item small d-flex justify-content-between align-items-center flex-wrap gap-2">
+                            <span>جایگاه @w.Position — اولویت @w.Priority — @w.EntryDateJalali — <span class="badge status-pending">@w.StatusFa</span>@(w.Reason is not null ? $" — {w.Reason}" : "")</span>
+                            @if (w.StatusFa == "در انتظار" && Model.CanManageCapacity)
+                            {
+                                <form method="post" asp-action="PromoteFromWaitlist" asp-route-id="@a.Id">
+                                    @Html.AntiForgeryToken()
+                                    <input type="hidden" name="entryId" value="@w.Id" />
+                                    <button type="submit" class="btn btn-sm btn-outline-primary">پیشنهاد ارتقا</button>
+                                </form>
+                            }
+                        </li>
+                    }
+                </ul>
+            }
         }
     </div>
 </div>

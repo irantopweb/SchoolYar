@@ -1,6 +1,7 @@
 using System.ComponentModel.DataAnnotations;
 using Microsoft.AspNetCore.Mvc.Rendering;
 using SchoolYar.Domain.Entities;
+using SchoolYar.Web.Services;
 
 namespace SchoolYar.Web.ViewModels;
 
@@ -210,6 +211,18 @@ public class AdmissionDetailViewModel
     /// <summary>شناسهٔ پروندهٔ دانش‌آموز در صورت ثبت‌نام نهایی یا اتصال.</summary>
     public Guid? StudentLink { get; set; }
     public string? StudentFileNumber { get; set; }
+
+    // ===== Phase 7.1.3 — ظرفیت، تخصیص کلاس و آمادگی ثبت‌نام نهایی =====
+    /// <summary>کارت‌های کلاس قابل تخصیص (پایه و سال درخواست).</summary>
+    public List<ClassAssignmentCard> ClassCards { get; set; } = [];
+    /// <summary>چک‌لیست «کنترل شرایط ثبت‌نام نهایی».</summary>
+    public List<ReadinessCheckItem> ReadinessChecks { get; set; } = [];
+    /// <summary>آیا همهٔ شروط الزامی ثبت‌نام نهایی معتبرند؟ (دکمه ثبت‌نام فقط در این صورت فعال)</summary>
+    public bool CanFinalEnroll { get; set; }
+    public List<WaitlistRow> WaitlistEntries { get; set; } = [];
+    public List<ReservationRow> Reservations { get; set; } = [];
+    public bool CanManageCapacity { get; set; }
+    public string? AssignedClassroomName { get; set; }
 }
 
 /// <summary>یک مرحله از Stepper گردش کار پذیرش (Phase 7.1.2 §3).</summary>

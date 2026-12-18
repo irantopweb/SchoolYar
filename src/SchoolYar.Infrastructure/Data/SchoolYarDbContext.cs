@@ -25,6 +25,8 @@ public class SchoolYarDbContext(
     public DbSet<AdmissionRequest> AdmissionRequests => Set<AdmissionRequest>();
     public DbSet<AdmissionGuardian> AdmissionGuardians => Set<AdmissionGuardian>();
     public DbSet<AdmissionNote> AdmissionNotes => Set<AdmissionNote>();
+    public DbSet<CapacityReservation> CapacityReservations => Set<CapacityReservation>();
+    public DbSet<AdmissionWaitlistEntry> AdmissionWaitlistEntries => Set<AdmissionWaitlistEntry>();
     public DbSet<AppMessage> Messages => Set<AppMessage>();
     public DbSet<AuditLog> AuditLogs => Set<AuditLog>();
     public DbSet<ErrorLog> ErrorLogs => Set<ErrorLog>();

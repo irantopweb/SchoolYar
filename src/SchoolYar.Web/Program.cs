@@ -68,6 +68,8 @@ builder.Services.AddMemoryCache();
 // Phase 2.1 (بند ۸): داشبورد آزمایش موتور — بنچمارک مصنوعی مستقل از دادهٔ عملیاتی
 builder.Services.AddSingleton<SchoolYar.Web.Services.BenchmarkRunStore>();
 builder.Services.AddSingleton<SchoolYar.Web.Services.BenchmarkRunner>();
+builder.Services.AddScoped<SchoolYar.Web.Services.AdmissionCapacityService>();
+builder.Services.AddScoped<SchoolYar.Web.Services.FinalEnrollmentService>();
 
 var app = builder.Build();
 

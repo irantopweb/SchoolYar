@@ -1,0 +1,203 @@
+@model CapacityPageViewModel
+@{
+    ViewData["Title"] = "مدیریت ظرفیت پذیرش";
+    ViewData["PageDescription"] = "ظرفیت کلاس‌ها بر اساس دادهٔ واقعی — ثبت‌نام، رزرو و لیست انتظار";
+}
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+    <div>
+        <h4 class="mb-1 fw-bold"><i class="bi bi-columns-gap"></i> مدیریت ظرفیت پذیرش</h4>
+        <div class="text-muted small">ظرفیت از داده‌های واقعی محاسبه می‌شود؛ ظرفیت نامحدود فرض نمی‌شود و کلاس بدون ظرفیت مصوب «تعریف نشده» است.</div>
+    </div>
+    <a asp-action="Index" class="btn btn-sm btn-outline-secondary"><i class="bi bi-arrow-right"></i> بازگشت به پذیرش</a>
+</div>
+
+<form method="get" asp-action="Capacity" class="card-sy p-3 mb-3">
+    <div class="row g-2 align-items-end">
+        <div class="col-md-4">
+            <label class="form-label small">سال تحصیلی</label>
+            <select name="yearId" asp-items="Model.YearOptions" class="form-select form-select-sm"></select>
+        </div>
+        <div class="col-md-3">
+            <label class="form-label small">پایه</label>
+            <select name="grade" class="form-select form-select-sm">
+                <option value="">همهٔ پایه‌ها</option>
+                @foreach (var g in Model.Grades)
+                {
+                    <option value="@g" selected="@(Model.SelectedGrade == g)">پایه @g</option>
+                }
+            </select>
+        </div>
+        <div class="col-md-3">
+            <label class="form-label small">کلاس (اختیاری)</label>
+            <input name="classroomId" value="@Model.SelectedClassroomId" class="form-control form-control-sm" placeholder="شناسهٔ کلاس" />
+        </div>
+        <div class="col-md-2">
+            <button type="submit" class="btn btn-sm btn-primary w-100"><i class="bi bi-funnel"></i> اعمال</button>
+        </div>
+    </div>
+</form>
+
+<div class="row g-3 mb-3">
+    <div class="col-6 col-lg"><div class="card-sy p-3 text-center h-100"><div class="fs-4 fw-bold text-primary">@Model.TotalCapacity</div><div class="small text-muted">ظرفیت کل</div></div></div>
+    <div class="col-6 col-lg"><div class="card-sy p-3 text-center h-100"><div class="fs-4 fw-bold text-success">@Model.TotalEnrolled</div><div class="small text-muted">ثبت‌نام قطعی</div></div></div>
+    <div class="col-6 col-lg"><div class="card-sy p-3 text-center h-100"><div class="fs-4 fw-bold text-info">@Model.TotalReserved</div><div class="small text-muted">رزرو فعال</div></div></div>
+    <div class="col-6 col-lg"><div class="card-sy p-3 text-center h-100"><div class="fs-4 fw-bold text-warning">@Model.TotalRemaining</div><div class="small text-muted">ظرفیت باقی‌مانده</div></div></div>
+    <div class="col-6 col-lg"><div class="card-sy p-3 text-center h-100"><div class="fs-4 fw-bold" style="color:#6f4ab5;">@Model.WaitlistCount</div><div class="small text-muted">لیست انتظار</div></div></div>
+</div>
+
+<div class="card-sy p-3 mb-3">
+    <h6 class="section-title"><i class="bi bi-table"></i> جدول ظرفیت کلاس‌ها</h6>
+    @if (Model.Rows.Count == 0)
+    {
+        <div class="empty-state"><i class="bi bi-inbox"></i>کلاسی برای این سال/فیلتر یافت نشد.
+            @if (Model.CanManage) { <a asp-controller="Classrooms" asp-action="Index" class="ms-1">مدیریت کلاس‌ها</a> }
+        </div>
+    }
+    else
+    {
+        <div class="table-responsive">
+            <table class="table-sy">
+                <thead><tr><th>کلاس</th><th>پایه</th><th>ظرفیت مصوب</th><th>ثبت‌نام نهایی</th><th>رزرو فعال</th><th>آزاد</th><th>درصد اشغال</th><th>وضعیت</th><th>عملیات</th></tr></thead>
+                <tbody>
+                @foreach (var r in Model.Rows)
+                {
+                    <tr>
+                        <td>@r.ClassroomName
+                            @if (r.TeacherName is not null) { <span class="text-muted small">(@r.TeacherName)</span> }
+                            @if (!r.IsActive) { <span class="badge status-muted">غیرفعال</span> }
+                        </td>
+                        <td>@r.GradeFa</td>
+                        <td>@(r.Capacity > 0 ? r.Capacity.ToString() : "تعریف نشده")</td>
+                        <td>@r.Enrolled</td>
+                        <td>@r.Reserved</td>
+                        <td>@(r.Capacity > 0 ? Math.Max(0, r.Remaining).ToString() : "—")</td>
+                        <td style="min-width:130px;">
+                            <div class="progress thin"><div class="progress-bar @(r.Occupancy >= 100 ? "bg-danger" : r.Occupancy >= 80 ? "bg-warning" : "bg-success")" style="width:@(Math.Min(100, r.Occupancy))%"></div></div>
+                            <span class="small text-muted">@r.Occupancy٪</span>
+                        </td>
+                        <td><span class="status-badge @r.StatusClass">@r.StatusFa</span></td>
+                        <td>
+                            @if (Model.CanManage)
+                            {
+                                <a asp-controller="Classrooms" asp-action="Edit" asp-route-id="@r.ClassroomId" class="btn btn-sm btn-outline-secondary" title="ویرایش ظرفیت کلاس"><i class="bi bi-pencil"></i></a>
+                            }
+                        </td>
+                    </tr>
+                }
+                </tbody>
+            </table>
+        </div>
+    }
+</div>
+@* ===== گزارش‌های پایه (Phase 7.1.3 §10) — با فیلتر سال/پایه ===== *@
+<div class="row g-3">
+    <div class="col-lg-6">
+        <div class="card-sy p-3 h-100">
+            <h6 class="section-title"><i class="bi bi-hourglass-split"></i> لیست انتظار (@Model.Waitlist.Count)</h6>
+            @if (Model.Waitlist.Count == 0)
+            {
+                <p class="text-muted small mb-0">ورودی در لیست انتظار نیست.</p>
+            }
+            else
+            {
+                <div class="table-responsive">
+                    <table class="table-sy">
+                        <thead><tr><th>جایگاه</th><th>متقاضی</th><th>اولویت</th><th>ورود</th></tr></thead>
+                        <tbody>
+                        @foreach (var w in Model.Waitlist)
+                        {
+                            <tr><td>@w.Position</td><td>@w.ApplicantName</td><td>@w.Priority</td><td class="small">@w.EntryDateJalali</td></tr>
+                        }
+                        </tbody>
+                    </table>
+                </div>
+            }
+        </div>
+    </div>
+    <div class="col-lg-6">
+        <div class="card-sy p-3 h-100">
+            <h6 class="section-title"><i class="bi bi-bookmark"></i> رزروهای ظرفیت (@Model.Reservations.Count)</h6>
+            @if (Model.Reservations.Count == 0)
+            {
+                <p class="text-muted small mb-0">رزروی ثبت نشده است.</p>
+            }
+            else
+            {
+                <div class="table-responsive">
+                    <table class="table-sy">
+                        <thead><tr><th>متقاضی</th><th>کلاس</th><th>وضعیت</th><th>انقضا</th></tr></thead>
+                        <tbody>
+                        @foreach (var r in Model.Reservations)
+                        {
+                            <tr>
+                                <td>@r.ApplicantName</td>
+                                <td>@r.ClassroomName</td>
+                                <td><span class="status-badge @(r.IsEffectivelyActive ? "status-active" : "status-muted")">@r.StatusFa</span></td>
+                                <td class="small">@(r.ExpiresJalali ?? "بدون انقضا")</td>
+                            </tr>
+                        }
+                        </tbody>
+                    </table>
+                </div>
+            }
+        </div>
+    </div>
+    <div class="col-lg-6">
+        <div class="card-sy p-3 h-100">
+            <h6 class="section-title"><i class="bi bi-person-x"></i> پذیرفته‌شده‌های بدون کلاس (@Model.AcceptedWithoutClass.Count)</h6>
+            @if (Model.AcceptedWithoutClass.Count == 0)
+            {
+                <p class="text-muted small mb-0">همهٔ پذیرفته‌شدگان کلاس دارند.</p>
+            }
+            else
+            {
+                <div class="table-responsive">
+                    <table class="table-sy">
+                        <thead><tr><th>متقاضی</th><th>پایه</th><th>وضعیت</th><th></th></tr></thead>
+                        <tbody>
+                        @foreach (var a in Model.AcceptedWithoutClass)
+                        {
+                            <tr>
+                                <td>@a.ApplicantName</td>
+                                <td>پایه @a.DesiredGrade</td>
+                                <td><span class="status-badge status-pending">@a.StatusFa</span></td>
+                                <td><a asp-action="Details" asp-route-id="@a.AdmissionRequestId" class="btn btn-sm btn-outline-primary">تخصیص کلاس</a></td>
+                            </tr>
+                        }
+                        </tbody>
+                    </table>
+                </div>
+            }
+        </div>
+    </div>
+    <div class="col-lg-6">
+        <div class="card-sy p-3 h-100">
+            <h6 class="section-title"><i class="bi bi-mortarboard"></i> دانش‌آموزان ثبت‌نام‌شده (@Model.EnrolledStudents.Count)</h6>
+            @if (Model.EnrolledStudents.Count == 0)
+            {
+                <p class="text-muted small mb-0">دانش‌آموز ثبت‌نام‌شده‌ای در این بازه نیست.</p>
+            }
+            else
+            {
+                <div class="table-responsive" style="max-height:320px;overflow-y:auto;">
+                    <table class="table-sy">
+                        <thead><tr><th>پرونده</th><th>نام</th><th>کلاس</th></tr></thead>
+                        <tbody>
+                        @foreach (var s in Model.EnrolledStudents)
+                        {
+                            <tr>
+                                <td class="bdi-ltr">@s.FileNumber</td>
+                                <td>@s.FullName</td>
+                                <td>@s.ClassroomName</td>
+                            </tr>
+                        }
+                        </tbody>
+                    </table>
+                </div>
+            }
+        </div>
+    </div>
+</div>
+<style>
+    .progress.thin { height: 7px; border-radius: 999px; }
+</style>
