@@ -1,0 +1,413 @@
+@using SchoolYar.Domain.Entities
+@model AdmissionFormViewModel
+@{
+    ViewData["Title"] = "درخواست پذیرش جدید";
+    var steps = new[] { "نوع درخواست", "اطلاعات دانش‌آموز", "والدین و سرپرستان", "مدارک", "اطلاعات تکمیلی", "بازبینی و ثبت" };
+    var gradeNames = new[] { "اول", "دوم", "سوم", "چهارم", "پنجم", "ششم", "هفتم", "هشتم", "نهم", "دهم", "یازدهم", "دوازدهم" };
+    var relationships = new (string Value, string Text)[]
+    {
+        ("Father", "پدر"), ("Mother", "مادر"), ("Grandfather", "پدربزرگ"), ("Grandmother", "مادربزرگ"),
+        ("LegalGuardian", "قیم قانونی"), ("Custodian", "سرپرست"), ("Other", "سایر"),
+    };
+}
+<div class="mb-3">
+    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2">
+        <div>
+            <h4 class="mb-1 fw-bold">فرم درخواست پذیرش</h4>
+            <div class="text-muted small">ثبت درخواست پذیرش در ۶ مرحله — پس از ثبت، درخواست در وضعیت «پیش‌نویس» قرار می‌گیرد</div>
+        </div>
+        <a href="@Url.Action("Index")" class="btn btn-sm btn-outline-secondary"><i class="bi bi-arrow-right"></i> بازگشت به فهرست</a>
+    </div>
+</div>
+
+@* Stepper فارسی — Phase 7.1.1 *@
+<div class="card-sy p-3 mb-3">
+    <div class="wizard-stepper">
+        @for (var i = 0; i < steps.Length; i++)
+        {
+            var n = i + 1;
+            <button type="button" class="wizard-step" data-goto="@n">
+                <span class="wizard-step-num">@n</span>
+                <span class="wizard-step-label">@steps[i]</span>
+            </button>
+            if (n < steps.Length)
+            {
+                <span class="wizard-step-line"></span>
+            }
+        }
+    </div>
+</div>
+
+<form method="post" asp-action="Create" id="admissionWizard" data-dirty-guard>
+    @Html.AntiForgeryToken()
+    <div asp-validation-summary="ModelOnly" class="alert alert-danger small py-2"></div>
+
+    @* ===== مرحلهٔ ۱ — نوع درخواست ===== *@
+    <section class="card-sy p-4 wizard-panel" data-panel="1">
+        <h6 class="section-title mb-3"><i class="bi bi-1-circle"></i> نوع درخواست</h6>
+        <div class="row g-3 mb-4">
+            <div class="col-md-4">
+                <input class="btn-check" type="radio" name="ApplicationType" id="appTypeNew" value="NewStudent" data-label="دانش‌آموز جدید" checked="@(Model.ApplicationType == AdmissionApplicationType.NewStudent)" />
+                <label class="application-type-card w-100" for="appTypeNew">
+                    <i class="bi bi-person-plus"></i>
+                    <span class="atc-title">دانش‌آموز جدید</span>
+                    <span class="atc-desc">برای اولین بار در این مدرسه ثبت‌نام می‌شود</span>
+                </label>
+            </div>
+            <div class="col-md-4">
+                <input class="btn-check" type="radio" name="ApplicationType" id="appTypeRe" value="ReEnrollment" data-label="ثبت‌نام مجدد" checked="@(Model.ApplicationType == AdmissionApplicationType.ReEnrollment)" />
+                <label class="application-type-card w-100" for="appTypeRe">
+                    <i class="bi bi-arrow-repeat"></i>
+                    <span class="atc-title">ثبت‌نام مجدد</span>
+                    <span class="atc-desc">دانش‌آموز فعلی مدرسه که دوباره ثبت‌نام می‌کند</span>
+                </label>
+            </div>
+            <div class="col-md-4">
+                <input class="btn-check" type="radio" name="ApplicationType" id="appTypeTransfer" value="Transfer" data-label="دانش‌آموز انتقالی" checked="@(Model.ApplicationType == AdmissionApplicationType.Transfer)" />
+                <label class="application-type-card w-100" for="appTypeTransfer">
+                    <i class="bi bi-box-arrow-in-right"></i>
+                    <span class="atc-title">دانش‌آموز انتقالی</span>
+                    <span class="atc-desc">از مدرسهٔ دیگری منتقل شده است</span>
+                </label>
+            </div>
+        </div>
+        <div class="row g-3">
+            <div class="col-md-6">
+                <label asp-for="AcademicYearId" class="form-label">سال تحصیلی</label>
+                <select asp-for="AcademicYearId" asp-items="Model.YearOptions" class="form-select"></select>
+                <span asp-validation-for="AcademicYearId" class="text-danger small"></span>
+            </div>
+            <div class="col-md-6">
+                <label asp-for="DesiredGrade" class="form-label">پایهٔ درخواستی<span class="required-star">*</span></label>
+                <select asp-for="DesiredGrade" class="form-select">
+                    @for (var g = 1; g <= 12; g++)
+                    {
+                        <option value="@g" selected="@(Model.DesiredGrade == g)">پایه @gradeNames[g - 1]</option>
+                    }
+                </select>
+                <span asp-validation-for="DesiredGrade" class="text-danger small"></span>
+            </div>
+        </div>
+        <div class="wizard-nav mt-4">
+            <button type="button" class="btn btn-primary" data-next="2">مرحلهٔ بعد <i class="bi bi-arrow-left"></i></button>
+        </div>
+    </section>
+    @* ===== مرحلهٔ ۲ — اطلاعات دانش‌آموز ===== *@
+    <section class="card-sy p-4 wizard-panel d-none" data-panel="2">
+        <h6 class="section-title mb-3"><i class="bi bi-2-circle"></i> اطلاعات دانش‌آموز</h6>
+        <div class="row g-3">
+            <div class="col-md-6">
+                <label asp-for="ApplicantFirstName" class="form-label">نام<span class="required-star">*</span></label>
+                <input asp-for="ApplicantFirstName" class="form-control" data-required />
+                <span asp-validation-for="ApplicantFirstName" class="text-danger small"></span>
+            </div>
+            <div class="col-md-6">
+                <label asp-for="ApplicantLastName" class="form-label">نام خانوادگی<span class="required-star">*</span></label>
+                <input asp-for="ApplicantLastName" class="form-control" data-required />
+                <span asp-validation-for="ApplicantLastName" class="text-danger small"></span>
+            </div>
+            <div class="col-md-4">
+                <label asp-for="NationalId" class="form-label">کد ملی</label>
+                <input asp-for="NationalId" class="form-control bdi-ltr" maxlength="10" data-pattern="^\d{10}$" data-pattern-msg="کد ملی باید ۱۰ رقم باشد." />
+                <span asp-validation-for="NationalId" class="text-danger small"></span>
+                <div class="form-text small">برای نوع «دانش‌آموز جدید»، وجود دانش‌آموز با این کد ملی هنگام ثبت بررسی می‌شود.</div>
+            </div>
+            <div class="col-md-4">
+                <label asp-for="BirthDateJalali" class="form-label">تاریخ تولد (شمسی)<span class="required-star">*</span></label>
+                <input asp-for="BirthDateJalali" class="form-control bdi-ltr" placeholder="1404-05-10" data-required data-pattern="^\d{4}-\d{2}-\d{2}$" data-pattern-msg="تاریخ تولد شمسی معتبر نیست. مثال: 1404-05-10" />
+                <span asp-validation-for="BirthDateJalali" class="text-danger small"></span>
+            </div>
+            <div class="col-md-4">
+                <label asp-for="Gender" class="form-label">جنسیت</label>
+                <select asp-for="Gender" class="form-select">
+                    <option value="0" selected="@(Model.Gender == Gender.Male)">پسر</option>
+                    <option value="1" selected="@(Model.Gender == Gender.Female)">دختر</option>
+                </select>
+            </div>
+            <div class="col-md-6">
+                <label asp-for="PreviousSchoolName" class="form-label">مدرسهٔ قبلی</label>
+                <input asp-for="PreviousSchoolName" class="form-control" maxlength="200" />
+                <span asp-validation-for="PreviousSchoolName" class="text-danger small"></span>
+            </div>
+        </div>
+        <div class="wizard-nav mt-4 d-flex gap-2">
+            <button type="button" class="btn btn-outline-secondary" data-prev="1"><i class="bi bi-arrow-right"></i> مرحلهٔ قبل</button>
+            <button type="button" class="btn btn-primary" data-next="3">مرحلهٔ بعد <i class="bi bi-arrow-left"></i></button>
+        </div>
+    </section>
+
+    @* ===== مرحلهٔ ۳ — والدین و سرپرستان ===== *@
+    <section class="card-sy p-4 wizard-panel d-none" data-panel="3">
+        <h6 class="section-title mb-3"><i class="bi bi-3-circle"></i> والدین و سرپرستان</h6>
+        <div class="row g-3">
+            <div class="col-md-4">
+                <label asp-for="GuardianRelationship" class="form-label">نسبت با متقاضی</label>
+                <select asp-for="GuardianRelationship" class="form-select">
+                    @foreach (var r in relationships)
+                    {
+                        <option value="@r.Value" selected="@(Model.GuardianRelationship.ToString() == r.Value)">@r.Text</option>
+                    }
+                </select>
+            </div>
+            <div class="col-md-4">
+                <label asp-for="GuardianFullName" class="form-label">نام سرپرست<span class="required-star">*</span></label>
+                <input asp-for="GuardianFullName" class="form-control" data-required />
+                <span asp-validation-for="GuardianFullName" class="text-danger small"></span>
+            </div>
+            <div class="col-md-4">
+                <label asp-for="GuardianMobile" class="form-label">موبایل سرپرست<span class="required-star">*</span></label>
+                <input asp-for="GuardianMobile" class="form-control bdi-ltr" maxlength="11" data-required data-pattern="^09\d{9}$" data-pattern-msg="شماره همراه معتبر نیست. مثال: 09121234567" />
+                <span asp-validation-for="GuardianMobile" class="text-danger small"></span>
+            </div>
+        </div>
+        <div class="alert alert-light border small mt-3 mb-0"><i class="bi bi-info-circle"></i> ثبت چند سرپرست و اتصال سرپرست به پروندهٔ موجود، در مرحلهٔ بررسی درخواست توسط کارشناس پذیرش انجام می‌شود.</div>
+        <div class="wizard-nav mt-4 d-flex gap-2">
+            <button type="button" class="btn btn-outline-secondary" data-prev="2"><i class="bi bi-arrow-right"></i> مرحلهٔ قبل</button>
+            <button type="button" class="btn btn-primary" data-next="4">مرحلهٔ بعد <i class="bi bi-arrow-left"></i></button>
+        </div>
+    </section>
+    @* ===== مرحلهٔ ۴ — مدارک ===== *@
+    <section class="card-sy p-4 wizard-panel d-none" data-panel="4">
+        <h6 class="section-title mb-3"><i class="bi bi-4-circle"></i> مدارک</h6>
+        @if (Model.DocumentChecklist.Count == 0)
+        {
+            <div class="alert alert-light border small mb-0">
+                <i class="bi bi-info-circle"></i>
+                هنوز نوع مدرکی برای این مدرسه تعریف نشده است؛ چک‌لیست خالی است.
+                <a href="@Url.Action("Index", "DocumentTypes")">مدیریت انواع مدرک</a>
+            </div>
+        }
+        else
+        {
+            <p class="text-muted small">فهرست زیر بر اساس انواع مدرک تعریف‌شدهٔ مدرسه است. بارگذاری و بررسی نهایی مدارک در مرحلهٔ بررسی درخواست، توسط کارشناس پذیرش انجام می‌شود.</p>
+            <div class="table-responsive">
+                <table class="table-sy">
+                    <thead><tr><th>نوع مدرک</th><th>دسته</th><th>الزام</th></tr></thead>
+                    <tbody>
+                    @foreach (var d in Model.DocumentChecklist)
+                    {
+                        <tr>
+                            <td>@d.Name</td>
+                            <td>@d.CategoryFa</td>
+                            <td>
+                                @if (d.IsRequired)
+                                {
+                                    <span class="badge status-danger">الزامی</span>
+                                }
+                                else
+                                {
+                                    <span class="badge status-info">اختیاری</span>
+                                }
+                            </td>
+                        </tr>
+                    }
+                    </tbody>
+                </table>
+            </div>
+        }
+        <div class="wizard-nav mt-4 d-flex gap-2">
+            <button type="button" class="btn btn-outline-secondary" data-prev="3"><i class="bi bi-arrow-right"></i> مرحلهٔ قبل</button>
+            <button type="button" class="btn btn-primary" data-next="5">مرحلهٔ بعد <i class="bi bi-arrow-left"></i></button>
+        </div>
+    </section>
+
+    @* ===== مرحلهٔ ۵ — اطلاعات تکمیلی ===== *@
+    <section class="card-sy p-4 wizard-panel d-none" data-panel="5">
+        <h6 class="section-title mb-3"><i class="bi bi-5-circle"></i> اطلاعات تکمیلی</h6>
+        <div class="row g-3">
+            <div class="col-12">
+                <label asp-for="Notes" class="form-label">توضیحات درخواست / سوابق تحصیلی</label>
+                <textarea asp-for="Notes" class="form-control" rows="3" maxlength="1000"></textarea>
+                <span asp-validation-for="Notes" class="text-danger small"></span>
+            </div>
+            <div class="col-md-6">
+                <label asp-for="HowHeardAboutSchool" class="form-label">نحوهٔ آشنایی با مدرسه</label>
+                <input asp-for="HowHeardAboutSchool" class="form-control" maxlength="200" placeholder="مثلاً: معرفی آشنا، جستجو، همایش" />
+            </div>
+            <div class="col-md-6">
+                <label asp-for="InternalNote" class="form-label">یادداشت داخلی کارشناس <span class="badge status-danger">داخلی</span></label>
+                <textarea asp-for="InternalNote" class="form-control" rows="2" maxlength="1000"></textarea>
+                <div class="form-text small">این یادداشت صرفاً برای کارشناس پذیرش است و در اسناد قابل ارائه به خانواده نمایش داده نمی‌شود.</div>
+            </div>
+        </div>
+        <div class="wizard-nav mt-4 d-flex gap-2">
+            <button type="button" class="btn btn-outline-secondary" data-prev="4"><i class="bi bi-arrow-right"></i> مرحلهٔ قبل</button>
+            <button type="button" class="btn btn-primary" data-next="6">مرحلهٔ بعد <i class="bi bi-arrow-left"></i></button>
+        </div>
+    </section>
+
+    @* ===== مرحلهٔ ۶ — بازبینی و ثبت ===== *@
+    <section class="card-sy p-4 wizard-panel d-none" data-panel="6">
+        <h6 class="section-title mb-3"><i class="bi bi-6-circle"></i> بازبینی و ثبت</h6>
+        <div id="wizardSummary" class="wizard-summary mb-3"></div>
+        <div class="alert alert-light border small">
+            <i class="bi bi-info-circle"></i>
+            با ثبت درخواست، پرونده در وضعیت «پیش‌نویس» ایجاد می‌شود و از فهرست پذیرش قابل مشاهده و ارسال به صف بررسی است. برای اصلاح، می‌توانید به مرحلهٔ قبل بازگردید.
+        </div>
+        <div class="wizard-nav mt-4 d-flex gap-2">
+            <button type="button" class="btn btn-outline-secondary" data-prev="5"><i class="bi bi-arrow-right"></i> مرحلهٔ قبل</button>
+            <button type="submit" class="btn btn-success" id="wizardSubmit"><i class="bi bi-check2-circle"></i> ثبت درخواست</button>
+        </div>
+    </section>
+</form>
+<style>
+    .wizard-stepper { display: flex; align-items: center; gap: .3rem; flex-wrap: wrap; }
+    .wizard-step { display: inline-flex; align-items: center; gap: .45rem; border: 1px solid var(--bs-border-color); background: transparent; color: var(--bs-secondary-color); border-radius: 999px; padding: .3rem .8rem; font-size: .85rem; cursor: pointer; transition: border-color .15s ease, background .15s ease, color .15s ease; }
+    .wizard-step-num { display: inline-flex; align-items: center; justify-content: center; width: 1.5rem; height: 1.5rem; border-radius: 50%; background: var(--bs-secondary-bg); font-weight: 700; font-size: .8rem; }
+    .wizard-step.active { border-color: #009688; color: #009688; font-weight: 700; background: rgba(0, 150, 136, .08); }
+    .wizard-step.active .wizard-step-num { background: #009688; color: #fff; }
+    .wizard-step.done { border-color: rgba(0, 150, 136, .45); color: #009688; }
+    .wizard-step.done .wizard-step-num { background: rgba(0, 150, 136, .18); color: #009688; }
+    .wizard-step-line { flex: 1; min-width: 10px; height: 2px; background: var(--bs-border-color); border-radius: 2px; }
+    .application-type-card { display: flex; flex-direction: column; gap: .3rem; align-items: flex-start; border: 2px solid var(--bs-border-color); border-radius: 14px; padding: 1rem; cursor: pointer; transition: border-color .15s ease, background .15s ease; height: 100%; }
+    .application-type-card:hover { border-color: rgba(0, 150, 136, .5); }
+    .application-type-card i { font-size: 1.6rem; color: #009688; }
+    .application-type-card .atc-title { font-weight: 700; color: var(--bs-body-color); }
+    .application-type-card .atc-desc { font-size: .78rem; color: var(--bs-secondary-color); }
+    .btn-check:checked + .application-type-card { border-color: #009688; background: rgba(0, 150, 136, .07); box-shadow: 0 4px 14px rgba(0, 150, 136, .12); }
+    .wizard-summary .summary-row { display: flex; gap: .5rem; padding: .4rem 0; border-bottom: 1px dashed var(--bs-border-color); font-size: .9rem; }
+    .wizard-summary .summary-label { min-width: 170px; color: var(--bs-secondary-color); font-weight: 600; flex-shrink: 0; }
+    .client-error { color: var(--bs-danger); font-size: .78rem; margin-top: .2rem; }
+    @@media (max-width: 576px) {
+        .wizard-step-label { display: none; }
+        .wizard-step { padding: .3rem .55rem; }
+    }
+</style>
+
+<script>
+(function () {
+    const form = document.getElementById('admissionWizard');
+    if (!form) return;
+    const panels = Array.from(form.querySelectorAll('[data-panel]'));
+    const stepBtns = Array.from(document.querySelectorAll('.wizard-step'));
+    let current = 1;
+    let maxReached = 1;
+
+    function setError(el, msg) {
+        let box = el.parentElement.querySelector('.client-error');
+        if (!box) {
+            box = document.createElement('div');
+            box.className = 'client-error';
+            el.insertAdjacentElement('afterend', box);
+        }
+        box.textContent = msg;
+        el.classList.add('is-invalid');
+    }
+    function clearError(el) {
+        el.classList.remove('is-invalid');
+        const box = el.parentElement.querySelector('.client-error');
+        if (box) box.remove();
+    }
+    function validatePanel(n) {
+        const panel = panels.find(function (p) { return p.dataset.panel === String(n); });
+        if (!panel) return true;
+        let ok = true;
+        let firstBad = null;
+        panel.querySelectorAll('input[data-required], select[data-required], textarea[data-required]').forEach(function (el) {
+            clearError(el);
+            if (!el.value || !el.value.trim()) {
+                setError(el, 'این فیلد الزامی است.');
+                ok = false;
+                if (!firstBad) firstBad = el;
+            }
+        });
+        panel.querySelectorAll('input[data-pattern]').forEach(function (el) {
+            clearError(el);
+            if (el.value && el.value.trim() && !new RegExp(el.dataset.pattern).test(el.value.trim())) {
+                setError(el, el.dataset.patternMsg || 'مقدار واردشده معتبر نیست.');
+                ok = false;
+                if (!firstBad) firstBad = el;
+            }
+        });
+        if (firstBad) firstBad.focus();
+        return ok;
+    }
+    function fillSummary() {
+        function val(name) {
+            const first = form.querySelector('[name="' + name + '"]');
+            if (!first) return '';
+            if (first.type === 'radio') {
+                const checked = form.querySelector('[name="' + name + '"]:checked');
+                return checked ? (checked.dataset.label || checked.value) : '';
+            }
+            if (first.tagName === 'SELECT') {
+                return first.selectedIndex >= 0 ? first.options[first.selectedIndex].text.trim() : '';
+            }
+            return first.value.trim();
+        }
+        function esc(s) {
+            return s.replace(/[&<>"']/g, function (c) {
+                return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+            });
+        }
+        const rows = [
+            ['نوع درخواست', val('ApplicationType')],
+            ['سال تحصیلی', val('AcademicYearId')],
+            ['پایهٔ درخواستی', val('DesiredGrade')],
+            ['نام و نام خانوادگی', (val('ApplicantFirstName') + ' ' + val('ApplicantLastName')).trim()],
+            ['کد ملی', val('NationalId')],
+            ['تاریخ تولد', val('BirthDateJalali')],
+            ['جنسیت', val('Gender')],
+            ['مدرسهٔ قبلی', val('PreviousSchoolName')],
+            ['نسبت با متقاضی', val('GuardianRelationship')],
+            ['نام سرپرست', val('GuardianFullName')],
+            ['موبایل سرپرست', val('GuardianMobile')],
+            ['نحوهٔ آشنایی با مدرسه', val('HowHeardAboutSchool')],
+            ['توضیحات درخواست', val('Notes')],
+            ['یادداشت داخلی کارشناس', val('InternalNote')],
+        ];
+        const html = rows.filter(function (r) { return r[1]; }).map(function (r) {
+            return '<div class="summary-row"><span class="summary-label">' + r[0] + ':</span><span>' + esc(r[1]) + '</span></div>';
+        }).join('');
+        document.getElementById('wizardSummary').innerHTML = html || '<div class="text-muted small">موردی برای نمایش وجود ندارد.</div>';
+    }
+    function goStep(n) {
+        current = n;
+        if (n > maxReached) maxReached = n;
+        panels.forEach(function (p) { p.classList.toggle('d-none', p.dataset.panel !== String(n)); });
+        stepBtns.forEach(function (b) {
+            const s = Number(b.dataset.goto);
+            b.classList.toggle('active', s === n);
+            b.classList.toggle('done', s < n);
+        });
+        if (n === 6) fillSummary();
+        const anchor = document.querySelector('.wizard-stepper');
+        if (anchor) anchor.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+    form.addEventListener('click', function (e) {
+        const next = e.target.closest('[data-next]');
+        if (next) {
+            if (validatePanel(current)) goStep(Number(next.dataset.next));
+            return;
+        }
+        const prev = e.target.closest('[data-prev]');
+        if (prev) goStep(Number(prev.dataset.prev));
+    });
+    stepBtns.forEach(function (b) {
+        b.addEventListener('click', function () {
+            const target = Number(b.dataset.goto);
+            if (target <= maxReached) goStep(target);
+        });
+    });
+    form.addEventListener('submit', function () {
+        const btn = document.getElementById('wizardSubmit');
+        if (btn) {
+            btn.disabled = true;
+            btn.innerHTML = '<span class="spinner-border spinner-border-sm" role="status"></span> در حال ثبت…';
+        }
+    });
+    form.querySelectorAll('input, select, textarea').forEach(function (el) {
+        el.addEventListener('input', function () { clearError(el); });
+    });
+    // اگر خطای اعتبارسنجی سمت سرور وجود دارد، مستقیماً به همان مرحله برو؛ در غیر این صورت مرحلهٔ اول را فعال نشان بده
+    const errSpans = Array.from(document.querySelectorAll('.field-validation-error')).filter(function (s) { return s.textContent.trim(); });
+    if (errSpans.length) {
+        const sec = errSpans[0].closest('[data-panel]');
+        if (sec) {
+            goStep(Number(sec.dataset.panel));
+            return;
+        }
+    }
+    stepBtns.forEach(function (b) { if (Number(b.dataset.goto) === current) b.classList.add('active'); });
+})();
+</script>

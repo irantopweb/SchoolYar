@@ -129,6 +129,10 @@ public class AdmissionRequestConfiguration : IEntityTypeConfiguration<AdmissionR
         b.Property(x => x.GuardianMobile).HasMaxLength(11).IsRequired();
         b.Property(x => x.Notes).HasMaxLength(1000);
         b.Property(x => x.RejectionReason).HasMaxLength(500);
+        // Phase 7.1.1 — فیلدهای ویزارد پذیرش (افزایشی؛ بدون تغییر ساختار موجود)
+        b.Property(x => x.PreviousSchoolName).HasMaxLength(200);
+        b.Property(x => x.HowHeardAboutSchool).HasMaxLength(200);
+        b.Property(x => x.InternalNote).HasMaxLength(1000);
         b.HasIndex(x => new { x.SchoolId, x.Status });
         b.HasOne(x => x.AcademicYear).WithMany().HasForeignKey(x => x.AcademicYearId)
             .OnDelete(DeleteBehavior.Restrict);

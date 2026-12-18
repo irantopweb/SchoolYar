@@ -54,6 +54,42 @@ public class AdmissionRequest : AuditableEntity, ISchoolScoped
     /// <summary>دانش‌آموز ایجادشده پس از ثبت‌نام نهایی.</summary>
     public Guid? StudentId { get; set; }
     public string? RejectionReason { get; set; }
+
+    // ===== Phase 7.1.1 — فیلدهای ویزارد درخواست پذیرش =====
+    /// <summary>نوع درخواست (دانش‌آموز جدید / ثبت‌نام مجدد / انتقالی).</summary>
+    public AdmissionApplicationType ApplicationType { get; set; } = AdmissionApplicationType.NewStudent;
+
+    /// <summary>نام مدرسهٔ قبلی (به‌ویژه برای دانش‌آموز انتقالی).</summary>
+    public string? PreviousSchoolName { get; set; }
+
+    /// <summary>نحوهٔ آشنایی با مدرسه.</summary>
+    public string? HowHeardAboutSchool { get; set; }
+
+    /// <summary>یادداشت داخلی کارشناس پذیرش — هرگز در اسناد قابل ارائه به خانواده نمایش داده نمی‌شود.</summary>
+    public string? InternalNote { get; set; }
+}
+
+/// <summary>نوع درخواست پذیرش (Phase 7.1.1 §مرحلهٔ ۱).</summary>
+public enum AdmissionApplicationType
+{
+    /// <summary>دانش‌آموز جدید — برای اولین بار در این مدرسه ثبت‌نام می‌شود.</summary>
+    NewStudent = 0,
+    /// <summary>ثبت‌نام مجدد — دانش‌آموز فعلی مدرسه که دوباره ثبت‌نام می‌کند.</summary>
+    ReEnrollment = 1,
+    /// <summary>دانش‌آموز انتقالی — از مدرسهٔ دیگری منتقل شده است.</summary>
+    Transfer = 2,
+}
+
+/// <summary>قواعد نمایشی نوع درخواست پذیرش.</summary>
+public static class AdmissionApplicationTypeRules
+{
+    public static string ToFa(AdmissionApplicationType type) => type switch
+    {
+        AdmissionApplicationType.NewStudent => "دانش‌آموز جدید",
+        AdmissionApplicationType.ReEnrollment => "ثبت‌نام مجدد",
+        AdmissionApplicationType.Transfer => "دانش‌آموز انتقالی",
+        _ => type.ToString(),
+    };
 }
 
 /// <summary>

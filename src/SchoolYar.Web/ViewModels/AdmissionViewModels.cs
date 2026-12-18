@@ -76,6 +76,33 @@ public class AdmissionFormViewModel
     public string? Notes { get; set; }
 
     public List<SelectListItem> YearOptions { get; set; } = [];
+
+    // ===== Phase 7.1.1 — فیلدهای ویزارد شش‌مرحله‌ای درخواست پذیرش =====
+    [Display(Name = "نوع درخواست")]
+    public AdmissionApplicationType ApplicationType { get; set; } = AdmissionApplicationType.NewStudent;
+
+    [StringLength(200)]
+    [Display(Name = "مدرسهٔ قبلی")]
+    public string? PreviousSchoolName { get; set; }
+
+    [StringLength(200)]
+    [Display(Name = "نحوهٔ آشنایی با مدرسه")]
+    public string? HowHeardAboutSchool { get; set; }
+
+    [StringLength(1000)]
+    [Display(Name = "یادداشت داخلی کارشناس")]
+    public string? InternalNote { get; set; }
+
+    /// <summary>پیش‌نمایش چک‌لیست مدارک بر اساس انواع مدرک تعریف‌شدهٔ مدرسه — مرحلهٔ ۴ ویزارد.</summary>
+    public List<AdmissionDocChecklistItem> DocumentChecklist { get; set; } = [];
+}
+
+/// <summary>یک ردیف از چک‌لیست مدارک در ویزارد پذیرش (Phase 7.1.1).</summary>
+public sealed class AdmissionDocChecklistItem
+{
+    public string Name { get; set; } = string.Empty;
+    public string CategoryFa { get; set; } = string.Empty;
+    public bool IsRequired { get; set; }
 }
 
 public class AdmissionDetailViewModel

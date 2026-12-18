@@ -232,6 +232,9 @@ namespace SchoolYar.Infrastructure.Migrations
                         .HasMaxLength(100)
                         .HasColumnType("nvarchar(100)");
 
+                    b.Property<int>("ApplicationType")
+                        .HasColumnType("int");
+
                     b.Property<Guid?>("AssignedClassroomId")
                         .HasColumnType("uniqueidentifier");
 
@@ -269,6 +272,14 @@ namespace SchoolYar.Infrastructure.Migrations
                     b.Property<int>("GuardianRelationship")
                         .HasColumnType("int");
 
+                    b.Property<string>("HowHeardAboutSchool")
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.Property<string>("InternalNote")
+                        .HasMaxLength(1000)
+                        .HasColumnType("nvarchar(1000)");
+
                     b.Property<bool>("IsDeleted")
                         .HasColumnType("bit");
 
@@ -279,6 +290,10 @@ namespace SchoolYar.Infrastructure.Migrations
                     b.Property<string>("Notes")
                         .HasMaxLength(1000)
                         .HasColumnType("nvarchar(1000)");
+
+                    b.Property<string>("PreviousSchoolName")
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
 
                     b.Property<string>("RejectionReason")
                         .HasMaxLength(500)

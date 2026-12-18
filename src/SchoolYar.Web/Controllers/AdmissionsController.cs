@@ -97,7 +97,7 @@ public class AdmissionsController(
 
     [HttpGet]
     [HasPermission(Permissions.AdmissionCreate)]
-    public async Task<IActionResult> Create() => View("Form", await BuildFormModelAsync(null));
+    public async Task<IActionResult> Create() => View("Wizard", await BuildFormModelAsync(null));
 
     [HttpPost]
     [HasPermission(Permissions.AdmissionCreate)]
@@ -116,6 +116,19 @@ public class AdmissionsController(
             return await FormWithErrorAsync(model);
         }
 
+        // Phase 7.1.1 §مرحلهٔ ۲: جلوگیری از تکرار — برای نوع «دانش‌آموز جدید»، دانش‌آموز موجود با همین کد ملی
+        if (model.ApplicationType == AdmissionApplicationType.NewStudent && !string.IsNullOrWhiteSpace(model.NationalId))
+        {
+            var duplicateStudent = await db.Students.AsNoTracking()
+                .AnyAsync(s => s.SchoolId == SchoolId.Value && s.NationalId == model.NationalId.Trim());
+            if (duplicateStudent)
+            {
+                ModelState.AddModelError(nameof(model.NationalId),
+                    "دانش‌آموزی با این کد ملی پیش‌تر در این مدرسه ثبت‌نام شده است. اگر دانش‌آموز فعلی مدرسه است، نوع «ثبت‌نام مجدد» و در صورت انتقال از مدرسهٔ دیگر، نوع «دانش‌آموز انتقالی» را انتخاب کنید.");
+                return await FormWithErrorAsync(model);
+            }
+        }
+
         var request = new AdmissionRequest
         {
             SchoolId = SchoolId.Value,
@@ -130,6 +143,10 @@ public class AdmissionsController(
             GuardianMobile = model.GuardianMobile.Trim(),
             DesiredGrade = model.DesiredGrade,
             Notes = model.Notes?.Trim(),
+            ApplicationType = model.ApplicationType,
+            PreviousSchoolName = model.PreviousSchoolName?.Trim(),
+            HowHeardAboutSchool = model.HowHeardAboutSchool?.Trim(),
+            InternalNote = model.InternalNote?.Trim(),
             Status = AdmissionStatus.Draft,
             StatusChangedAt = DateTime.UtcNow,
             StatusChangedBy = Guid.TryParse(User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value, out var actorId) ? actorId : null,
@@ -357,7 +374,11 @@ public class AdmissionsController(
         fresh.DesiredGrade = model.DesiredGrade;
         fresh.Notes = model.Notes;
         fresh.AcademicYearId = model.AcademicYearId;
-        return View("Form", fresh);
+        fresh.ApplicationType = model.ApplicationType;
+        fresh.PreviousSchoolName = model.PreviousSchoolName;
+        fresh.HowHeardAboutSchool = model.HowHeardAboutSchool;
+        fresh.InternalNote = model.InternalNote;
+        return View("Wizard", fresh);
     }
 
     private async Task<AdmissionFormViewModel> BuildFormModelAsync(AdmissionRequest? existing)
@@ -376,6 +397,16 @@ public class AdmissionsController(
             model.AcademicYearId = existing?.AcademicYearId ?? current.Id;
 
         model.YearOptions = years.Select(y => new SelectListItem(y.Title, y.Id.ToString(), y.Id == model.AcademicYearId)).ToList();
+
+        // Phase 7.1.1 §مرحلهٔ ۴: پیش‌نمایش چک‌لیست مدارک از انواع مدرک تعریف‌شدهٔ مدرسه (زیرسیستم مشترک مدارک)
+        var docTypes = await db.DocumentTypes.IgnoreQueryFilters().AsNoTracking()
+            .Where(t => t.SchoolId == sid && !t.IsDeleted)
+            .OrderByDescending(t => t.IsDefaultRequired).ThenBy(t => t.Name)
+            .Select(t => new { t.Name, t.Category, t.IsDefaultRequired })
+            .ToListAsync();
+        model.DocumentChecklist = docTypes
+            .Select(t => new AdmissionDocChecklistItem { Name = t.Name, CategoryFa = DocumentRules.ToFa(t.Category), IsRequired = t.IsDefaultRequired })
+            .ToList();
         return model;
     }
 }
