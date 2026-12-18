@@ -1,3 +1,0 @@
-LOGIN OK
-Benchmark => 200 len=28959 hasChart=True
-History => 200 body=[]
