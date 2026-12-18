@@ -137,60 +137,139 @@ public class VirtualClassController(
     }
     // ===================== ایجاد جلسه =====================
 
-    public sealed class SessionForm
-    {
-        public Guid ClassroomId { get; set; }
-        public Guid? SubjectId { get; set; }
-        public Guid? TeacherStaffId { get; set; }
-        public string? Title { get; set; }
-        public DateTime StartLocal { get; set; }
-        public DateTime? EndLocal { get; set; }
-        public Guid? ServerId { get; set; }
-    }
-
     [HttpGet]
     [HasPermission(Permissions.VirtualClassManage)]
     public async Task<IActionResult> CreateSession()
     {
-        await FillSessionBagsAsync();
-        return View(new SessionForm());
+        var model = new SchoolYar.Web.ViewModels.CreateSessionViewModel();
+        await FillCreateSessionModelAsync(model);
+        return View(model);
     }
 
-    private async Task FillSessionBagsAsync()
+    /// <summary>
+    /// پر کردن فهرست‌های فرم ایجاد جلسه با دادهٔ واقعی:
+    /// - مدیر/معاون: همهٔ کلاس‌ها، دروس و معلمان فعال مدرسه.
+    /// - معلم (غیرمدیر): فقط کلاس‌ها و درس‌هایی که طبق برنامه هفتگی مسئول تدریس آن‌هاست.
+    /// </summary>
+    private async Task FillCreateSessionModelAsync(SchoolYar.Web.ViewModels.CreateSessionViewModel model)
     {
-        ViewData["Classrooms"] = await db.Classrooms.IgnoreQueryFilters().Where(c => c.SchoolId == SchoolId && c.IsActive && !c.IsDeleted)
-            .Select(c => new { c.Id, c.Name }).ToListAsync();
-        ViewData["Subjects"] = await db.Subjects.IgnoreQueryFilters().Where(s => s.SchoolId == SchoolId && s.IsActive && !s.IsDeleted)
-            .Select(s => new { s.Id, s.Name }).ToListAsync();
-        ViewData["Teachers"] = await db.StaffMembers.IgnoreQueryFilters().Where(s => s.SchoolId == SchoolId && s.IsActive && !s.IsDeleted)
-            .Select(s => new { s.Id, Name = s.FirstName + " " + s.LastName }).ToListAsync();
-        ViewData["Servers"] = await db.VirtualClassServers.IgnoreQueryFilters()
-            .Where(v => v.SchoolId == SchoolId && v.IsActive && !v.IsDeleted)
-            .Select(v => new { v.Id, v.Title, ProviderFa = VirtualClassServer.ToFa(v.ProviderKind) }).ToListAsync();
+        var sid = SchoolId;
+        if (sid is null) return;
+
+        var isManager = await IsStaffManagerAsync();
+        model.IsTeacherOnly = !isManager;
+        var myStaff = isManager ? null : await MyStaffAsync();
+
+        var classroomQuery = db.Classrooms.IgnoreQueryFilters().AsNoTracking()
+            .Where(c => c.SchoolId == sid && c.IsActive && !c.IsDeleted);
+        var subjectQuery = db.Subjects.IgnoreQueryFilters().AsNoTracking()
+            .Where(s => s.SchoolId == sid && s.IsActive && !s.IsDeleted);
+
+        if (!isManager)
+        {
+            if (myStaff is null)
+            {
+                model.ClassroomsEmptyReason = "پروفایل کارمندی فعال برای شما یافت نشد؛ برای ثبت جلسه با مدیر مدرسه تماس بگیرید.";
+                model.SubjectsEmptyReason = model.ClassroomsEmptyReason;
+                model.TeachersEmptyReason = model.ClassroomsEmptyReason;
+            }
+            else
+            {
+                // فقط کلاس‌ها/دروس/معلمانِ تخصیص‌یافته به همین معلم در برنامه هفتگی
+                var mySlots = await db.ScheduleSlots.IgnoreQueryFilters().AsNoTracking()
+                    .Where(s => s.SchoolId == sid && s.TeacherStaffId == myStaff.Id && !s.IsDeleted)
+                    .Select(s => new { s.ClassroomId, s.SubjectId }).ToListAsync();
+                var myClassIds = mySlots.Select(s => s.ClassroomId).Distinct().ToList();
+                var mySubjectIds = mySlots.Select(s => s.SubjectId).Distinct().ToList();
+
+                var cls = await classroomQuery.Where(c => myClassIds.Contains(c.Id))
+                    .OrderBy(c => c.GradeLevel).ThenBy(c => c.Name)
+                    .Select(c => new { c.Id, c.Name, c.GradeLevel }).ToListAsync();
+                model.Classrooms = cls.Select(c => new SchoolYar.Web.ViewModels.VcClassOption { Id = c.Id, Name = c.Name, GradeLevel = c.GradeLevel }).ToList();
+                if (model.Classrooms.Count == 0)
+                    model.ClassroomsEmptyReason = "طبق برنامه هفتگی، کلاسی به تدریس شما تخصیص نیافته است. برای ثبت جلسه ابتدا از «برنامه هفتگی و تخصیص معلم» کلاس خود را ثبت کنید.";
+
+                var sub = await subjectQuery.Where(s => mySubjectIds.Contains(s.Id))
+                    .OrderBy(s => s.Name).Select(s => new { s.Id, s.Name }).ToListAsync();
+                model.Subjects = sub.Select(s => new SchoolYar.Web.ViewModels.VcSubjectOption { Id = s.Id, Name = s.Name }).ToList();
+                if (model.Subjects.Count == 0)
+                    model.SubjectsEmptyReason = "درسی مطابق برنامه هفتگی به شما تخصیص نیافته است.";
+
+                model.Teachers = [new SchoolYar.Web.ViewModels.VcTeacherOption { Id = myStaff.Id, Name = myStaff.FirstName + " " + myStaff.LastName }];
+            }
+        }
+        else
+        {
+            var cls = await classroomQuery.OrderBy(c => c.GradeLevel).ThenBy(c => c.Name)
+                .Select(c => new { c.Id, c.Name, c.GradeLevel }).ToListAsync();
+            model.Classrooms = cls.Select(c => new SchoolYar.Web.ViewModels.VcClassOption { Id = c.Id, Name = c.Name, GradeLevel = c.GradeLevel }).ToList();
+            if (model.Classrooms.Count == 0)
+                model.ClassroomsEmptyReason = "کلاس فعالی در این مدرسه تعریف نشده است. از صفحه «پایه‌ها و کلاس‌ها» کلاس فعال کنید.";
+
+            var sub = await subjectQuery.OrderBy(s => s.Name).Select(s => new { s.Id, s.Name }).ToListAsync();
+            model.Subjects = sub.Select(s => new SchoolYar.Web.ViewModels.VcSubjectOption { Id = s.Id, Name = s.Name }).ToList();
+            if (model.Subjects.Count == 0)
+                model.SubjectsEmptyReason = "درسی تعریف نشده است. از صفحه «دروس» درس ثبت کنید.";
+
+            var teachers = await db.StaffMembers.IgnoreQueryFilters().AsNoTracking()
+                .Where(s => s.SchoolId == sid && s.IsActive && !s.IsDeleted)
+                .OrderBy(s => s.FirstName)
+                .Select(s => new { s.Id, Name = s.FirstName + " " + s.LastName }).ToListAsync();
+            model.Teachers = teachers.Select(t => new SchoolYar.Web.ViewModels.VcTeacherOption { Id = t.Id, Name = t.Name }).ToList();
+            if (model.Teachers.Count == 0)
+                model.TeachersEmptyReason = "کارمندی ثبت نشده است. از صفحه «معلمان و کارکنان» کارمند ثبت کنید.";
+        }
+
+        model.GradeLevels = model.Classrooms.Select(c => c.GradeLevel).Distinct().OrderBy(g => g).ToList();
+
+        // سرورهای کلاس مجازی — تمایز سرویس واقعی (BigBlueButton) و شبیه‌ساز توسعه
+        var servers = await db.VirtualClassServers.IgnoreQueryFilters().AsNoTracking()
+            .Where(v => v.SchoolId == sid && v.IsActive && !v.IsDeleted)
+            .Select(v => new { v.Id, v.Title, v.ProviderKind }).ToListAsync();
+        model.Servers = servers.Select(v => new SchoolYar.Web.ViewModels.VcServerOption
+        {
+            Id = v.Id,
+            Title = v.Title,
+            ProviderFa = VirtualClassServer.ToFa(v.ProviderKind),
+            IsReal = v.ProviderKind == VirtualProviderKind.BigBlueButton,
+        }).ToList();
+        model.HasNoRealServer = !model.Servers.Any(s => s.IsReal);
     }
 
     [HttpPost]
     [ValidateAntiForgeryToken]
     [HasPermission(Permissions.VirtualClassManage)]
-    public async Task<IActionResult> CreateSession(SessionForm form)
+    public async Task<IActionResult> CreateSession(SchoolYar.Web.ViewModels.CreateSessionViewModel form)
     {
-        if (form.ClassroomId == Guid.Empty) { TempData["Error"] = "کلاس الزامی است."; return RedirectToAction(nameof(Sessions)); }
-        // الزام معلم معتبر + درس/عنوان مشخص (بازخورد ارزیاب Phase 3.1)
+        if (form.ClassroomId is null || form.ClassroomId == Guid.Empty) { TempData["Error"] = "کلاس الزامی است."; return RedirectToAction(nameof(Sessions)); }
+        // الزام معلم معتبر + درس/عنوان مشخص
         if (form.TeacherStaffId is null || form.TeacherStaffId == Guid.Empty)
         {
             TempData["Error"] = "تعیین معلم (مسئول جلسه) الزامی است.";
-            await FillSessionBagsAsync();
+            await FillCreateSessionModelAsync(form);
             return View(nameof(CreateSession), form);
         }
         if ((form.SubjectId is null || form.SubjectId == Guid.Empty) && string.IsNullOrWhiteSpace(form.Title))
         {
             TempData["Error"] = "درس یا عنوان آموزشی مشخص برای جلسه الزامی است.";
-            await FillSessionBagsAsync();
+            await FillCreateSessionModelAsync(form);
             return View(nameof(CreateSession), form);
         }
+        // ترکیب تاریخ شمسی + ساعت شروع + مدت جلسه → زمان محلی شروع/پایان
+        if (!PersianDateHelper.TryParseJalali(form.StartDateJalali, out var startDay))
+        {
+            TempData["Error"] = "تاریخ شروع معتبر نیست. لطفاً از قالب شمسی مانند ۱۴۰۵/۰۹/۲۵ استفاده کنید.";
+            await FillCreateSessionModelAsync(form);
+            return View(nameof(CreateSession), form);
+        }
+        if (!TimeSpan.TryParse(form.StartTime, out var startTime)) startTime = TimeSpan.FromHours(8);
+        var duration = form.DurationMinutes is > 0 and <= 480 ? form.DurationMinutes : 60;
+        var startLocal = startDay.Date + startTime;
+        var endLocal = startLocal.AddMinutes(duration);
+
         // کنترل تداخل: جلسهٔ هم‌پوشان فعال برای همین کلاس مجاز نیست (مقایسه با UTC واقعی)
-        var newStart = PersianDateHelper.LocalToUtc(form.StartLocal);
-        var newEnd = form.EndLocal is DateTime e0 ? PersianDateHelper.LocalToUtc(e0) : newStart.AddHours(2);
+        var newStart = PersianDateHelper.LocalToUtc(startLocal);
+        var newEnd = PersianDateHelper.LocalToUtc(endLocal);
         var activeStatuses = new[] { VirtualSessionStatus.Scheduled, VirtualSessionStatus.WaitingForTeacher, VirtualSessionStatus.Live };
         var hasConflict = await db.VirtualClassSessions.IgnoreQueryFilters().AnyAsync(s =>
             s.ClassroomId == form.ClassroomId && !s.IsDeleted && activeStatuses.Contains(s.Status)
@@ -199,23 +278,23 @@ public class VirtualClassController(
         if (hasConflict)
         {
             TempData["Error"] = "برای این کلاس جلسهٔ هم‌پوشان فعال (زمان‌بندی‌شده/در انتظار/جریان) وجود دارد — زمان دیگری انتخاب کنید.";
-            await FillSessionBagsAsync();
+            await FillCreateSessionModelAsync(form);
             return View(nameof(CreateSession), form);
         }
-        var server = form.ServerId is Guid sid
-            ? await db.VirtualClassServers.IgnoreQueryFilters().FirstOrDefaultAsync(v => v.Id == sid && v.SchoolId == SchoolId && !v.IsDeleted)
+        var server = form.ServerId is Guid sid0
+            ? await db.VirtualClassServers.IgnoreQueryFilters().FirstOrDefaultAsync(v => v.Id == sid0 && v.SchoolId == SchoolId && !v.IsDeleted)
             : await db.VirtualClassServers.IgnoreQueryFilters().FirstOrDefaultAsync(v => v.SchoolId == SchoolId && v.IsActive && !v.IsDeleted);
         var session = new VirtualClassSession
         {
             SchoolId = SchoolId!.Value,
             ServerId = server?.Id,
-            ClassroomId = form.ClassroomId,
+            ClassroomId = form.ClassroomId.Value,
             SubjectId = form.SubjectId,
             TeacherStaffId = form.TeacherStaffId,
             Title = form.Title,
             // قرارداد زمانی Phase 3.2 §2: ستون‌های *Utc باید UTC واقعی باشند
-            ScheduledStartUtc = PersianDateHelper.LocalToUtc(form.StartLocal),
-            ScheduledEndUtc = form.EndLocal is DateTime e ? PersianDateHelper.LocalToUtc(e) : null,
+            ScheduledStartUtc = newStart,
+            ScheduledEndUtc = newEnd,
             Status = VirtualSessionStatus.Scheduled,
             ProviderKind = server?.ProviderKind ?? VirtualProviderKind.Mock,
             CreatedByUserId = UserId,
@@ -224,7 +303,7 @@ public class VirtualClassController(
         await db.SaveChangesAsync();
         await calendarSync.SyncVirtualSessionAsync(session.SchoolId, session.Id,
             session.Title ?? session.Classroom!.Name, session.ScheduledStartUtc,
-            session.ScheduledEndUtc is DateTime se ? se : null, true, "Student,Teacher");
+            session.ScheduledEndUtc, true, "Student,Teacher");
         TempData["Success"] = "جلسه ثبت شد. معلم با «شروع کلاس» جلسه را ایجاد و وارد می‌شود.";
         return RedirectToAction(nameof(Sessions));
     }
@@ -331,6 +410,12 @@ public class VirtualClassController(
             var student = await MyStudentAsync();
             if (student is null || student.ClassroomId != session.ClassroomId)
                 return NotFound("این کلاس به شما تخصیص نیافته است.");
+            // جلسهٔ پایان‌یافته/لغوشده/ناموفق: دیگر ورود فعال ندارد — صفحهٔ وضعیت بسته
+            if (session.Status is VirtualSessionStatus.Ended or VirtualSessionStatus.Cancelled or VirtualSessionStatus.Failed)
+            {
+                ViewData["Session"] = session;
+                return View("SessionClosed", session);
+            }
             // گیت اصلی: ورود دانش‌آموز فقط پس از تأیید حضور معلم
             if (session.Status != VirtualSessionStatus.Live || session.TeacherJoinedAtUtc is null)
             {
@@ -344,6 +429,9 @@ public class VirtualClassController(
         }
 
         if (!await CanManageSessionAsync(session)) return Forbid();
+        // مدیریت: جلسهٔ پایان‌یافته/لغوشده فقط از طریق صفحهٔ جزئیات قابل بررسی است
+        if (session.Status is VirtualSessionStatus.Ended or VirtualSessionStatus.Cancelled or VirtualSessionStatus.Failed)
+            return RedirectToAction(nameof(Details), new { id });
         if (string.IsNullOrEmpty(session.ProviderMeetingId))
             await StartSessionCoreAsync(session);
         if (session.TeacherJoinedAtUtc is null)
@@ -413,6 +501,90 @@ public class VirtualClassController(
         if (server is { RecordingsEnabled: false }) return Json(Array.Empty<object>());
         var recs = await providers.GetProvider(session.ProviderKind).GetRecordingsAsync(session.ProviderMeetingId);
         return Json(recs.Select(r => new { r.RecordingId, r.Name }));
+    }
+
+    /// <summary>جزئیات جلسه (چرخه عمر): مدت، شرکت‌کنندگان، گزارش حضور و فایل ضبط‌شده در صورت وجود.</summary>
+    [HttpGet]
+    public async Task<IActionResult> Details(Guid id)
+    {
+        var session = await LoadSessionAsync(id);
+        if (session is null) return NotFound();
+        if (!await CanManageSessionAsync(session))
+        {
+            // دانش‌آموز فقط جزئیات جلسهٔ کلاس خودش را می‌بیند (بدون لینک ورود)
+            if (ActiveRole == AppRoles.Student)
+            {
+                var student = await MyStudentAsync();
+                if (student is null || student.ClassroomId != session.ClassroomId) return NotFound();
+            }
+            else return Forbid();
+        }
+
+        var model = new SchoolYar.Web.ViewModels.SessionDetailsViewModel
+        {
+            Id = session.Id,
+            Title = session.Title ?? session.Classroom!.Name,
+            ClassName = session.Classroom!.Name,
+            SubjectName = session.Subject?.Name,
+            TeacherName = session.TeacherStaff is null ? null : session.TeacherStaff.FirstName + " " + session.TeacherStaff.LastName,
+            StatusFa = VirtualClassServer.ToFa(session.Status),
+            Badge = VirtualClassServer.BadgeClass(session.Status),
+            ProviderFa = VirtualClassServer.ToFa(session.ProviderKind),
+            StartJalali = PersianDateHelper.ToJalaliDateTimeString(session.ScheduledStartUtc),
+            EndJalali = session.ScheduledEndUtc is DateTime e ? PersianDateHelper.ToJalaliDateTimeString(e) : null,
+            TeacherJoined = session.TeacherJoinedAtUtc is not null,
+            FailureReason = session.FailureReason ?? session.CancelledReason,
+            CanManage = await CanManageSessionAsync(session),
+        };
+        var actualEnd = session.EndedAtUtc ?? session.ScheduledEndUtc;
+        if (actualEnd is DateTime ae)
+            model.DurationFa = $"{Math.Max(1, (int)(ae - session.ScheduledStartUtc).TotalMinutes)} دقیقه";
+
+        // شرکت‌کنندگان (در صورت وجود داده) — فقط برای مدیر/معلم جلسه
+        if (model.CanManage)
+        {
+            var attends = await db.VirtualClassAttendances.IgnoreQueryFilters().AsNoTracking()
+                .Where(a => a.SessionId == id)
+                .Select(a => new { a.UserId, a.Role, a.JoinedAtUtc, a.LeftAtUtc, a.DurationSeconds })
+                .ToListAsync();
+            // Resolve names in two batched lookups (no N+1). UserId is non-nullable Guid.
+            var userIds = attends.Select(a => a.UserId).Distinct().ToList();
+            var studentNames = await db.Students.IgnoreQueryFilters().AsNoTracking()
+                .Where(s => s.UserId != null && userIds.Contains(s.UserId!.Value))
+                .ToDictionaryAsync(s => s.UserId!.Value, s => s.FirstName + " " + s.LastName);
+            var staffNames = await db.StaffMembers.IgnoreQueryFilters().AsNoTracking()
+                .Where(st => st.UserId != null && userIds.Contains(st.UserId!.Value))
+                .ToDictionaryAsync(st => st.UserId!.Value, st => st.FirstName + " " + st.LastName);
+            model.Participants = attends.Select(a => new SchoolYar.Web.ViewModels.SessionParticipantRow
+            {
+                Name = studentNames.TryGetValue(a.UserId, out var sn) ? sn
+                     : staffNames.TryGetValue(a.UserId, out var fn) ? fn : "کاربر سامانه",
+                RoleFa = a.Role == VirtualAttendanceRole.Teacher ? "معلم" : "دانش‌آموز",
+                JoinedJalali = a.JoinedAtUtc is DateTime j ? PersianDateHelper.ToJalaliDateTimeString(j) : "—",
+                LeftJalali = a.LeftAtUtc is DateTime l ? PersianDateHelper.ToJalaliDateTimeString(l) : null,
+                DurationFa = a.DurationSeconds is int ds ? $"{Math.Max(1, ds / 60)} دقیقه" : null,
+            }).ToList();
+        }
+
+        // فایل ضبط‌شده در صورت وجود (فقط مدیر/معلم + سرور با ضبط فعال)
+        if (model.CanManage && !string.IsNullOrEmpty(session.ProviderMeetingId))
+        {
+            var server = session.ServerId is Guid sid2
+                ? await db.VirtualClassServers.IgnoreQueryFilters().AsNoTracking().FirstOrDefaultAsync(v => v.Id == sid2 && !v.IsDeleted)
+                : null;
+            if (server is not { RecordingsEnabled: false })
+            {
+                try
+                {
+                    var recs = await providers.GetProvider(session.ProviderKind).GetRecordingsAsync(session.ProviderMeetingId);
+                    model.Recordings = recs.Select(r => new SchoolYar.Web.ViewModels.SessionRecordingRow { RecordingId = r.RecordingId, Name = r.Name }).ToList();
+                }
+                catch { /* سرویس ضبط در دسترس نیست */ }
+            }
+        }
+
+        ViewData["Session"] = session;
+        return View(model);
     }
 
     // ===================== کمک‌ها =====================

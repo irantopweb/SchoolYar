@@ -1,122 +1,202 @@
 @model DashboardViewModel
 @{
-    ViewData["Title"] = "داشبورد فرماندهی";
+    ViewData["Title"] = "مدیریت امروز";
     ViewData["PageDescription"] = $"{Model.SchoolName} — {Model.TodayJalali}";
     var rateText = Model.TodayAttendanceRate.HasValue ? Model.TodayAttendanceRate.Value.ToString("0.#") + "٪" : "—";
+    var absentText = Model.TodayAttendanceState == TodayAttendanceState.NotRecorded ? "—" : Model.TodayAbsentCount.ToString("#,0");
+    var fs = Model.FinanceSummary;
 }
 
+<h1 class="dash-section-title"><i class="bi bi-grid-1x2"></i> مدیریت امروز</h1>
+@if (Model.IsDisplayYearDifferent)
+{
+    <div class="alert alert-info small py-2"><i class="bi bi-info-circle"></i> سال نمایشی «@Model.DisplayYearTitle» انتخاب شده است — سال فعال کل مدرسه تغییر نکرده است. <a href="/">بازگشت به سال جاری</a></div>
+}
+
+<!-- ردیف اول — شاخص‌های کلیدی -->
 <div class="row g-3 mb-3">
     <div class="col-6 col-lg-3">
-        <a href="/Students" class="card-sy stat-card stat-drill text-decoration-none">
-            <div class="stat-icon"><i class="bi bi-mortarboard"></i></div>
+        <a href="/Students" class="card-sy stat-card stat-drill text-decoration-none h-100">
+            <div class="stat-icon"><i class="bi bi-people"></i></div>
             <div>
                 <div class="stat-value">@Model.StudentCount.ToString("#,0")</div>
-                <div class="stat-label">دانش‌آموز</div>
+                <div class="stat-label">دانش‌آموز فعال</div>
             </div>
         </a>
     </div>
     <div class="col-6 col-lg-3">
-        <a href="/Attendance/Report" class="card-sy stat-card stat-drill text-decoration-none">
-            <div class="stat-icon"><i class="bi bi-person-check"></i></div>
+        <a href="/Attendance/Mark" class="card-sy stat-card stat-drill text-decoration-none h-100">
+            <div class="stat-icon icon-blue"><i class="bi bi-person-check"></i></div>
             <div>
-                <div class="stat-value @(Model.TodayAttendanceRate is >= 85 ? "text-success" : Model.TodayAttendanceRate is >= 70 ? "text-warning" : "")">@rateText</div>
-                <div class="stat-label">حضور امروز</div>
-                <div class="small @(Model.TodayAttendanceState == TodayAttendanceState.Complete ? "text-success" : Model.TodayAttendanceState == TodayAttendanceState.Partial ? "text-warning" : "text-muted")" style="font-size:.72rem">@Model.TodayAttendanceDetail</div>
+                <div class="stat-value @(Model.TodayAttendanceState == TodayAttendanceState.Complete ? "text-success" : Model.TodayAttendanceState == TodayAttendanceState.Partial ? "text-warning" : "")">@(Model.TodayAttendanceState == TodayAttendanceState.NotRecorded ? "ثبت نشده" : rateText)</div>
+                <div class="stat-label">وضعیت حضور امروز</div>
+                <div class="small text-muted" style="font-size:.7rem">@Model.TodayAttendanceDetail</div>
             </div>
         </a>
     </div>
     <div class="col-6 col-lg-3">
-        <a href="/Attendance/Report" class="card-sy stat-card stat-drill text-decoration-none">
-            <div class="stat-icon"><i class="bi bi-person-x"></i></div>
+        <a href="/Attendance/Report" class="card-sy stat-card stat-drill text-decoration-none h-100">
+            <div class="stat-icon icon-amber"><i class="bi bi-person-x"></i></div>
             <div>
-                <div class="stat-value @(Model.TodayAbsentCount > 0 ? "text-danger" : "")">@Model.TodayAbsentCount.ToString("#,0")</div>
+                <div class="stat-value @(Model.TodayAbsentCount > 0 ? "text-danger" : "")">@absentText</div>
                 <div class="stat-label">غیبت امروز</div>
+                @if (Model.TodayAttendanceState == TodayAttendanceState.NotRecorded)
+                { <div class="small text-muted" style="font-size:.7rem">هنوز حضور امروز ثبت نشده است.</div> }
             </div>
         </a>
     </div>
     @if (Model.ShowFinance)
     {
         <div class="col-6 col-lg-3">
-            <a href="/Finance" class="card-sy stat-card stat-drill text-decoration-none">
-                <div class="stat-icon"><i class="bi bi-cash-stack"></i></div>
+            <a href="/Finance" class="card-sy stat-card stat-drill text-decoration-none h-100">
+                <div class="stat-icon icon-purple"><i class="bi bi-coin"></i></div>
                 <div>
-                    <div class="stat-value text-warning">@Model.FinancialReceivable.ToString("#,0")</div>
-                    <div class="stat-label">مطالبات مالی (ریال)</div>
+                    <div class="stat-value" style="font-size:1.15rem">@Model.FinancialReceivable.ToString("#,0")</div>
+                    <div class="stat-label">مطالبات (ریال)</div>
                 </div>
             </a>
         </div>
     }
 </div>
 
+<!-- ردیف دوم — عملیات سریع -->
+<div class="card-sy p-2 mb-3">
+    <div class="row g-2">
+        <div class="col-6 col-md-3">
+            <a href="/Attendance/Mark" class="quick-action-btn action-solid w-100"><i class="bi bi-calendar-check"></i> ثبت حضور و غیاب</a>
+        </div>
+        <div class="col-6 col-md-3">
+            <a href="/Admissions/Create" class="quick-action-btn w-100"><i class="bi bi-person-plus"></i> پذیرش دانش‌آموز</a>
+<!-- ردیف سوم — مرکز عملیات روزانه -->
 <div class="row g-3 mb-3">
-    <div class="col-lg-5">
+    <div class="col-lg-7">
         <div class="card-sy p-3 h-100">
-            <h6 class="mb-3"><i class="bi bi-list-task"></i> اقدامات در انتظار مدیر</h6>
+            <div class="dash-card-title"><i class="bi bi-clipboard-check"></i> کارهای امروز</div>
             @if (Model.MyActions.Count == 0)
             {
-                <div class="empty-state py-4"><i class="bi bi-check2-circle"></i> در حال حاضر اقدام معوقی ندارید. آفرین!</div>
+                <div class="empty-state-sm py-4"><i class="bi bi-check2-circle"></i> در حال حاضر اقدام معوقی ندارید. آفرین!</div>
             }
             else
             {
                 @foreach (var action in Model.MyActions)
                 {
-                    <a class="action-item" href="@action.Url">
-                        <span class="priority-dot priority-@action.Priority"></span>
+                    <a class="task-item" href="@action.Url">
+                        <span class="task-count sev-@action.Priority">@(action.Priority == "high" ? "!" : "•")</span>
                         <span class="flex-grow-1">
-                            <span class="d-block">@action.Title</span>
-                            <span class="d-block text-muted small">@action.Description</span>
+                            <span class="task-title d-block">@action.Title</span>
+                            <span class="task-desc d-block">@action.Description</span>
                         </span>
-                        <i class="bi bi-chevron-left"></i>
+                        <i class="bi bi-chevron-left task-arrow"></i>
                     </a>
                 }
             }
         </div>
     </div>
-    <div class="col-lg-7">
+    <div class="col-lg-5">
         <div class="card-sy p-3 h-100">
-            <h6 class="mb-3"><i class="bi bi-bar-chart"></i> وضعیت حضور هفتگی</h6>
-            @if (Model.WeeklyAttendance.Count == 0)
+            <div class="dash-card-title"><i class="bi bi-calendar-day"></i> برنامه امروز مدرسه</div>
+            @if (Model.TodaySchedule.Count == 0)
             {
-                <div class="empty-state py-4"><i class="bi bi-bar-chart"></i> داده حضور در این هفته ثبت نشده است.</div>
+                <div class="empty-state-sm py-4"><i class="bi bi-calendar-x"></i>
+                    برای امروز رویداد یا زنگ درسی ثبت نشده است.<br />
+                    <span class="small">از <a href="/Schedules">برنامه هفتگی</a> یا <a href="/SchoolCalendar">تقویم مدرسه</a> رویداد اضافه کنید.</span>
+                </div>
             }
             else
             {
-                <canvas id="weeklyAttendanceChart" height="130"></canvas>
+                <ul class="today-timeline">
+                    @foreach (var item in Model.TodaySchedule.Take(8))
+                    {
+                        <li class="tl-item">
+                            <span class="tl-time">@(string.IsNullOrEmpty(item.Time) ? "—" : item.Time)</span>
+                            <span class="tl-dot dot-@item.Color"></span>
+                            <span class="tl-body">
+                                <a href="@item.Url">
+                                    <span class="tl-title d-block">@item.Title</span>
+                                    <span class="tl-meta d-block">@(string.IsNullOrEmpty(item.ClassName) ? item.TypeFa : $"{item.TypeFa} — {item.ClassName}")@(string.IsNullOrEmpty(item.Meta) ? "" : $" — {item.Meta}")</span>
+                                </a>
+                            </span>
+                        </li>
+                    }
+                </ul>
+                @if (Model.TodaySchedule.Count > 8)
+                {
+                    <a href="/SchoolCalendar" class="small">+ @(Model.TodaySchedule.Count - 8) مورد دیگر…</a>
+                }
+            }
+        </div>
+    </div>
+</div>
+        </div>
+        <div class="col-6 col-md-3">
+            <a href="/Grading" class="quick-action-btn w-100"><i class="bi bi-pencil-square"></i> ثبت نمرات</a>
+        </div>
+        <div class="col-6 col-md-3">
+            <a href="/Reports" class="quick-action-btn w-100"><i class="bi bi-bar-chart"></i> گزارش‌ها</a>
+        </div>
+    </div>
+</div>
+<!-- ردیف چهارم — نمودارهای مدیریتی -->
+<div class="row g-3 mb-3">
+    <div class="col-lg-7">
+        <div class="card-sy p-3 h-100">
+            <div class="dash-card-title"><i class="bi bi-bar-chart"></i> نمودار وضعیت حضور هفتگی</div>
+            @if (Model.WeeklyAttendance.All(w => w.Value is null))
+            {
+                <div class="empty-state-sm py-4"><i class="bi bi-bar-chart"></i>
+                    در این هفته حضور و غیابی ثبت نشده است.<br />
+                    <span class="small">روزهای بدون رکورد «ثبت نشده» هستند، نه صفر غیبت.</span>
+                </div>
+            }
+            else
+            {
+                <canvas id="weeklyAttendanceChart" height="120"></canvas>
+                <div class="text-muted small mt-1" style="font-size:.7rem">مخرج درصدها: رکوردهای ثبت‌شدهٔ همان روز. روزهای تعطیل/ثبت‌نشده در نمودار ظاهر نمی‌شوند.</div>
+            }
+        </div>
+    </div>
+    <div class="col-lg-5">
+        <div class="card-sy p-3 h-100">
+            <div class="dash-card-title"><i class="bi bi-cash-stack"></i> خلاصه امور مالی</div>
+            @if (!Model.ShowFinance)
+            {
+                <div class="empty-state-sm py-4"><i class="bi bi-lock"></i> شما مجوز مشاهده اطلاعات مالی را ندارید.</div>
+            }
+            else if (fs.Total == 0)
+            {
+                <div class="empty-state-sm py-4"><i class="bi bi-receipt"></i> هنوز صورت‌حساب یا پرداختی ثبت نشده است.</div>
+            }
+            else
+            {
+                <div class="finance-row">
+                    <span class="fin-label">دریافت‌شده</span>
+                    <span class="fin-bar"><span class="fin-fill fill-teal" style="width:@Math.Max(fs.CollectedPercent, 6).ToString("0.#")%">@fs.CollectedPercent.ToString("0.#")٪</span></span>
+                    <span class="fin-amount">@fs.Collected.ToString("#,0") ریال</span>
+                </div>
+                <div class="finance-row">
+                    <span class="fin-label">در انتظار دریافت</span>
+                    <span class="fin-bar"><span class="fin-fill fill-amber" style="width:@Math.Max(fs.PendingPercent, 6).ToString("0.#")%">@fs.PendingPercent.ToString("0.#")٪</span></span>
+                    <span class="fin-amount">@fs.Pending.ToString("#,0") ریال</span>
+                </div>
+                <div class="finance-row">
+                    <span class="fin-label">معوق</span>
+                    <span class="fin-bar"><span class="fin-fill fill-red" style="width:@Math.Max(fs.OverduePercent, 6).ToString("0.#")%">@fs.OverduePercent.ToString("0.#")٪</span></span>
+                    <span class="fin-amount">@fs.Overdue.ToString("#,0") ریال</span>
+                </div>
+                <div class="text-muted small" style="font-size:.68rem">@fs.Basis</div>
             }
         </div>
     </div>
 </div>
 
-<div class="row g-3 mb-3">
-    <div class="col-lg-6">
-        <div class="card-sy p-3 h-100">
-            <h6 class="mb-3"><i class="bi bi-bell"></i> هشدارهای هوشمند</h6>
-            @if (Model.SmartAlerts.Count == 0)
-            {
-                <div class="empty-state py-4"><i class="bi bi-check2-circle"></i> هشداری وجود ندارد؛ اوضاع عادی است.</div>
-            }
-            else
-            {
-                @foreach (var alert in Model.SmartAlerts)
-                {
-                    <a class="smart-alert alert-@alert.Severity" href="@(alert.Url ?? "#")">
-                        <i class="bi @alert.Icon"></i>
-                        <span>@alert.Text</span>
-                    </a>
-                }
-            }
-        </div>
-    </div>
-    <div class="col-lg-6">
-        <div class="card-sy p-3 h-100">
-            <h6 class="mb-1"><i class="bi bi-graph-up"></i> عملکرد آموزشی پایه‌ها</h6>
-            <div class="text-muted small mb-3" style="font-size:.75rem">@Model.GradingBasis</div>
-            @if (!Model.ShowGrading || Model.GradePerformances.Count == 0)
-            {
-                <div class="empty-state py-4"><i class="bi bi-graph-up"></i> نمره‌ای ثبت نشده یا دسترسی ندارید.</div>
-            }
-            else
-            {
+<!-- ردیف پنجم — اطلاعات تکمیلی (فقط با داده و مجوز) -->
+@if (Model.ShowGrading && Model.GradePerformances.Count > 0)
+{
+    <div class="row g-3 mb-3">
+        <div class="col-lg-6">
+            <div class="card-sy p-3 h-100">
+                <div class="dash-card-title"><i class="bi bi-graph-up"></i> عملکرد آموزشی پایه‌ها</div>
+                <div class="text-muted small mb-2" style="font-size:.72rem">@Model.GradingBasis</div>
                 @foreach (var gp in Model.GradePerformances)
                 {
                     <div class="grade-perf">
@@ -126,20 +206,29 @@
                         </div>
                     </div>
                 }
-            }
+            </div>
+        </div>
+        <div class="col-lg-6">
+            <div class="card-sy p-3 h-100">
+                <div class="dash-card-title"><i class="bi bi-bell"></i> هشدارهای مهم</div>
+                @if (Model.SmartAlerts.Count == 0)
+                {
+                    <div class="empty-state-sm py-4"><i class="bi bi-check2-circle"></i> هشداری وجود ندارد؛ اوضاع عادی است.</div>
+                }
+                else
+                {
+                    @foreach (var alert in Model.SmartAlerts)
+                    {
+                        <a class="smart-alert alert-@alert.Severity" href="@(alert.Url ?? "#")">
+                            <i class="bi @alert.Icon"></i>
+                            <span>@alert.Text</span>
+                        </a>
+                    }
+                }
+            </div>
         </div>
     </div>
-</div>
-
-<div class="card-sy p-3">
-    <h6 class="mb-3"><i class="bi bi-lightning-charge"></i> دسترسی سریع به عملیات</h6>
-    <div class="row g-2">
-        <div class="col-6 col-md-3"><a href="/Attendance/Mark" class="quick-tile"><i class="bi bi-calendar-check"></i><span>حضور و غیاب</span></a></div>
-        <div class="col-6 col-md-3"><a href="/Finance" class="quick-tile"><i class="bi bi-cash-coin"></i><span>امور مالی</span></a></div>
-        <div class="col-6 col-md-3"><a href="/Grading" class="quick-tile"><i class="bi bi-journal-text"></i><span>نمرات و امتحانات</span></a></div>
-        <div class="col-6 col-md-3"><a href="/Admissions/Create" class="quick-tile"><i class="bi bi-person-plus"></i><span>ثبت‌نام جدید</span></a></div>
-    </div>
-</div>
+}
 
 @section Scripts {
     <script src="~/lib/chartjs/chart.umd.js"></script>
@@ -151,25 +240,45 @@
             const isDark = document.documentElement.getAttribute('data-bs-theme') === 'dark';
             Chart.defaults.font.family = 'Vazirmatn';
             const toFa = (window.SY && window.SY.toPersianDigits) || ((s) => String(s).replace(/[0-9]/g, (d) => String.fromCodePoint(0x06F0 + (d.charCodeAt(0) - 48))));
+            const axisColor = isDark ? '#9fb0c3' : '#64748B';
+            // روزهای «ثبت نشده/تعطیل» (Value=null) در نمودار ظاهر نمی‌شوند (gap) — نه صفر.
             const chart = new Chart(canvas, {
                 type: 'bar',
                 data: {
                     labels: data.map(d => toFa(d.Label)),
-                    datasets: [{ label: 'نرخ حضور٪', data: data.map(d => d.Value), backgroundColor: '#2e86de', borderRadius: 6 }],
+                    datasets: [{
+                        label: 'نرخ حضور٪',
+                        data: data.map(d => d.Value),
+                        backgroundColor: '#009688',
+                        borderRadius: 6,
+                        spanGaps: false,
+                    }],
                 },
                 options: {
                     responsive: true,
                     plugins: {
                         legend: { display: false },
-                        tooltip: { callbacks: { label: (ctx) => 'نرخ حضور: ' + toFa(ctx.parsed.y) + '٪' } }
+                        tooltip: {
+                            callbacks: {
+                                label: (ctx) => {
+                                    const v = ctx.parsed.y;
+                                    if (v === null || v === undefined) return 'ثبت نشده';
+                                    return 'نرخ حضور: ' + toFa(v) + '٪';
+                                },
+                                afterLabel: (ctx) => {
+                                    const d = data[ctx.dataIndex];
+                                    return d.Note ? '(' + d.Note + ')' : '';
+                                }
+                            }
+                        }
                     },
                     scales: {
-                        y: { beginAtZero: true, max: 100, ticks: { color: isDark ? '#9fb0c3' : '#5a6a7e', callback: (v) => toFa(v) } },
-                        x: { ticks: { color: isDark ? '#9fb0c3' : '#5a6a7e' } },
+                        y: { min: 60, max: 100, ticks: { color: axisColor, callback: (v) => toFa(v) + '٪' }, grid: { color: isDark ? '#2c3a4d' : '#E2E8F0' } },
+                        x: { ticks: { color: axisColor }, grid: { display: false } },
                     },
                 },
             });
-        if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => chart.update());
+            if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => chart.update());
         })();
     </script>
 }

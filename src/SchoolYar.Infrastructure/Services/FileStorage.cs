@@ -45,37 +45,67 @@ public sealed class LocalFileStorage : IFileStorage
         var dir = Path.Combine(_root, folder);
         Directory.CreateDirectory(dir);
         var physical = Path.Combine(dir, randomName);
+        // نوشتن اتمیک: ابتدا فایل موقت، سپس جابه‌جایی — اگر نوشتن halfway قطع شود،
+        // فایل نهایی ناقص/قفل‌شده باقی نمی‌ماند (جلوگیری از IOException ویندوز روی فایل در حال استفاده).
+        var tempPath = physical + ".tmp";
 
         using var sha = System.Security.Cryptography.SHA256.Create();
-        await using var output = File.Create(physical);
-        var buffer = new byte[81920];
         long total = 0;
-        int read;
-        while ((read = await content.ReadAsync(buffer, ct)) > 0)
+        await using (var output = new FileStream(tempPath, FileMode.Create, FileAccess.Write, FileShare.None))
         {
-            total += read;
-            if (total > maxSizeBytes)
+            var buffer = new byte[81920];
+            int read;
+            while ((read = await content.ReadAsync(buffer, ct)) > 0)
             {
-                await output.DisposeAsync();
-                File.Delete(physical);
-                throw new InvalidOperationException($"حجم فایل بیش از حد مجاز ({maxSizeBytes / 1048576} مگابایت) است.");
+                total += read;
+                if (total > maxSizeBytes)
+                {
+                    await output.DisposeAsync();
+                    TryDelete(tempPath);
+                    throw new InvalidOperationException($"حجم فایل بیش از حد مجاز ({maxSizeBytes / 1048576} مگابایت) است.");
+                }
+                await output.WriteAsync(buffer.AsMemory(0, read), ct);
+                // هش به‌صورت افزایشی حین نوشتن (بدون بازخوانی فایل — جلوگیری از قفل فایل)
+                sha.TransformBlock(buffer, 0, read, null, 0);
             }
-            await output.WriteAsync(buffer.AsMemory(0, read), ct);
-            // هش به‌صورت افزایشی حین نوشتن (بدون بازخوانی فایل — جلوگیری از قفل فایل)
-            sha.TransformBlock(buffer, 0, read, null, 0);
+            await output.FlushAsync(ct);
         }
         sha.TransformFinalBlock(Array.Empty<byte>(), 0, 0);
-        await output.FlushAsync(ct);
         var hash = Convert.ToHexString(sha.Hash ?? Array.Empty<byte>()).ToLowerInvariant();
+
+        // جابه‌جایی اتمیک با retry کوتاه (آنتی‌ویروس/پنجره preview ممکن است لحظه‌ای قفل ایجاد کند)
+        for (var attempt = 0; ; attempt++)
+        {
+            try
+            {
+                File.Move(tempPath, physical, overwrite: true);
+                break;
+            }
+            catch (IOException) when (attempt < 3)
+            {
+                await Task.Delay(120, ct);
+            }
+            catch (IOException)
+            {
+                TryDelete(tempPath);
+                throw;
+            }
+        }
         var relative = Path.Combine(folder, randomName).Replace('\\', '/');
         return new StoredFile(relative, total, hash, ResolveContentType(ext));
+    }
+
+    private static void TryDelete(string path)
+    {
+        try { if (File.Exists(path)) File.Delete(path); } catch { /* بهترین تلاش */ }
     }
 
     public Task<Stream?> OpenReadAsync(string relativePath, CancellationToken ct = default)
     {
         var physical = GetPhysicalPath(relativePath);
         if (!File.Exists(physical)) return Task.FromResult<Stream?>(null);
-        Stream s = File.OpenRead(physical);
+        // FileShare.ReadWrite: خواننده‌ها یکدیگر (و ویرایشگرها) را قفل نمی‌کنند — جلوگیری از IOException هنگام preview/آنتی‌ویروس.
+        Stream s = new FileStream(physical, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
         return Task.FromResult<Stream?>(s);
     }
 
@@ -85,7 +115,16 @@ public sealed class LocalFileStorage : IFileStorage
     public Task DeleteAsync(string relativePath, CancellationToken ct = default)
     {
         var physical = GetPhysicalPath(relativePath);
-        if (File.Exists(physical)) File.Delete(physical);
+        if (File.Exists(physical))
+        {
+            // retry کوتاه: فایل در حال استفاده (preview/آنتی‌ویروس) فوراً حذف نشود
+            for (var attempt = 0; ; attempt++)
+            {
+                try { File.Delete(physical); break; }
+                catch (IOException) when (attempt < 3) { Thread.Sleep(120); }
+                catch (IOException) { break; /* بهترین تلاش — فایل بعداً به‌صورت مجازی حذف می‌شود */ }
+            }
+        }
         return Task.CompletedTask;
     }
 

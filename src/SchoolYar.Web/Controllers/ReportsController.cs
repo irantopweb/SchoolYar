@@ -25,19 +25,56 @@ public class ReportsController(
 {
     private Guid? SchoolId => Guid.TryParse(User.FindFirst("school_id")?.Value, out var id) ? id : null;
 
-    /// <summary>فهرست گزارش‌های قابل تولید + انتخابگر دانش‌آموز/کلاس.</summary>
+    /// <summary>فهرست گزارش‌های قابل تولید + انتخابگر دانش‌آموز/کلاس/سال (داده واقعی از پایگاه داده).</summary>
     [HttpGet]
-    public async Task<IActionResult> Index()
+    public async Task<IActionResult> Index(Guid? yearId, int? grade, Guid? classroomId, string? search)
     {
-        ViewData["Students"] = await db.Students.IgnoreQueryFilters().AsNoTracking()
-            .Where(s => s.SchoolId == SchoolId && s.Status == StudentStatus.Active && !s.IsDeleted)
-            .OrderBy(s => s.FileNumber)
-            .Select(s => new { s.Id, Name = s.FirstName + " " + s.LastName, s.FileNumber })
+        var sid = SchoolId;
+        var model = new SchoolYar.Web.ViewModels.ReportsIndexViewModel
+        {
+            SelectedYearId = yearId?.ToString(),
+            SelectedGrade = grade?.ToString(),
+            SelectedClassId = classroomId?.ToString(),
+            SearchTerm = search,
+        };
+        if (sid is null) return View(model);
+
+        // سال‌های تحصیلی مدرسه (برای فیلتر نمایشی)
+        var years = await db.AcademicYears.IgnoreQueryFilters().AsNoTracking()
+            .Where(y => y.SchoolId == sid && !y.IsDeleted)
+            .OrderByDescending(y => y.StartJalaliYear)
+            .Select(y => new { y.Id, y.Title, y.IsCurrent })
             .ToListAsync();
-        ViewData["Classrooms"] = await db.Classrooms.IgnoreQueryFilters().AsNoTracking()
-            .Where(c => c.SchoolId == SchoolId && c.IsActive && !c.IsDeleted)
-            .Select(c => new { c.Id, c.Name }).ToListAsync();
-        return View();
+        model.Years = years.Select(y => new SchoolYar.Web.ViewModels.ReportYearOption { Id = y.Id, Title = y.Title, IsCurrent = y.IsCurrent }).ToList();
+
+        // کلاس‌های فعال (+پایه برای فیلتر زنجیره‌ای)
+        var classrooms = await db.Classrooms.IgnoreQueryFilters().AsNoTracking()
+            .Where(c => c.SchoolId == sid && c.IsActive && !c.IsDeleted)
+            .OrderBy(c => c.GradeLevel).ThenBy(c => c.Name)
+            .Select(c => new { c.Id, c.Name, c.GradeLevel })
+            .ToListAsync();
+        model.Classrooms = classrooms.Select(c => new SchoolYar.Web.ViewModels.ReportClassroomOption { Id = c.Id, Name = c.Name, GradeLevel = c.GradeLevel }).ToList();
+        model.GradeLevels = model.Classrooms.Select(c => c.GradeLevel).Distinct().OrderBy(g => g).ToList();
+        if (model.Classrooms.Count == 0)
+            model.ClassroomsEmptyReason = "کلاس فعالی در این مدرسه تعریف نشده است. از صفحه «پایه‌ها و کلاس‌ها» کلاس فعال کنید.";
+
+        // دانش‌آموزان فعال (با کلاس و پایه برای فیلتر)
+        var studentQuery = db.Students.IgnoreQueryFilters().AsNoTracking()
+            .Where(s => s.SchoolId == sid && s.Status == StudentStatus.Active && !s.IsDeleted);
+        if (classroomId is Guid cid) studentQuery = studentQuery.Where(s => s.ClassroomId == cid);
+        if (grade is int gl) studentQuery = studentQuery.Where(s => s.Classroom != null && s.Classroom.GradeLevel == gl);
+        var students = await studentQuery
+            .OrderBy(s => s.FileNumber)
+            .Select(s => new { s.Id, Name = s.FirstName + " " + s.LastName, s.FileNumber, s.ClassroomId, ClassroomName = s.Classroom != null ? s.Classroom.Name : null, GradeLevel = s.Classroom != null ? s.Classroom.GradeLevel : 0 })
+            .ToListAsync();
+        model.Students = students.Select(s => new SchoolYar.Web.ViewModels.ReportStudentOption { Id = s.Id, Name = s.Name, FileNumber = s.FileNumber, ClassroomId = s.ClassroomId, ClassroomName = s.ClassroomName, GradeLevel = s.GradeLevel }).ToList();
+        if (model.Students.Count == 0)
+        {
+            model.StudentsEmptyReason = (grade is not null || classroomId is not null)
+                ? "با فیلترهای انتخاب‌شده دانش‌آموز فعالی یافت نشد. فیلتر پایه/کلاس را تغییر دهید یا جست‌وجو را خالی کنید."
+                : "دانش‌آموز فعالی ثبت نشده است. ابتدا از صفحه «دانش‌آموزان» دانش‌آموز ثبت یا فعال کنید.";
+        }
+        return View(model);
     }
 
     private async Task<ReportSchoolHeader> BuildSchoolHeaderAsync()

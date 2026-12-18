@@ -17,6 +17,10 @@ public class AttendanceMarkViewModel
     public int LateCount { get; set; }
     public int AbsentCount { get; set; }
     public int ExcusedCount { get; set; }
+    /// <summary>تعداد دانش‌آموزانی که هنوز وضعیتشان ثبت نشده (نه صفر، نه حاضر).</summary>
+    public int UnrecordedCount { get; set; }
+    /// <summary>درصد پوشش ثبت حضور در این کلاس/روز.</summary>
+    public double CoveragePercent => Rows.Count > 0 ? Math.Round(Rows.Count(r => r.HasRecord) * 100.0 / Rows.Count, 1) : 0;
 }
 
 public class AttendanceRowViewModel
@@ -24,7 +28,8 @@ public class AttendanceRowViewModel
     public Guid StudentId { get; set; }
     public string StudentName { get; set; } = string.Empty;
     public string FileNumber { get; set; } = string.Empty;
-    public AttendanceStatus Status { get; set; } = AttendanceStatus.Present;
+    /// <summary>وضعیت ثبت‌شده؛ null یعنی «ثبت نشده» (نه حاضرِ پیش‌فرض).</summary>
+    public AttendanceStatus? Status { get; set; }
     public string? Note { get; set; }
     public bool HasRecord { get; set; }
 
@@ -45,7 +50,8 @@ public class MarkAttendanceForm
 public class AttendanceEntryInput
 {
     public Guid StudentId { get; set; }
-    public AttendanceStatus Status { get; set; } = AttendanceStatus.Present;
+    /// <summary>وضعیت؛ null/خالی یعنی «ثبت نشده» — رکوردی برای این دانش‌آموز ساخته نمی‌شود.</summary>
+    public AttendanceStatus? Status { get; set; }
     public string? Note { get; set; }
 }
 

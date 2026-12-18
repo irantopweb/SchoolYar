@@ -1,59 +1,171 @@
-@model SchoolYar.Web.Controllers.VirtualClassController.SessionForm
+@model SchoolYar.Web.ViewModels.CreateSessionViewModel
 @{
-    ViewData["Title"] = "جلسهٔ مجازی جدید";
-    var classrooms = ViewData["Classrooms"] as List<dynamic> ?? [];
-    var subjects = ViewData["Subjects"] as List<dynamic> ?? [];
-    var teachers = ViewData["Teachers"] as List<dynamic> ?? [];
-    var servers = ViewData["Servers"] as List<dynamic> ?? [];
+    ViewData["Title"] = "ایجاد کلاس مجازی";
+    ViewData["PageDescription"] = "ثبت جلسهٔ مجازی — انتخاب سال/پایه/کلاس/درس/معلم و زمان‌بندی";
+    string GradeName(int g) => g switch
+    {
+        7 => "هفتم", 8 => "هشتم", 9 => "نهم", 10 => "دهم", 11 => "یازدهم", 12 => "دوازدهم",
+        _ => g > 0 ? $"پایه {g}" : "بدون پایه",
+    };
+    var todayJalali = SchoolYar.Domain.Services.PersianDateHelper.ToJalaliString(
+        SchoolYar.Domain.Services.PersianDateHelper.TodayInTimeZone());
 }
 
-<form method="post" action="/VirtualClass/CreateSession">
+@if (Model.HasNoRealServer)
+{
+    <div class="alert alert-warning small">
+        <i class="bi bi-exclamation-triangle"></i>
+        <strong>سرویس BigBlueButton پیکربندی نشده است.</strong>
+        جلسه‌ها در حالت <strong>آزمایشی (شبیه‌ساز توسعه)</strong> ثبت می‌شوند؛ اتصال واقعی ویدئو برقرار نمی‌شود
+        و حالت آزمایشی از سرویس واقعی کاملاً متمایز است. برای سرویس واقعی، سرور BBB را در تنظیمات سرویس‌های خارجی مدرسه پیکربندی کنید.
+    </div>
+}
+
+<form method="post" action="/VirtualClass/CreateSession" class="card-sy p-3" style="max-width:820px">
     @Html.AntiForgeryToken()
-    <div class="card-sy p-3" style="max-width:720px">
-        <div class="row g-3">
-            <div class="col-12"><label class="form-label">عنوان جلسه</label><input type="text" name="Title" class="form-control" value="@Model.Title" /></div>
-            <div class="col-md-6">
-                <label class="form-label">کلاس <span class="text-danger">*</span></label>
-                <select name="ClassroomId" class="form-select" required>
-                    <option value="">— انتخاب کلاس —</option>
-                    @foreach (dynamic c in classrooms) { <option value="@c.Id">@c.Name</option> }
-                </select>
-            </div>
-            <div class="col-md-6">
-                <label class="form-label">درس <span class="text-danger">*</span></label>
-                <select name="SubjectId" class="form-select" required>
-                    <option value="">— انتخاب درس —</option>
-                    @foreach (dynamic s in subjects) { <option value="@s.Id">@s.Name</option> }
-                </select>
-                <div class="form-hint">درس یا عنوان آموزشی مشخص برای جلسه الزامی است.</div>
-            </div>
-            <div class="col-md-6">
-                <label class="form-label">معلم (مسئول جلسه) <span class="text-danger">*</span></label>
-                <select name="TeacherStaffId" class="form-select" required>
-                    <option value="">— انتخاب معلم —</option>
-                    @foreach (dynamic t in teachers) { <option value="@t.Id">@t.Name</option> }
-                </select>
-            </div>
-            <div class="col-md-6">
-                <label class="form-label">سرور</label>
-                <select name="ServerId" class="form-select">
-                    <option value="">پیش‌فرض (شبیه‌ساز توسعه)</option>
-                    @foreach (dynamic v in servers) { <option value="@v.Id">@v.Title (@v.ProviderFa)</option> }
-                </select>
-            </div>
-            <div class="col-md-6">
-                <label class="form-label">شروع (محلی)</label>
-                <input type="datetime-local" name="StartLocal" class="form-control" required />
-            </div>
-            <div class="col-md-6">
-                <label class="form-label">پایان (اختیاری)</label>
-                <input type="datetime-local" name="EndLocal" class="form-control" />
-            </div>
+    <div class="dash-card-title mb-3"><i class="bi bi-camera-video"></i> ثبت جلسهٔ کلاس مجازی</div>
+    <div class="row g-3">
+        <div class="col-12">
+            <label class="form-label" for="fTitle">عنوان جلسه (اختیاری — در صورت خالی بودن، عنوان کلاس استفاده می‌شود)</label>
+            <input type="text" id="fTitle" name="Title" class="form-control" value="@Model.Title" maxlength="200" />
         </div>
-        <div class="mt-3">
-            <button class="btn btn-primary btn-sm"><i class="bi bi-check-lg"></i> ثبت جلسه</button>
-            <a href="/VirtualClass/Sessions" class="btn btn-outline-secondary btn-sm">انصراف</a>
-            <div class="text-muted small mt-2">جلسه در وضعیت «زمان‌بندی‌شده» ثبت می‌شود؛ با «شروع کلاس» توسط معلم، جلسه در سرویس ایجاد و پس از تأیید حضور معلم، ورود دانش‌آموزان فعال می‌شود.</div>
+
+        <div class="col-md-6">
+            <label class="form-label" for="fGrade">پایه</label>
+            <select id="fGrade" class="form-select" onchange="filterVcClasses()">
+                <option value="">— همهٔ پایه‌ها —</option>
+                @foreach (var g in Model.GradeLevels)
+                {
+                    <option value="@g">@GradeName(g)</option>
+                }
+            </select>
+            <div class="form-hint">فیلتر زنجیره‌ای: با انتخاب پایه، فهرست کلاس‌ها محدود می‌شود.</div>
+        </div>
+        <div class="col-md-6">
+            <label class="form-label" for="fClass">کلاس <span class="text-danger">*</span></label>
+            @if (Model.Classrooms.Count == 0)
+            {
+                <div class="alert alert-light border small mb-0"><i class="bi bi-info-circle"></i> @Model.ClassroomsEmptyReason</div>
+            }
+            else
+            {
+                <select id="fClass" name="ClassroomId" class="form-select" required>
+                    <option value="">— انتخاب کلاس —</option>
+                    @foreach (var c in Model.Classrooms)
+                    {
+                        <option value="@c.Id" data-grade="@c.GradeLevel" selected="@(Model.ClassroomId == c.Id ? "selected" : null)">@c.Name (@GradeName(c.GradeLevel))</option>
+                    }
+                </select>
+                @if (Model.IsTeacherOnly)
+                {
+                    <div class="form-hint">فقط کلاس‌هایی که طبق برنامه هفتگی مسئول تدریس آن‌ها هستید نمایش داده می‌شوند.</div>
+                }
+            }
+        </div>
+
+        <div class="col-md-6">
+            <label class="form-label" for="fSubject">درس <span class="text-danger">*</span></label>
+            @if (Model.Subjects.Count == 0)
+            {
+                <div class="alert alert-light border small mb-0"><i class="bi bi-info-circle"></i> @Model.SubjectsEmptyReason</div>
+            }
+            else
+            {
+                <select id="fSubject" name="SubjectId" class="form-select" required>
+                    <option value="">— انتخاب درس —</option>
+                    @foreach (var s in Model.Subjects)
+                    {
+                        <option value="@s.Id" selected="@(Model.SubjectId == s.Id ? "selected" : null)">@s.Name</option>
+                    }
+                </select>
+            }
+            <div class="form-hint">درس یا عنوان آموزشی مشخص برای جلسه الزامی است.</div>
+        </div>
+        <div class="col-md-6">
+            <label class="form-label" for="fTeacher">معلم (مسئول جلسه) <span class="text-danger">*</span></label>
+            @if (Model.Teachers.Count == 0)
+            {
+                <div class="alert alert-light border small mb-0"><i class="bi bi-info-circle"></i> @Model.TeachersEmptyReason</div>
+            }
+            else
+            {
+                <select id="fTeacher" name="TeacherStaffId" class="form-select" required>
+                    <option value="">— انتخاب معلم —</option>
+                    @foreach (var t in Model.Teachers)
+                    {
+                        <option value="@t.Id" selected="@(Model.TeacherStaffId == t.Id ? "selected" : null)">@t.Name</option>
+                    }
+                </select>
+            }
+        </div>
+        <div class="col-md-6">
+            <label class="form-label" for="fServer">سرویس کلاس مجازی</label>
+            <select id="fServer" name="ServerId" class="form-select">
+                @if (Model.Servers.Count == 0)
+                {
+                    <option value="">پیش‌فرض (شبیه‌ساز توسعه — حالت آزمایشی)</option>
+                }
+                else
+                {
+                    <option value="">انتخاب سرور پیش‌فرض</option>
+                    @foreach (var v in Model.Servers)
+                    {
+                        <option value="@v.Id" selected="@(Model.ServerId == v.Id ? "selected" : null)">
+                            @v.Title (@v.ProviderFa)@(v.IsReal ? "" : " — آزمایشی")
+                        </option>
+                    }
+                }
+            </select>
+            <div class="form-hint">سرویس‌های «شبیه‌ساز توسعه» حالت آزمایشی دارند و با سرویس واقعی BBB متمایزند.</div>
+        </div>
+
+        <div class="col-md-4">
+            <label class="form-label" for="fStartDate">تاریخ شروع (شمسی) <span class="text-danger">*</span></label>
+            <input type="text" id="fStartDate" name="StartDateJalali" class="form-control" required
+                   data-pdatepicker value="@(string.IsNullOrWhiteSpace(Model.StartDateJalali) ? todayJalali : Model.StartDateJalali)" placeholder="@todayJalali" />
+        </div>
+        <div class="col-md-4">
+            <label class="form-label" for="fStartTime">ساعت شروع <span class="text-danger">*</span></label>
+            <input type="time" id="fStartTime" name="StartTime" class="form-control" required value="@Model.StartTime" />
+        </div>
+        <div class="col-md-4">
+            <label class="form-label" for="fDuration">مدت جلسه</label>
+            <select id="fDuration" name="DurationMinutes" class="form-select">
+                @foreach (var d in new[] { 30, 45, 60, 90, 120, 180 })
+                {
+                    <option value="@d" selected="@(Model.DurationMinutes == d ? "selected" : null)">@d دقیقه</option>
+                }
+            </select>
+            <div class="form-hint">پایان جلسه = شروع + مدت (به‌صورت خودکار محاسبه می‌شود).</div>
         </div>
     </div>
+
+    <div class="mt-3 d-flex gap-2 align-items-center">
+        <button type="submit" class="btn btn-primary btn-sm"><i class="bi bi-check-lg"></i> ثبت جلسه</button>
+        <a href="/VirtualClass/Sessions" class="btn btn-outline-secondary btn-sm">انصراف</a>
+    </div>
+    <div class="text-muted small mt-2">
+        جلسه در وضعیت «زمان‌بندی‌شده» ثبت می‌شود؛ با «شروع کلاس» توسط معلم، جلسه در سرویس ایجاد و
+        پس از تأیید حضور معلم، ورود دانش‌آموزان فعال می‌شود.
+    </div>
 </form>
+
+@section Scripts {
+    <script>
+        // فیلتر زنجیره‌ای پایه → کلاس
+        function filterVcClasses() {
+            var grade = document.getElementById('fGrade').value;
+            var classSel = document.getElementById('fClass');
+            if (!classSel) return;
+            var selected = classSel.value;
+            for (var opt of classSel.options) {
+                if (!opt.value) continue;
+                opt.hidden = !(grade === '' || opt.dataset.grade === grade);
+            }
+            if (selected) {
+                var cur = classSel.querySelector('option[value="' + CSS.escape(selected) + '"]');
+                if (cur && cur.hidden) classSel.value = '';
+            }
+        }
+    </script>
+}

@@ -38,7 +38,12 @@ else
                 <span class="status-badge status-info"><i class="bi bi-clock-history"></i> تأخیر: @Model.LateCount</span>
                 <span class="status-badge status-danger"><i class="bi bi-x-circle"></i> غایب: @Model.AbsentCount</span>
                 <span class="status-badge status-pending"><i class="bi bi-envelope-paper"></i> مرخصی: @Model.ExcusedCount</span>
-                <button type="button" class="btn btn-sm btn-outline-success ms-auto" id="markAllPresent">
+                @if (Model.UnrecordedCount > 0)
+                {
+                    <span class="status-badge" style="background:rgba(100,116,139,.12);color:var(--sy-text-muted)"><i class="bi bi-dash-circle"></i> ثبت نشده: @Model.UnrecordedCount</span>
+                }
+                <span class="text-muted small me-auto" style="font-size:.72rem">پوشش ثبت: @Model.CoveragePercent.ToString("0.#")٪ (@Model.Rows.Count(r => r.HasRecord) از @Model.Rows.Count)</span>
+                <button type="button" class="btn btn-sm btn-outline-success" id="markAllPresent">
                     <i class="bi bi-check2-all"></i> همه حاضر
                 </button>
             </div>
@@ -46,6 +51,14 @@ else
             {
                 <div class="alert alert-info small mt-2 mb-0">
                     <i class="bi bi-info-circle"></i> حضور این روز قبلاً ثبت شده است؛ با ذخیره، مقادیر به‌روزرسانی می‌شوند.
+                </div>
+            }
+            else if (Model.UnrecordedCount == Model.Rows.Count && Model.Rows.Count > 0)
+            {
+                <div class="alert alert-warning small mt-2 mb-0">
+                    <i class="bi bi-exclamation-triangle"></i>
+                    حضور این روز هنوز برای هیچ دانش‌آموزی ثبت نشده است — وضعیت‌ها را انتخاب و دکمهٔ «ثبت» را بزنید.
+                    («ثبت نشده» به معنای صفر غیبت نیست.)
                 </div>
             }
         </div>
@@ -82,7 +95,8 @@ else
                                 <td><span class="file-number">@row.FileNumber</span></td>
                                 <td>
                                     <input type="hidden" name="Entries[@i].StudentId" value="@row.StudentId" />
-                                    <select name="Entries[@i].Status" class="form-select form-select-sm status-select" data-status="@row.Status">
+                                    <select name="Entries[@i].Status" class="form-select form-select-sm status-select" data-status="@(row.Status?.ToString() ?? "")">
+                                        <option value="">— ثبت نشده —</option>
                                         @foreach (AttendanceStatus s in Enum.GetValues<AttendanceStatus>())
                                         {
                                             <option value="@s">@AttendanceRules.ToFa(s)</option>

@@ -1,8 +1,11 @@
 @using SchoolYar.Domain.Security
 @using SchoolYar.Web.Security
+@using SchoolYar.Infrastructure.Data
 @using System.Security.Claims
+@using Microsoft.EntityFrameworkCore
 @inject SchoolYar.Infrastructure.Services.IPermissionEvaluator PermissionEvaluator
 @inject SchoolYar.Infrastructure.Services.IMessageService MessageService
+@inject SchoolYarDbContext Db
 @{
     var isAuthenticated = User.Identity?.IsAuthenticated == true;
     var userIdRaw = User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
@@ -28,6 +31,24 @@
     };
     var pageTitle = ViewData["Title"]?.ToString() ?? TitleFor(controllerName);
     var pageDesc = ViewData["PageDescription"] as string ?? "";
+
+    // سربرگ: نام مدرسه، سال‌های تحصیلی (فقط نمایش)، تاریخ شمسی امروز
+    var schoolIdRaw = User.FindFirst("school_id")?.Value;
+    var hasSchool = Guid.TryParse(schoolIdRaw, out var headerSchoolId);
+    string schoolName = "مدرسه‌یار";
+    var schoolYears = new List<(Guid Id, string Title, bool IsCurrent)>();
+    if (hasSchool)
+    {
+        schoolName = await Db.Schools.Where(s => s.SchoolId == headerSchoolId)
+            .Select(s => s.DisplayName ?? s.Name).FirstOrDefaultAsync() ?? "مدرسه‌یار";
+        var yearRows = await Db.AcademicYears
+            .Where(y => y.SchoolId == headerSchoolId && !y.IsDeleted)
+            .OrderByDescending(y => y.StartJalaliYear).Take(4)
+            .Select(y => new { y.Id, y.Title, y.IsCurrent }).ToListAsync();
+        schoolYears = yearRows.Select(y => (y.Id, y.Title, y.IsCurrent)).ToList();
+    }
+    var todayJalaliHeader = SchoolYar.Domain.Services.PersianDateHelper.ToJalaliString(
+        SchoolYar.Domain.Services.PersianDateHelper.TodayInTimeZone());
 }
 <!DOCTYPE html>
 <html lang="fa" dir="rtl" data-bs-theme="@(User.FindFirst("theme")?.Value ?? "light")">
@@ -59,80 +80,105 @@
                 <a href="/" class="nav-item nav-link-sy" data-key="داشبورد خانه">
                     <i class="bi bi-speedometer2"></i><span>داشبورد</span>
                 </a>
-                @if (Can(Permissions.StudentView))
+                @if (Can(Permissions.StudentView) || Can(Permissions.AdmissionView) || Can(Permissions.GuardianView))
                 {
-                    <div class="nav-group">
+                    <div class="nav-group" data-group="students">
                         <button class="nav-group-toggle" type="button" aria-expanded="false">
                             <i class="bi bi-people"></i><span>دانش‌آموزان و پذیرش</span><i class="bi bi-chevron-down group-arrow"></i>
                         </button>
                         <div class="nav-group-body">
-                            <a href="/Students" class="nav-subitem" data-key="دانش‌آموزان پرونده"><i class="bi bi-mortarboard"></i><span>دانش‌آموزان</span></a>
-                            <a href="/Admissions" class="nav-subitem" data-key="پذیرش ثبت‌نام"><i class="bi bi-clipboard-check"></i><span>پذیرش و ثبت‌نام</span></a>
-                            <a href="/Guardians" class="nav-subitem" data-key="والدین اولیا سرپرست"><i class="bi bi-person-hearts"></i><span>والدین</span></a>
+                            @if (Can(Permissions.StudentView))
+                            {
+                                <a href="/Students" class="nav-subitem" data-key="دانش‌آموزان پرونده فایل"><i class="bi bi-mortarboard"></i><span>دانش‌آموزان</span></a>
+                            }
+                            @if (Can(Permissions.AdmissionView))
+                            {
+                                <a href="/Admissions" class="nav-subitem" data-key="پذیرش ثبت‌نام پیش‌ثبت‌نام"><i class="bi bi-clipboard-check"></i><span>پذیرش و ثبت‌نام</span></a>
+                            }
+                            @if (Can(Permissions.GuardianView))
+                            {
+                                <a href="/Guardians" class="nav-subitem" data-key="والدین اولیا سرپرست"><i class="bi bi-person-hearts"></i><span>والدین</span></a>
+                            }
                         </div>
                     </div>
                 }
-                @if (Can(Permissions.ClassroomView))
+                @if (Can(Permissions.ClassroomView) || Can(Permissions.ScheduleView))
                 {
-                    <div class="nav-group">
+                    <div class="nav-group" data-group="education">
                         <button class="nav-group-toggle" type="button" aria-expanded="false">
-                            <i class="bi bi-diagram-3"></i><span>امور آموزشی</span><i class="bi bi-chevron-down group-arrow"></i>
+                            <i class="bi bi-book"></i><span>امور آموزشی</span><i class="bi bi-chevron-down group-arrow"></i>
                         </button>
                         <div class="nav-group-body">
-                            <a href="/Classrooms" class="nav-subitem" data-key="کلاس‌ها پایه‌ها"><i class="bi bi-door-open"></i><span>کلاس‌ها</span></a>
-                            <a href="/AcademicYears" class="nav-subitem" data-key="سال تحصیلی"><i class="bi bi-calendar3"></i><span>سال‌های تحصیلی</span></a>
+                            <a href="/AcademicYears" class="nav-subitem" data-key="سال‌های تحصیلی سال تحصیلی"><i class="bi bi-calendar3"></i><span>سال‌های تحصیلی</span></a>
+                            @if (Can(Permissions.ClassroomView))
+                            {
+                                <a href="/Classrooms" class="nav-subitem" data-key="کلاس‌ها پایه‌ها"><i class="bi bi-door-open"></i><span>پایه‌ها و کلاس‌ها</span></a>
+                                <a href="/Subjects" class="nav-subitem" data-key="دروس"><i class="bi bi-journal-bookmark"></i><span>دروس</span></a>
+                            }
+                            @if (Can(Permissions.ScheduleView))
+                            {
+                                <a href="/Schedules" class="nav-subitem" data-key="برنامه هفتگی زنگ تخصیص معلم"><i class="bi bi-calendar-week"></i><span>برنامه هفتگی و تخصیص معلم</span></a>
+                                <a href="/Planning" class="nav-subitem" data-key="برنامه‌ریزی هوشمند تولید"><i class="bi bi-cpu"></i><span>برنامه‌ریزی هوشمند</span></a>
+                                <a href="/Emergency" class="nav-subitem" data-key="بازبرنامه‌ریزی اضطراری رخداد جایگزین"><i class="bi bi-arrow-repeat"></i><span>بازبرنامه‌ریزی اضطراری</span></a>
+                                <a href="/WhatIf" class="nav-subitem" data-key="شبیه‌ساز What-If سناریوی فرضی"><i class="bi bi-sliders"></i><span>شبیه‌ساز What-If</span></a>
+                                <a href="/Portal" class="nav-subitem" data-key="پنل من معلم"><i class="bi bi-person-video3"></i><span>پنل من</span></a>
+                            }
                         </div>
                     </div>
                 }
                 @if (Can(Permissions.AttendanceView))
                 {
-                    <div class="nav-group">
+                    <div class="nav-group" data-group="attendance">
                         <button class="nav-group-toggle" type="button" aria-expanded="false">
-                            <i class="bi bi-calendar-check"></i><span>عملیات روزانه</span><i class="bi bi-chevron-down group-arrow"></i>
+                            <i class="bi bi-calendar-check"></i><span>حضور و غیاب</span><i class="bi bi-chevron-down group-arrow"></i>
                         </button>
                         <div class="nav-group-body">
-                            <a href="/Attendance/Mark" class="nav-subitem" data-key="حضور غیاب ثبت"><i class="bi bi-calendar-check"></i><span>حضور و غیاب</span></a>
-                            <a href="/Attendance/Report" class="nav-subitem" data-key="گزارش حضور غیبت"><i class="bi bi-clipboard-data"></i><span>گزارش حضور</span></a>
-                            @if (Can(Permissions.GradingView))
+                            <a href="/Attendance/Mark" class="nav-subitem" data-key="حضور غیاب ثبت حضور و غیاب"><i class="bi bi-pencil-square"></i><span>ثبت حضور و غیاب</span></a>
+                            <a href="/Attendance/Report" class="nav-subitem" data-key="گزارش حضور غیبت پیگیری"><i class="bi bi-clipboard-data"></i><span>گزارش و پیگیری غیبت‌ها</span></a>
+                        </div>
+                    </div>
+                }
+                @if (Can(Permissions.GradingView))
+                {
+                    <div class="nav-group" data-group="grading">
+                        <button class="nav-group-toggle" type="button" aria-expanded="false">
+                            <i class="bi bi-journal-text"></i><span>ارزشیابی</span><i class="bi bi-chevron-down group-arrow"></i>
+                        </button>
+                        <div class="nav-group-body">
+                            <a href="/Grading" class="nav-subitem" data-key="امتحانات ثبت نمرات نمرات"><i class="bi bi-pencil"></i><span>امتحانات و ثبت نمرات</span></a>
+                            <a href="/ReportCards" class="nav-subitem" data-key="کارنامه معدل نمرات"><i class="bi bi-award"></i><span>کارنامه</span></a>
+                        </div>
+                    </div>
+                }
+                @if (Can(Permissions.VirtualClassManage) || Can(Permissions.HomeworkManage) || Can(Permissions.ContentManage))
+                {
+                    <div class="nav-group" data-group="elearning">
+                        <button class="nav-group-toggle" type="button" aria-expanded="false">
+                            <i class="bi bi-camera-video"></i><span>آموزش الکترونیکی</span><i class="bi bi-chevron-down group-arrow"></i>
+                        </button>
+                        <div class="nav-group-body">
+                            @if (Can(Permissions.VirtualClassManage))
                             {
-                                <a href="/Grading" class="nav-subitem" data-key="نمرات امتحانات کارنامه"><i class="bi bi-journal-text"></i><span>نمرات و امتحانات</span></a>
-                                <a href="/ReportCards" class="nav-subitem" data-key="کارنامه نمرات معدل"><i class="bi bi-award"></i><span>کارنامه</span></a>
+                                <a href="/VirtualClass/Sessions" class="nav-subitem" data-key="کلاس مجازی BBB جلسه ویدئو"><i class="bi bi-camera-video"></i><span>کلاس مجازی</span></a>
+                            }
+                            @if (Can(Permissions.HomeworkManage) || Can(Permissions.ContentManage))
+                            {
+                                <a href="/Homework" class="nav-subitem" data-key="تکالیف بررسی تحویل منابع آموزشی"><i class="bi bi-journal-text"></i><span>تکالیف و منابع آموزشی</span></a>
                             }
                         </div>
                     </div>
                 }
-                @if (Can(Permissions.ScheduleView))
-                {
-                    <div class="nav-group">
-                        <button class="nav-group-toggle" type="button" aria-expanded="false">
-                            <i class="bi bi-calendar-week"></i><span>آموزش و برنامه‌ریزی</span><i class="bi bi-chevron-down group-arrow"></i>
-                        </button>
-                        <div class="nav-group-body">
-                            <a href="/Schedules" class="nav-subitem" data-key="برنامه هفتگی زنگ"><i class="bi bi-calendar-week"></i><span>برنامه هفتگی</span></a>
-                            <a href="/Planning" class="nav-subitem" data-key="برنامه‌ریزی هوشمند تولید CP-SAT"><i class="bi bi-cpu"></i><span>برنامه‌ریزی هوشمند</span></a>
-                            <a href="/Emergency" class="nav-subitem" data-key="بازبرنامه‌ریزی اضطراری رخداد غیبت تعطیلی سناریو جایگزین"><i class="bi bi-arrow-repeat"></i><span>بازبرنامه‌ریزی اضطراری</span></a>
-                            <a href="/WhatIf" class="nav-subitem" data-key="شبیه‌ساز What-If سناریوی فرضی تغییر معلم کلاس روز ساعت"><i class="bi bi-sliders"></i><span>شبیه‌ساز What-If</span></a>
-                            <a href="/Subjects" class="nav-subitem" data-key="دروس"><i class="bi bi-journal-bookmark"></i><span>دروس</span></a>
-                            <a href="/Portal" class="nav-subitem" data-key="پنل من معلم"><i class="bi bi-person-video3"></i><span>پنل من</span></a>
-                        </div>
-                    </div>
-                }
-                @if (Can(Permissions.HomeworkManage) || Can(Permissions.ContentManage))
-                {
-                    <a href="/Homework" class="nav-item" data-key="تکالیف و ارزشیابی homework"><i class="bi bi-journal-text"></i><span>تکالیف و ارزشیابی</span></a>
-                }
-                @if (Can(Permissions.VirtualClassManage))
-                {
-                    <a href="/VirtualClass/Sessions" class="nav-item" data-key="آموزش مجازی کلاس مجازی BBB جلسه"><i class="bi bi-camera-video"></i><span>آموزش مجازی</span></a>
-                }
                 @if (Can(Permissions.CalendarView))
                 {
-                    <a href="/SchoolCalendar" class="nav-item" data-key="تقویم و رویدادها calendar event"><i class="bi bi-calendar-event"></i><span>تقویم و رویدادها</span></a>
+                    <a href="/SchoolCalendar" class="nav-item" data-key="تقویم مدرسه رویدادها calendar event"><i class="bi bi-calendar-event"></i><span>تقویم و رویدادها</span></a>
                 }
-                @if (Can(Permissions.ReportPrint))
-                {
-                    <a href="/Reports" class="nav-item" data-key="گزارش‌ها چاپ PDF print"><i class="bi bi-printer"></i><span>گزارش‌ها و چاپ</span></a>
-                }
+                <a href="/Messages" class="nav-item" data-key="صندوق پیام اعلان اطلاعیه">
+                    <i class="bi bi-envelope"></i><span>پیام‌ها و اطلاعیه‌ها</span>
+                    @if (unread > 0)
+                    {
+                        <span class="badge rounded-pill bg-danger">@unread</span>
+                    }
+                </a>
                 @if (activeRole == AppRoles.Parent)
                 {
                     <a href="/ParentPortal" class="nav-item" data-key="پنل والدین"><i class="bi bi-people"></i><span>پنل والدین</span></a>
@@ -143,44 +189,44 @@
                 }
                 @if (Can(Permissions.FinanceView))
                 {
-                    <div class="nav-group">
+                    <div class="nav-group" data-group="finance">
                         <button class="nav-group-toggle" type="button" aria-expanded="false">
                             <i class="bi bi-cash-coin"></i><span>امور مالی</span><i class="bi bi-chevron-down group-arrow"></i>
                         </button>
                         <div class="nav-group-body">
-                            <a href="/Finance" class="nav-subitem" data-key="شهریه صورت‌حساب اقساط"><i class="bi bi-receipt"></i><span>شهریه و صورت‌حساب‌ها</span></a>
+                            <a href="/Finance" class="nav-subitem" data-key="شهریه صورت‌حساب اقساط دریافت"><i class="bi bi-receipt"></i><span>شهریه و صورت‌حساب‌ها</span></a>
                             <a href="/Expenses" class="nav-subitem" data-key="هزینه‌ها"><i class="bi bi-cash-stack"></i><span>هزینه‌ها</span></a>
                         </div>
                     </div>
                 }
                 @if (Can(Permissions.StaffView))
                 {
-                    <a href="/Staff" class="nav-item" data-key="کارکنان معلمان پرسنل"><i class="bi bi-briefcase"></i><span>کارکنان</span></a>
+                    <a href="/Staff" class="nav-item" data-key="منابع انسانی معلمان کارکنان پرسنل"><i class="bi bi-briefcase"></i><span>معلمان و کارکنان</span></a>
                 }
-                <a href="/Messages" class="nav-item" data-key="صندوق پیام اعلان">
-                    <i class="bi bi-envelope"></i><span>صندوق پیام</span>
-                    @if (unread > 0)
-                    {
-                        <span class="badge rounded-pill bg-danger">@unread</span>
-                    }
-                </a>
-                @if (Can(Permissions.UserManage))
+                @if (Can(Permissions.ReportPrint))
                 {
-                    <a href="/Users" class="nav-item" data-key="کاربران حساب‌ها نقش‌ها"><i class="bi bi-person-badge"></i><span>کاربران</span></a>
+                    <a href="/Reports" class="nav-item" data-key="گزارش‌ها مرکز گزارش‌ها چاپ PDF اسناد"><i class="bi bi-printer"></i><span>گزارش‌ها و اسناد</span></a>
                 }
-                @if (Can(Permissions.AuditView))
+                @if (Can(Permissions.UserManage) || Can(Permissions.AuditView) || Can(Permissions.ErrorPanelView))
                 {
-                    <a href="/Audit" class="nav-item" data-key="تاریخچه ممیزی رویدادها"><i class="bi bi-clock-history"></i><span>تاریخچه تغییرات</span></a>
-                }
-                @if (Can(Permissions.ErrorPanelView))
-                {
-                    <div class="nav-group">
+                    <div class="nav-group" data-group="system">
                         <button class="nav-group-toggle" type="button" aria-expanded="false">
-                            <i class="bi bi-tools"></i><span>مدیریت فنی</span><i class="bi bi-chevron-down group-arrow"></i>
+                            <i class="bi bi-gear"></i><span>مدیریت سیستم</span><i class="bi bi-chevron-down group-arrow"></i>
                         </button>
                         <div class="nav-group-body">
-                            <a href="/Planning/Benchmark" class="nav-subitem" data-key="آزمایش موتور بنچمارک CP-SAT عملکرد فنی"><i class="bi bi-speedometer2"></i><span>آزمایش موتور</span></a>
-                            <a href="/Errors" class="nav-subitem" data-key="خطاها پنل فنی"><i class="bi bi-bug"></i><span>پنل خطاها</span></a>
+                            @if (Can(Permissions.UserManage))
+                            {
+                                <a href="/Users" class="nav-subitem" data-key="کاربران حساب‌ها نقش‌ها دسترسی"><i class="bi bi-person-badge"></i><span>کاربران و نقش‌ها</span></a>
+                            }
+                            @if (Can(Permissions.AuditView))
+                            {
+                                <a href="/Audit" class="nav-subitem" data-key="سوابق فعالیت تاریخچه ممیزی رویدادها"><i class="bi bi-clock-history"></i><span>سوابق فعالیت</span></a>
+                            }
+                            @if (Can(Permissions.ErrorPanelView))
+                            {
+                                <a href="/Planning/Benchmark" class="nav-subitem" data-key="آزمایش موتور بنچمارک CP-SAT عملکرد فنی"><i class="bi bi-speedometer2"></i><span>آزمایش موتور</span></a>
+                                <a href="/Errors" class="nav-subitem" data-key="خطاها پنل فنی مدیریت خطا"><i class="bi bi-bug"></i><span>مدیریت خطاها</span></a>
+                            }
                         </div>
                     </div>
                 }
@@ -192,13 +238,31 @@
                 <button class="btn btn-link sidebar-toggle d-lg-none" type="button" id="sidebarToggle" aria-label="باز و بسته کردن منو">
                     <i class="bi bi-list fs-4"></i>
                 </button>
-                <nav aria-label="مسیر" class="d-none d-sm-block">
-                    <ol class="breadcrumb mb-0 small">
-                        <li class="breadcrumb-item"><a href="/">خانه</a></li>
-                        <li class="breadcrumb-item active" aria-current="page">@pageTitle</li>
-                    </ol>
-                </nav>
+                <div class="header-school d-none d-md-flex">
+                    <i class="bi bi-mortarboard-fill"></i>
+                    <span class="d-none d-lg-inline">@schoolName</span>
+                </div>
+                @if (schoolYears.Count > 0)
+                {
+                    <form method="get" action="/" class="d-none d-md-flex align-items-center gap-1" id="headerYearForm">
+                        <label class="header-today-date mb-0" for="headerYearSelect">سال تحصیلی</label>
+                        <select id="headerYearSelect" name="yearId" class="form-select form-select-sm header-year-select"
+                                onchange="this.form.submit()" title="سال نمایشی — سال فعال کل مدرسه تغییر نمی‌کند">
+                            @foreach (var y in schoolYears)
+                            {
+                                <option value="@y.Id" selected="@(y.IsCurrent ? "selected" : null)">@y.Title@(y.IsCurrent ? " (جاری)" : "")</option>
+                            }
+                        </select>
+                    </form>
+                }
+                <span class="header-today-date d-none d-xl-inline"><i class="bi bi-calendar3"></i> @todayJalaliHeader</span>
                 <div class="header-spacer"></div>
+                <form method="get" action="/Students" class="header-search d-none d-lg-block" role="search" aria-label="جست‌وجوی سریع دانش‌آموز">
+                    <div class="input-group input-group-sm">
+                        <input type="search" name="search" class="form-control form-control-sm" placeholder="جست‌وجوی سریع دانش‌آموز…" aria-label="جست‌وجوی سریع دانش‌آموز" />
+                        <button class="btn btn-outline-secondary" type="submit" aria-label="جستجو"><i class="bi bi-search"></i></button>
+                    </div>
+                </form>
                 <a href="/Messages" class="btn btn-link header-icon-btn position-relative" title="صندوق پیام" aria-label="صندوق پیام">
                     <i class="bi bi-envelope"></i>
                     @if (unread > 0)

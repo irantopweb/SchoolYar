@@ -1,0 +1,87 @@
+@model SchoolYar.Web.ViewModels.SessionDetailsViewModel
+@{
+    ViewData["Title"] = "جزئیات جلسهٔ مجازی";
+    var session = ViewData["Session"] as SchoolYar.Domain.Entities.VirtualClassSession;
+}
+
+<div class="d-flex justify-content-between align-items-center mb-3">
+    <h5 class="mb-0"><i class="bi bi-camera-video"></i> @Model.Title</h5>
+    <div>
+        <span class="badge @Model.Badge">@Model.StatusFa</span>
+        @if (Model.CanManage)
+        {
+            <a href="/VirtualClass/Sessions" class="btn btn-outline-secondary btn-sm ms-2"><i class="bi bi-arrow-right"></i> بازگشت به فهرست</a>
+        }
+    </div>
+</div>
+
+<div class="row g-3">
+    <div class="col-lg-5">
+        <div class="card-sy p-3 h-100">
+            <div class="dash-card-title"><i class="bi bi-info-circle"></i> اطلاعات جلسه</div>
+            <table class="table-sy">
+                <tr><th>کلاس</th><td>@Model.ClassName</td></tr>
+                <tr><th>درس</th><td>@(Model.SubjectName ?? "—")</td></tr>
+                <tr><th>معلم مسئول</th><td>@(Model.TeacherName ?? "—")</td></tr>
+                <tr><th>سرویس</th><td>@Model.ProviderFa</td></tr>
+                <tr><th>شروع (شمسی)</th><td>@Model.StartJalali</td></tr>
+                <tr><th>پایان (شمسی)</th><td>@(Model.EndJalali ?? "—")</td></tr>
+                <tr><th>مدت</th><td>@(Model.DurationFa ?? "—")</td></tr>
+                <tr><th>ورود معلم</th><td>@(Model.TeacherJoined ? "تأیید شده" : "تأیید نشده")</td></tr>
+            </table>
+            @if (!string.IsNullOrWhiteSpace(Model.FailureReason))
+            {
+                <div class="alert alert-danger small mt-2 mb-0"><i class="bi bi-exclamation-triangle"></i> @Model.FailureReason</div>
+            }
+        </div>
+    </div>
+
+    <div class="col-lg-7">
+        <div class="card-sy p-3 mb-3">
+            <div class="dash-card-title"><i class="bi bi-people"></i> شرکت‌کنندگان (@Model.Participants.Count نفر)</div>
+            @if (Model.Participants.Count == 0)
+            {
+                <div class="empty-state-sm"><i class="bi bi-person-x"></i>
+                    داده‌ای از شرکت‌کنندگان ثبت نشده است (ورودها فقط سمت سرور و پس از کنترل دسترسی ثبت می‌شوند).
+                </div>
+            }
+            else
+            {
+                <table class="table-sy">
+                    <thead><tr><th>نام</th><th>نقش</th><th>ورود</th><th>خروج</th><th>مدت</th></tr></thead>
+                    <tbody>
+                        @foreach (var p in Model.Participants)
+                        {
+                            <tr>
+                                <td>@p.Name</td>
+                                <td><span class="status-badge @(p.RoleFa == "معلم" ? "status-info" : "status-active")">@p.RoleFa</span></td>
+                                <td class="small">@p.JoinedJalali</td>
+                                <td class="small">@(p.LeftJalali ?? "در جلسه")</td>
+                                <td class="small">@(p.DurationFa ?? "—")</td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            }
+        </div>
+
+        <div class="card-sy p-3">
+            <div class="dash-card-title"><i class="bi bi-file-play"></i> فایل ضبط‌شده</div>
+            @if (Model.Recordings.Count == 0)
+            {
+                <div class="empty-state-sm"><i class="bi bi-video-off"></i>
+                    فایل ضبط‌شده‌ای برای این جلسه وجود ندارد (یا ضبط روی سرور فعال نیست).
+                </div>
+            }
+            else
+            {
+                <ul class="list-unstyled mb-0">
+                    @foreach (var r in Model.Recordings)
+                    {
+                        <li class="mb-1"><i class="bi bi-file-earmark-play"></i> @r.Name <span class="text-muted small bdi-ltr">(@r.RecordingId)</span></li>
+                    }
+                </ul>
+            }
+        </div>
+    </div>
+</div>

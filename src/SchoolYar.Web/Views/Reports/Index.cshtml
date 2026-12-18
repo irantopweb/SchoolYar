@@ -1,89 +1,172 @@
+@model SchoolYar.Web.ViewModels.ReportsIndexViewModel
 @{
-    ViewData["Title"] = "گزارش‌ها و چاپ";
-    ViewData["PageDescription"] = "تولید اسناد رسمی فارسی (PDF) — پرونده، کارنامه، کارت، گواهی و فهرست‌ها";
-    var students = ViewData["Students"] as List<dynamic> ?? [];
-    var classrooms = ViewData["Classrooms"] as List<dynamic> ?? [];
+    ViewData["Title"] = "مرکز گزارش‌ها";
+    ViewData["PageDescription"] = "تولید اسناد رسمی فارسی (PDF) — پرونده، کارنامه، گواهی و فهرست‌ها";
+    string GradeName(int g) => g switch
+    {
+        7 => "هفتم", 8 => "هشتم", 9 => "نهم", 10 => "دهم", 11 => "یازدهم", 12 => "دوازدهم",
+        _ => g > 0 ? $"پایه {g}" : "بدون پایه",
+    };
 }
+
 <div class="alert alert-light border small">
     <i class="bi bi-info-circle"></i>
     همهٔ اسناد به‌صورت <strong>سند واقعی PDF</strong> (نه تصویر صفحهٔ وب) با سربرگ مدرسه، لوگو، فونت فارسی Embed شده،
-    تاریخ شمسی، شماره سند، شماره صفحه و جای امضا تولید می‌شوند. پیش‌نمایش = دانلود PDF؛ چاپ مستقیم از دکمهٔ چاپ پرونده یا دیالوگ پرینت مرورگر.
+    تاریخ شمسی، شماره سند، شماره صفحه و جای امضا تولید می‌شوند.
 </div>
 
-<div class="card-sy p-3 mb-3">
-    <h6 class="mb-2"><i class="bi bi-person-badge"></i> انتخاب دانش‌آموز برای تولید سند</h6>
+<form method="get" action="/Reports" class="card-sy p-3 mb-3" id="reportFilters">
+    <div class="dash-card-title mb-2"><i class="bi bi-funnel"></i> فیلتر و جست‌وجو</div>
     <div class="row g-2 align-items-end">
-        <div class="col-md-5">
-            <select id="reportStudent" class="form-select form-select-sm">
-                <option value="">— انتخاب دانش‌آموز —</option>
-                @foreach (dynamic st in students)
+        <div class="col-md-3">
+            <label class="form-label small mb-1" for="fYear">سال تحصیلی</label>
+            <select id="fYear" name="yearId" class="form-select form-select-sm">
+                <option value="">— همهٔ سال‌ها —</option>
+                @foreach (var y in Model.Years)
                 {
-                    <option value="@st.Id">@st.Name (@st.FileNumber)</option>
+                    <option value="@y.Id" selected="@(Model.SelectedYearId == y.Id.ToString() ? "selected" : null)">@y.Title@(y.IsCurrent ? " (جاری)" : "")</option>
                 }
             </select>
         </div>
-        <div class="col-md-5">
-            <select id="reportType" class="form-select form-select-sm">
-                <option value="">— انتخاب نوع سند —</option>
-                <option value="StudentProfilePdf">پروندهٔ کامل دانش‌آموز</option>
-                <option value="StudentSummaryPdf">خلاصهٔ پرونده</option>
-                <option value="EnrollmentFormPdf">فرم ثبت‌نام</option>
-                <option value="CertificatePdf">گواهی اشتغال به تحصیل</option>
-                <option value="ReportCardPdf">کارنامه</option>
-                <option value="StudentCardPdf">کارت دانش‌آموزی (QR)</option>
-                <option value="AttendanceReportPdf">گزارش حضور و غیاب</option>
+        <div class="col-md-3">
+            <label class="form-label small mb-1" for="fGrade">پایه</label>
+            <select id="fGrade" name="grade" class="form-select form-select-sm" onchange="this.form.submit()">
+                <option value="">— همهٔ پایه‌ها —</option>
+                @foreach (var g in Model.GradeLevels)
+                {
+                    <option value="@g" selected="@(Model.SelectedGrade == g.ToString() ? "selected" : null)">@GradeName(g)</option>
+                }
             </select>
         </div>
-        <div class="col-md-2">
-            <button id="reportGo" class="btn btn-primary btn-sm w-100"><i class="bi bi-file-earmark-pdf"></i> تولید</button>
+        <div class="col-md-3">
+            <label class="form-label small mb-1" for="fClass">کلاس</label>
+            <select id="fClass" name="classroomId" class="form-select form-select-sm" onchange="this.form.submit()">
+                <option value="">— همهٔ کلاس‌ها —</option>
+                @foreach (var c in Model.Classrooms)
+                {
+                    if (Model.SelectedGrade is null || c.GradeLevel.ToString() == Model.SelectedGrade)
+                    {
+                        <option value="@c.Id" selected="@(Model.SelectedClassId == c.Id.ToString() ? "selected" : null)">@c.Name (@GradeName(c.GradeLevel))</option>
+                    }
+                }
+            </select>
+        </div>
+        <div class="col-md-3">
+            <label class="form-label small mb-1" for="fSearch">جست‌وجوی دانش‌آموز / شماره پرونده</label>
+            <div class="input-group input-group-sm">
+                <input type="search" id="fSearch" name="search" value="@Model.SearchTerm" class="form-control form-control-sm" placeholder="نام یا شماره پرونده…" />
+                <button class="btn btn-outline-secondary" type="submit" aria-label="جستجو"><i class="bi bi-search"></i></button>
+            </div>
         </div>
     </div>
-    <div class="form-hint mt-1">یا از صفحهٔ پروندهٔ دانش‌آموز: دکمه‌های عملیات سریع (بالای صفحهٔ پرونده).</div>
-</div>
+</form>
 
 <div class="row g-3">
-    <div class="col-md-4">
+    <div class="col-lg-7">
         <div class="card-sy p-3 h-100">
-            <h6><i class="bi bi-people"></i> فهرست دانش‌آموزان کلاس</h6>
+            <div class="dash-card-title"><i class="bi bi-person-badge"></i> تولید سند برای دانش‌آموز</div>
+            @if (Model.Students.Count == 0)
+            {
+                <div class="empty-state"><i class="bi bi-person-x"></i> @Model.StudentsEmptyReason</div>
+            }
+            else
+            {
+                <div class="row g-2 align-items-end">
+                    <div class="col-md-6">
+                        <label class="form-label small mb-1" for="reportStudent">دانش‌آموز (@Model.Students.Count نفر)</label>
+                        <select id="reportStudent" class="form-select form-select-sm">
+                            <option value="">— انتخاب دانش‌آموز —</option>
+                            @foreach (var st in Model.Students)
+                            {
+                                <option value="@st.Id" data-grade="@st.GradeLevel" data-class="@st.ClassroomId">@st.Name (@st.FileNumber)@(st.ClassroomName is null ? "" : " — " + st.ClassroomName)</option>
+                            }
+                        </select>
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label small mb-1" for="reportType">نوع سند</label>
+                        <select id="reportType" class="form-select form-select-sm">
+                            <option value="">— انتخاب نوع سند —</option>
+                            <option value="StudentProfilePdf">پروندهٔ کامل دانش‌آموز</option>
+                            <option value="StudentSummaryPdf">خلاصهٔ پرونده</option>
+                            <option value="EnrollmentFormPdf">فرم ثبت‌نام</option>
+                            <option value="CertificatePdf">گواهی اشتغال به تحصیل</option>
+                            <option value="ReportCardPdf">کارنامه</option>
+                            <option value="StudentCardPdf">کارت دانش‌آموزی (QR)</option>
+                            <option value="AttendanceReportPdf">گزارش حضور و غیاب</option>
+                        </select>
+                    </div>
+                </div>
+                <div class="d-flex gap-2 mt-2">
+                    <button id="reportGo" type="button" class="btn btn-primary btn-sm"><i class="bi bi-file-earmark-pdf"></i> تولید و دانلود PDF</button>
+                    <span class="form-hint align-self-center">پیش‌نمایش = باز شدن PDF در تب جدید؛ چاپ از دیالوگ پرینت مرورگر.</span>
+                </div>
+            }
+        </div>
+    </div>    <div class="col-lg-5">
+        <div class="card-sy p-3 h-100">
+            <div class="dash-card-title"><i class="bi bi-people"></i> فهرست دانش‌آموزان کلاس</div>
             <p class="small text-muted">PDF بدون اطلاعات حساس — انتخاب کلاس:</p>
-            <select id="rosterClass" class="form-select form-select-sm mb-2">
-                <option value="">— انتخاب کلاس —</option>
-                @foreach (dynamic c in classrooms)
-                {
-                    <option value="@c.Id">@c.Name</option>
-                }
-            </select>
-            <button id="rosterGo" class="btn btn-outline-primary btn-sm w-100"><i class="bi bi-file-earmark-pdf"></i> تولید فهرست</button>
-        </div>
-    </div>
-    <div class="col-md-4">
-        <div class="card-sy p-3 h-100">
-            <h6><i class="bi bi-calendar-week"></i> برنامهٔ هفتگی کلاس</h6>
-            <p class="small text-muted">PDF افقی (A4) برنامهٔ هفتگی هر کلاس.</p>
-            <a href="/Classrooms" class="btn btn-outline-secondary btn-sm">مشاهدهٔ کلاس‌ها</a>
-        </div>
-    </div>
-    <div class="col-md-4">
-        <div class="card-sy p-3 h-100">
-            <h6><i class="bi bi-printer"></i> چاپ مستقیم</h6>
-            <p class="small text-muted">از صفحهٔ پروندهٔ دانش‌آموز دکمهٔ «چاپ» (پیش‌نمایش مرورگر) در دسترس است.</p>
-            <a href="/Students" class="btn btn-outline-secondary btn-sm">پروندهٔ دانش‌آموزان</a>
+            @if (Model.Classrooms.Count == 0)
+            {
+                <div class="empty-state"><i class="bi bi-door-closed"></i> @Model.ClassroomsEmptyReason</div>
+            }
+            else
+            {
+                <select id="rosterClass" class="form-select form-select-sm mb-2">
+                    <option value="">— انتخاب کلاس —</option>
+                    @foreach (var c in Model.Classrooms)
+                    {
+                        <option value="@c.Id">@c.Name (@GradeName(c.GradeLevel))</option>
+                    }
+                </select>
+                <button id="rosterGo" type="button" class="btn btn-outline-primary btn-sm w-100"><i class="bi bi-file-earmark-pdf"></i> تولید فهرست</button>
+            }
+            <hr />
+            <div class="dash-card-title"><i class="bi bi-printer"></i> چاپ و اسناد دیگر</div>
+            <p class="small text-muted">از صفحهٔ پروندهٔ دانش‌آموز دکمه‌های «چاپ» و PDF سریع در دسترس است.</p>
+            <a href="/Students" class="btn btn-outline-secondary btn-sm"><i class="bi bi-mortarboard"></i> پروندهٔ دانش‌آموزان</a>
         </div>
     </div>
 </div>
 
 @section Scripts {
     <script>
-        document.getElementById('reportGo').addEventListener('click', function () {
+        document.getElementById('reportGo')?.addEventListener('click', function () {
             var st = document.getElementById('reportStudent').value;
             var ty = document.getElementById('reportType').value;
             if (!st || !ty) { alert('ابتدا دانش‌آموز و نوع سند را انتخاب کنید.'); return; }
             window.open('/Reports/' + ty + '/' + st, '_blank');
         });
-        document.getElementById('rosterGo').addEventListener('click', function () {
+        document.getElementById('rosterGo')?.addEventListener('click', function () {
             var c = document.getElementById('rosterClass').value;
             if (!c) { alert('ابتدا کلاس را انتخاب کنید.'); return; }
             window.open('/Reports/ClassRosterPdf/' + c, '_blank');
         });
+        // جست‌وجوی زندهٔ دانش‌آموزان (نام یا شماره پرونده) در فهرست کشویی
+        var searchBox = document.getElementById('fSearch');
+        var studentSelect = document.getElementById('reportStudent');
+        if (searchBox && studentSelect) {
+            searchBox.addEventListener('input', function () {
+                var q = this.value.trim().toLowerCase();
+                var opts = studentSelect.options;
+                var anyVisible = false;
+                for (var i = 1; i < opts.length; i++) {
+                    var match = q === '' || opts[i].textContent.toLowerCase().includes(q);
+                    opts[i].hidden = !match;
+                    if (match) anyVisible = true;
+                }
+                opts[0].hidden = false;
+                var hint = document.getElementById('searchHint');
+                if (!anyVisible && q !== '') {
+                    if (!hint) {
+                        hint = document.createElement('div');
+                        hint.id = 'searchHint';
+                        hint.className = 'form-hint text-danger mt-1';
+                        hint.textContent = 'دانش‌آموزی با این عبارت یافت نشد.';
+                        studentSelect.insertAdjacentElement('afterend', hint);
+                    }
+                } else if (hint) { hint.remove(); }
+            });
+        }
     </script>
 }

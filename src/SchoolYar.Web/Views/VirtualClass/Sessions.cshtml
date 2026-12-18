@@ -31,9 +31,22 @@
                         <td class="small">@s.ParticipantCount نفر</td>
                         <td><span class="badge @s.Badge">@s.StatusFa</span><br /><span class="text-muted small">@s.ProviderFa</span></td>
                         <td class="text-nowrap">
-                            <a href="/VirtualClass/Join/@s.Id" class="btn btn-sm @(s.Status == SchoolYar.Domain.Entities.VirtualSessionStatus.Live ? "btn-success" : "btn-outline-primary")">
-                                @(s.TeacherJoined ? "ورود" : "ورود / وضعیت")
-                            </a>
+                            @if (s.Status is SchoolYar.Domain.Entities.VirtualSessionStatus.Ended
+                                      or SchoolYar.Domain.Entities.VirtualSessionStatus.Cancelled
+                                      or SchoolYar.Domain.Entities.VirtualSessionStatus.Failed)
+                            {
+                                <!-- جلسهٔ بسته: بدون دکمهٔ ورود فعال — فقط مشاهدهٔ جزئیات -->
+                                <a href="/VirtualClass/Details/@s.Id" class="btn btn-sm btn-outline-secondary">
+                                    <i class="bi bi-info-circle"></i> مشاهده جزئیات
+                                </a>
+                            }
+                            else
+                            {
+                                <a href="/VirtualClass/Join/@s.Id" class="btn btn-sm @(s.Status == SchoolYar.Domain.Entities.VirtualSessionStatus.Live ? "btn-success" : "btn-outline-primary")">
+                                    @(s.TeacherJoined ? "ورود" : "ورود / وضعیت")
+                                </a>
+                                <a href="/VirtualClass/Details/@s.Id" class="btn btn-sm btn-outline-secondary" title="جزئیات جلسه"><i class="bi bi-info-circle"></i></a>
+                            }
                             @if (canManage && s.Status is SchoolYar.Domain.Entities.VirtualSessionStatus.Scheduled or SchoolYar.Domain.Entities.VirtualSessionStatus.WaitingForTeacher)
                             {
                                 <form method="post" action="/VirtualClass/StartSession/@s.Id" class="d-inline">

@@ -20,7 +20,7 @@ public class DashboardController(
     IPermissionEvaluator permissionEvaluator) : Controller
 {
     /// <summary>داشبورد فرماندهی: شاخص‌های روزانه، نمودارها، اقدامات در انتظار و هشدارهای هوشمند — همه از داده واقعی.</summary>
-    public async Task<IActionResult> Index()
+    public async Task<IActionResult> Index(Guid? yearId)
     {
         var user = await userManager.GetUserAsync(User);
         var schoolId = CurrentSchoolId();
@@ -58,9 +58,31 @@ public class DashboardController(
         model.ClassroomCount = await db.Classrooms.CountAsync(c => c.SchoolId == sid && c.IsActive
             && (currentYear.Equals(default(Guid)) || c.AcademicYearId == currentYear));
 
+        // سال نمایشی (سربرگ): فقط روی پنجرهٔ نمایش نمرات اثر دارد؛ سال فعال کل مدرسه تغییر نمی‌کند.
+        if (yearId is Guid yid && yid != currentYear)
+        {
+            var displayYear = await db.AcademicYears
+                .Where(y => y.SchoolId == sid && y.Id == yid && !y.IsDeleted)
+                .Select(y => new { y.Id, y.Title }).FirstOrDefaultAsync();
+            if (displayYear is not null)
+            {
+                model.DisplayYearId = displayYear.Id;
+                model.DisplayYearTitle = displayYear.Title;
+                model.IsDisplayYearDifferent = true;
+                currentYear = displayYear.Id;
+                currentYearInfo = displayYear;
+            }
+        }
+        else if (currentYearInfo is not null)
+        {
+            model.DisplayYearId = currentYear;
+            model.DisplayYearTitle = currentYearInfo.Title;
+        }
+
         await FillAttendanceAsync(sid, today, model);
         await FillFinanceAsync(sid, today, model, Can);
         await FillGradingAsync(sid, model, Can, currentYear, currentYearInfo?.Title);
+        await FillTodayScheduleAsync(sid, today, model);
         await FillActionsAndAlertsAsync(sid, model, Can);
 
         return View(model);
@@ -104,11 +126,31 @@ public class DashboardController(
             .Where(a => a.SchoolId == sid && a.Date >= weekStart && a.Date <= today)
             .Select(a => new { a.Date, a.Status }).ToListAsync();
         var byDate = weekRecords.GroupBy(a => a.Date.Date).ToDictionary(g => g.Key, g => g.Select(x => x.Status).ToList());
+
+        // تعطیلی‌های رسمی/مدرسه در بازهٔ هفته (از تقویم) — روز تعطیل ≠ «حضور ثبت نشده»
+        var weekEndUtc = PersianDateHelper.LocalToUtc(today.AddDays(1));
+        var weekStartUtc = PersianDateHelper.LocalToUtc(weekStart);
+        var holidayDates = await db.SchoolCalendarEvents
+            .Where(e => e.SchoolId == sid && e.Category == CalendarEventCategory.Holiday
+                && e.Status == CalendarEventStatus.Planned
+                && e.StartUtc < weekEndUtc && weekStartUtc < (e.EndUtc ?? e.StartUtc.AddHours(24)))
+            .Select(e => new { e.StartUtc, e.EndUtc }).ToListAsync();
+
         model.WeeklyAttendance = Enumerable.Range(0, daysSinceSat + 1).Select(offset =>
         {
             var d = weekStart.AddDays(offset);
-            var rate = byDate.TryGetValue(d, out var list) ? AttendanceRules.ComputeAttendanceRate(list) : 0;
-            return new ChartSeriesPoint(PersianDateHelper.DayOfWeekFa(d.DayOfWeek), rate);
+            var isHoliday = holidayDates.Any(h =>
+            {
+                var s = PersianDateHelper.UtcToLocal(h.StartUtc).Date;
+                var en = PersianDateHelper.UtcToLocal(h.EndUtc ?? h.StartUtc.AddHours(24)).Date;
+                return d >= s && d <= en;
+            });
+            if (isHoliday)
+                return new WeeklyAttendancePoint { Label = PersianDateHelper.DayOfWeekFa(d.DayOfWeek), Value = null, IsHoliday = true, Note = "تعطیلی مدرسه" };
+            if (byDate.TryGetValue(d, out var list) && list.Count > 0)
+                return new WeeklyAttendancePoint { Label = PersianDateHelper.DayOfWeekFa(d.DayOfWeek), Value = AttendanceRules.ComputeAttendanceRate(list), Note = "" };
+            // روز گذشته بدون رکورد = «ثبت نشده» (نه صفر)؛ امروزِ ثبت‌نشده هم همین‌طور.
+            return new WeeklyAttendancePoint { Label = PersianDateHelper.DayOfWeekFa(d.DayOfWeek), Value = null, IsHoliday = false, Note = "حضور ثبت نشده" };
         }).ToList();
     }
 
@@ -116,11 +158,33 @@ public class DashboardController(
     {
         model.ShowFinance = can(Permissions.FinanceView);
         if (!model.ShowFinance) return;
+
+        // خلاصه مالی بدون دوبارشماری:
+        // - وصول‌شده = جمع پرداخت‌های ثبت‌شده.
+        // - در انتظار = جمع اقساط Pending با سررسید >= امروز.
+        // - معوق = جمع اقساطی که سررسیدشان گذشته و پرداخت نشده (Pending با سررسید < امروز یا وضعیت Overdue).
+        // - مطالبات (KPI) = در انتظار + معوق (اقساط مبنای تفکیک‌اند؛ پرداخت‌ها جداگانه شمرده می‌شوند).
         var collected = await db.Payments.Where(p => p.SchoolId == sid).SumAsync(p => p.Amount);
-        var billed = await db.TuitionInvoices
-            .Where(i => i.SchoolId == sid && i.Status != InvoiceStatus.Cancelled)
-            .SumAsync(i => i.TotalAmount);
-        model.FinancialReceivable = Math.Max(0, billed - collected);
+        var installments = await db.Installments
+            .Where(i => i.SchoolId == sid && i.Status != InstallmentStatus.Cancelled
+                && (i.Status == InstallmentStatus.Pending || i.Status == InstallmentStatus.Overdue))
+            .Select(i => new { i.Amount, i.DueDate, i.Status }).ToListAsync();
+        var pending = installments.Where(i => i.Status == InstallmentStatus.Pending && i.DueDate >= today).Sum(i => i.Amount);
+        var overdue = installments
+            .Where(i => i.Status == InstallmentStatus.Overdue
+                || (i.Status == InstallmentStatus.Pending && i.DueDate < today))
+            .Sum(i => i.Amount);
+
+        model.FinanceSummary = new FinanceSummaryModel
+        {
+            Collected = collected,
+            Pending = pending,
+            Overdue = overdue,
+            Basis = "مبنای محاسبه: وصول‌شده از پرداخت‌های ثبت‌شده؛ در انتظار/معوق از اقساط صورت‌حساب‌های فعال (سررسید >= / < امروز).",
+        };
+        // کارت KPI: مطالبات مالی = مانده قابل پرداخت (در انتظار + معوق)
+        model.FinancialReceivable = model.FinanceSummary.Receivable;
+
         model.DueInstallmentCount = await db.Installments
             .Where(i => i.SchoolId == sid && i.Status == InstallmentStatus.Pending && i.DueDate >= today && i.DueDate <= today.AddDays(7))
             .CountAsync();
@@ -188,6 +252,146 @@ public class DashboardController(
             model.SmartAlerts.Add(new DashboardAlert("bi-graph-down-arrow", $"میانگین عملکرد {weak.GradeName} پایین است ({weak.Percentage}%). نیاز به بررسی آموزشی.", "/Grading", "warning"));
         if (model.PendingAdmissionCount > 0)
             model.SmartAlerts.Add(new DashboardAlert("bi-clipboard-plus", $"{model.PendingAdmissionCount} درخواست پذیرش در جریان است.", "/Admissions", "info"));
+    }
+
+    /// <summary>
+    /// تایم‌لاین «برنامه امروز» — تجمیع منابع واقعی: برنامه هفتگی (زنگ‌های درسی)،
+    /// رویدادهای تقویم، کلاس‌های مجازی و آزمون‌های امروز. رویدادهای تکراری حذف و بر اساس ساعت مرتب می‌شوند.
+    /// </summary>
+    private async Task FillTodayScheduleAsync(Guid sid, DateTime today, DashboardViewModel model)
+    {
+        var items = new List<TodayScheduleItem>();
+        // نگاشت DayOfWeek به قرارداد برنامه هفتگی (0=شنبه … 6=جمعه)
+        var scheduleDay = today.DayOfWeek switch
+        {
+            DayOfWeek.Saturday => 0, DayOfWeek.Sunday => 1, DayOfWeek.Monday => 2,
+            DayOfWeek.Tuesday => 3, DayOfWeek.Wednesday => 4, DayOfWeek.Thursday => 5,
+            _ => 6,
+        };
+
+        // مبنای ساعت زنگ‌ها: فقط اگر مدرسه ساعت فعالیت تعریف کرده باشد؛ در غیر اینصورت ساعت نمایش داده نمی‌شود (داده ساختگی نمی‌سازیم).
+        var schoolInfo = await db.Schools.Where(s => s.SchoolId == sid)
+            .Select(s => new { s.ActivityStartTime }).FirstOrDefaultAsync();
+        TimeSpan? bellBase = schoolInfo?.ActivityStartTime;
+        const int PeriodLengthMinutes = 45;   // مطابق TimetableConstants.DefaultPeriodLengthMinutes
+        const int BreakAfterPeriod = 4;
+        const int BreakMinutes = 20;          // مطابق TimetableConstants.BreakDurationMinutes
+
+        int PeriodStartMinutes(int periodIndex)
+        {
+            if (bellBase is null) return periodIndex * 100; // ترتیب نسبی بدون ساعت
+            var m = bellBase.Value.Hours * 60 + bellBase.Value.Minutes
+                    + (periodIndex - 1) * PeriodLengthMinutes;
+            if (periodIndex > BreakAfterPeriod) m += BreakMinutes;
+            return m;
+        }
+
+        string FormatTime(int minutes)
+        {
+            if (bellBase is null) return "";
+            if (minutes >= 24 * 60) return "";
+            return $"{minutes / 60:00}:{minutes % 60:00}";
+        }
+
+        // ۱) زنگ‌های درسی امروز (برنامه هفتگی)
+        var slots = await db.ScheduleSlots
+            .Where(s => s.SchoolId == sid && s.DayOfWeek == scheduleDay && !s.IsDeleted)
+            .Select(s => new { s.PeriodIndex, Subject = s.Subject.Name, Classroom = s.Classroom.Name })
+            .ToListAsync();
+        foreach (var slot in slots)
+        {
+            var minutes = PeriodStartMinutes(slot.PeriodIndex);
+            items.Add(new TodayScheduleItem
+            {
+                Time = FormatTime(minutes),
+                Title = slot.Subject,
+                TypeFa = "زنگ درس",
+                ClassName = slot.Classroom,
+                Meta = $"زنگ {slot.PeriodIndex} — کلاس {slot.Classroom}",
+                Url = "/Schedules",
+                Color = "teal",
+                SortMinutes = minutes,
+            });
+        }
+        await FillTodaySchedulePart2Async(sid, today, model, items);
+    }
+    private async Task FillTodaySchedulePart2Async(Guid sid, DateTime today, DashboardViewModel model, List<TodayScheduleItem> items)
+    {
+        var dayStartUtc = PersianDateHelper.LocalToUtc(today);
+        var dayEndUtc = PersianDateHelper.LocalToUtc(today.AddDays(1));
+
+        // ۲) رویدادهای تقویم امروز (دسته‌های همگام‌شده در منابع مستقل می‌آیند؛ از تکرار جلوگیری می‌کنیم)
+        var calendarEvents = await db.SchoolCalendarEvents
+            .Where(e => e.SchoolId == sid && e.Status == CalendarEventStatus.Planned && !e.IsDeleted
+                && e.StartUtc < dayEndUtc && dayStartUtc < (e.EndUtc ?? e.StartUtc.AddHours(24)))
+            .Select(e => new { e.Title, e.Category, e.StartUtc, e.Location })
+            .ToListAsync();
+        foreach (var ev in calendarEvents)
+        {
+            if (ev.Category is CalendarEventCategory.VirtualClass or CalendarEventCategory.HomeworkDeadline or CalendarEventCategory.Exam)
+                continue;
+            var localStart = PersianDateHelper.UtcToLocal(ev.StartUtc);
+            items.Add(new TodayScheduleItem
+            {
+                Time = $"{localStart.Hour:00}:{localStart.Minute:00}",
+                Title = ev.Title,
+                TypeFa = CalendarRules.ToFa(ev.Category),
+                Meta = ev.Location,
+                Url = "/SchoolCalendar",
+                Color = ev.Category == CalendarEventCategory.Holiday ? "amber" : "blue",
+                SortMinutes = localStart.Hour * 60 + localStart.Minute,
+            });
+        }
+
+        // ۳) کلاس‌های مجازی امروز (پایان‌یافته/لغوشده در «برنامه امروز» نمایش داده نمی‌شوند)
+        var vcSessions = await db.VirtualClassSessions
+            .Where(s => s.SchoolId == sid && !s.IsDeleted
+                && (s.Status == VirtualSessionStatus.Scheduled || s.Status == VirtualSessionStatus.WaitingForTeacher || s.Status == VirtualSessionStatus.Live)
+                && s.ScheduledStartUtc < dayEndUtc && dayStartUtc < s.ScheduledStartUtc.AddHours(24))
+            .Select(s => new { s.Title, s.Classroom.Name, s.ScheduledStartUtc, s.Status })
+            .ToListAsync();
+        foreach (var vc in vcSessions)
+        {
+            var localStart = PersianDateHelper.UtcToLocal(vc.ScheduledStartUtc);
+            items.Add(new TodayScheduleItem
+            {
+                Time = $"{localStart.Hour:00}:{localStart.Minute:00}",
+                Title = vc.Title ?? ("کلاس مجازی " + vc.Name),
+                TypeFa = "کلاس مجازی",
+                ClassName = vc.Name,
+                Meta = VirtualClassServer.ToFa(vc.Status),
+                Url = "/VirtualClass/Sessions",
+                Color = "purple",
+                SortMinutes = localStart.Hour * 60 + localStart.Minute,
+            });
+        }
+
+        // ۴) آزمون‌های امروز (ساعت مشخصی ندارند؛ بعد از زنگ‌ها نمایش داده می‌شوند)
+        var exams = await db.Exams
+            .Where(e => e.SchoolId == sid && e.Date == today && !e.IsDeleted)
+            .Select(e => new { e.Title, e.Subject, e.Classroom.Name })
+            .ToListAsync();
+        foreach (var ex in exams)
+        {
+            items.Add(new TodayScheduleItem
+            {
+                Time = "",
+                Title = ex.Title,
+                TypeFa = "آزمون",
+                ClassName = ex.Name,
+                Meta = ex.Subject,
+                Url = "/Grading",
+                Color = "red",
+                SortMinutes = 12 * 60 + 59,
+            });
+        }
+
+        // حذف تکراری (عنوان+ساعت) و مرتب‌سازی بر اساس ساعت
+        model.TodaySchedule = items
+            .GroupBy(i => (i.Title, i.Time))
+            .Select(g => g.First())
+            .OrderBy(i => i.SortMinutes)
+            .ToList();
     }
 
     private Guid? CurrentSchoolId()

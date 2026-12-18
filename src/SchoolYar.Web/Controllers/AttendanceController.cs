@@ -79,7 +79,8 @@ public class AttendanceController(
                     StudentId = st.Id,
                     StudentName = st.FirstName + " " + st.LastName,
                     FileNumber = st.FileNumber,
-                    Status = rec?.Status ?? AttendanceStatus.Present,
+                    // «ثبت نشده» = null (نه حاضرِ پیش‌فرض) — تمایز صفر از ثبت‌نکردن مهم است.
+                    Status = rec?.Status,
                     Note = rec?.Note,
                     HasRecord = rec is not null,
                 });
@@ -90,6 +91,7 @@ public class AttendanceController(
             model.LateCount = model.Rows.Count(r => r.Status == AttendanceStatus.Late);
             model.AbsentCount = model.Rows.Count(r => r.Status == AttendanceStatus.Absent);
             model.ExcusedCount = model.Rows.Count(r => r.Status == AttendanceStatus.Excused);
+            model.UnrecordedCount = model.Rows.Count(r => r.Status is null);
         }
 
         return View(model);
@@ -138,10 +140,12 @@ public class AttendanceController(
         foreach (var entry in form.Entries)
         {
             if (!validIds.Contains(entry.StudentId)) continue;
+            // «ثبت نشده» (null) رکورد نمی‌سازد و رکورد موجود را دست نمی‌زند — صفرِ مصنوعی ساخته نمی‌شود.
+            if (entry.Status is null) continue;
 
             if (byStudent.TryGetValue(entry.StudentId, out var rec))
             {
-                rec.Status = entry.Status;
+                rec.Status = entry.Status.Value;
                 rec.Note = string.IsNullOrWhiteSpace(entry.Note) ? null : entry.Note.Trim();
                 rec.RecordedByUserId = UserId;
                 rec.RecordedAt = now;
@@ -155,7 +159,7 @@ public class AttendanceController(
                     StudentId = entry.StudentId,
                     ClassroomId = form.ClassroomId,
                     Date = day,
-                    Status = entry.Status,
+                    Status = entry.Status.Value,
                     Note = string.IsNullOrWhiteSpace(entry.Note) ? null : entry.Note.Trim(),
                     RecordedByUserId = UserId,
                     RecordedAt = now,
@@ -163,7 +167,7 @@ public class AttendanceController(
                 created++;
             }
 
-            if (AttendanceRules.IsUnexcusedAbsent(entry.Status))
+            if (AttendanceRules.IsUnexcusedAbsent(entry.Status.Value))
                 absentNames.Add(nameById[entry.StudentId]);
         }
 

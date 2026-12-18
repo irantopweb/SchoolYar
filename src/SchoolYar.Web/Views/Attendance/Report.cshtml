@@ -37,7 +37,12 @@
     <div class="col-6 col-lg-3">
         <div class="card-sy stat-card">
             <div class="stat-icon"><i class="bi bi-graph-up"></i></div>
-            <div><div class="stat-value">@Model.OverallRate.ToString("0.#")٪</div><div class="stat-label">نرخ حضور کل</div></div>
+            <div>
+                @if (Model.Rows.Sum(r => r.RecordedDays) == 0)
+                { <div class="stat-value">—</div><div class="stat-label">نرخ حضور کل (بدون رکورد)</div> }
+                else
+                { <div class="stat-value">@Model.OverallRate.ToString("0.#")٪</div><div class="stat-label">نرخ حضور کل</div> }
+            </div>
         </div>
     </div>
 </div>
@@ -75,12 +80,19 @@
                         <td class="text-center">@row.ExcusedCount</td>
                         <td class="text-center">@row.RecordedDays</td>
                         <td>
-                            <div class="d-flex align-items-center gap-2">
-                                <div class="progress flex-grow-1" style="height:8px">
-                                    <div class="progress-bar @(row.Rate >= 85 ? "bg-success" : row.Rate >= 70 ? "bg-warning" : "bg-danger")" style="width:@row.Rate%"></div>
+                            @if (row.RecordedDays == 0)
+                            {
+                                <span class="text-muted small">— ثبت نشده —</span>
+                            }
+                            else
+                            {
+                                <div class="d-flex align-items-center gap-2">
+                                    <div class="progress flex-grow-1" style="height:8px">
+                                        <div class="progress-bar @(row.Rate >= 85 ? "bg-success" : row.Rate >= 70 ? "bg-warning" : "bg-danger")" style="width:@row.Rate%"></div>
+                                    </div>
+                                    <span class="small">@row.Rate.ToString("0.#")٪</span>
                                 </div>
-                                <span class="small">@row.Rate.ToString("0.#")٪</span>
-                            </div>
+                            }
                         </td>
                     </tr>
                 }

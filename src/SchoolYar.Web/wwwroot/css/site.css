@@ -1,43 +1,74 @@
 /* ============================================================
-   Design System — مدرسه‌یار
-   رنگ برند: آبی آسمانی + خاکستری (بند 06.04)
-   همه رنگ‌ها از طریق CSS Variables (بند 06.05)
+   Design System — مدرسه‌یار (Phase 5: بازطراحی بصری Navy/Teal)
+   مرجع طراحی: تصویر هویت بصری Phase 5
+   همه رنگ‌ها از طریق CSS Variables مدیریت می‌شوند.
+   پالت: سرمه‌ای #10213D · فیروزه‌ای #009688 · پس‌زمینه #F3F6FB
    ============================================================ */
 :root {
     --bs-font-sans-serif: 'Vazirmatn', tahoma, sans-serif;
     --bs-body-font-family: 'Vazirmatn', tahoma, sans-serif;
-    --sy-brand: #2e86de;
-    --sy-brand-dark: #1b6ec2;
-    --sy-brand-light: #e8f1fb;
-    --sy-text: #1a2333;
-    --sy-text-muted: #5a6a7e;
-    --sy-bg: #f4f6f9;
-    --sy-surface: #ffffff;
-    --sy-border: #dde3ea;
-    --sy-sidebar-bg: #1e2a3a;
-    --sy-sidebar-text: #cdd6e0;
-    --sy-sidebar-active: #2e86de;
-    --sy-header-bg: #ffffff;
-    --sy-shadow: 0 1px 3px rgba(16, 32, 55, 0.08);
-    --sy-radius: 10px;
-    --sy-success: #1e8e5a;
-    --sy-warning: #b7791f;
-    --sy-danger: #c0392b;
+    /* پالت اصلی (تصویر مرجع Phase 5) */
+    --sy-navy: #10213D;
+    --sy-teal: #009688;
+    --sy-teal-hover: #00796B;
+    --sy-brand: #009688;
+    --sy-brand-dark: #00796B;
+    --sy-brand-light: #e0f2f1;
+    --sy-text: #172033;
+    --sy-text-muted: #64748B;
+    --sy-bg: #F3F6FB;
+    --sy-surface: #FFFFFF;
+    --sy-border: #E2E8F0;
+    --sy-sidebar-bg: #10213D;
+    --sy-sidebar-text: #c7d2e0;
+    --sy-sidebar-active: #009688;
+    --sy-header-bg: #FFFFFF;
+    --sy-shadow: 0 1px 3px rgba(16, 32, 55, 0.07);
+    --sy-shadow-md: 0 4px 16px rgba(16, 32, 55, 0.08);
+    --sy-radius: 12px;
+    --sy-radius-sm: 10px;
+    --sy-success: #16A34A;
+    --sy-warning: #F59E0B;
+    --sy-danger: #E11D48;
+    --sy-info: #2563EB;
+    --sy-purple: #7C3AED;
+    /* رنگ‌های ملایم آیکن کارت‌ها (پس‌زمینه) */
+    --sy-teal-soft: #e0f2f1;
+    --sy-blue-soft: #e3edfd;
+    --sy-amber-soft: #fef3e2;
+    --sy-purple-soft: #f1e9fd;
+    --sy-red-soft: #fde8ee;
+    --sy-green-soft: #e6f6ec;
 }
 
 [data-bs-theme="dark"] {
-    --sy-brand: #5b9ee8;
-    --sy-brand-dark: #8ab4e8;
-    --sy-brand-light: #243447;
+    --sy-navy: #0a1626;
+    --sy-teal: #26a69a;
+    --sy-teal-hover: #4db6ac;
+    --sy-brand: #26a69a;
+    --sy-brand-dark: #4db6ac;
+    --sy-brand-light: #173230;
     --sy-text: #e8edf3;
     --sy-text-muted: #9fb0c3;
-    --sy-bg: #141c26;
-    --sy-surface: #1d2733;
-    --sy-border: #2e3b49;
-    --sy-sidebar-bg: #101821;
+    --sy-bg: #101826;
+    --sy-surface: #1a2434;
+    --sy-border: #2c3a4d;
+    --sy-sidebar-bg: #0a1626;
     --sy-sidebar-text: #b9c5d1;
-    --sy-header-bg: #1d2733;
+    --sy-header-bg: #1a2434;
     --sy-shadow: 0 1px 3px rgba(0, 0, 0, 0.4);
+    --sy-shadow-md: 0 4px 16px rgba(0, 0, 0, 0.45);
+    --sy-success: #2fbf62;
+    --sy-warning: #f5b53a;
+    --sy-danger: #f0517a;
+    --sy-info: #5b93f5;
+    --sy-purple: #a78bfa;
+    --sy-teal-soft: #14332f;
+    --sy-blue-soft: #1b2c4a;
+    --sy-amber-soft: #3a2f18;
+    --sy-purple-soft: #2c2145;
+    --sy-red-soft: #3d1f2b;
+    --sy-green-soft: #17331f;
 }
 
 * { font-family: 'Vazirmatn', tahoma, sans-serif; }
@@ -210,8 +241,13 @@ body {
 .stat-card .stat-icon {
     width: 46px; height: 46px; border-radius: 12px;
     display: flex; align-items: center; justify-content: center;
-    font-size: 1.3rem; background: var(--sy-brand-light); color: var(--sy-brand);
+    font-size: 1.3rem; background: var(--sy-teal-soft); color: var(--sy-teal);
 }
+.stat-card .stat-icon.icon-blue { background: var(--sy-blue-soft); color: var(--sy-info); }
+.stat-card .stat-icon.icon-amber { background: var(--sy-amber-soft); color: var(--sy-warning); }
+.stat-card .stat-icon.icon-purple { background: var(--sy-purple-soft); color: var(--sy-purple); }
+.stat-card .stat-icon.icon-red { background: var(--sy-red-soft); color: var(--sy-danger); }
+.stat-card .stat-icon.icon-green { background: var(--sy-green-soft); color: var(--sy-success); }
 .stat-card .stat-value { font-size: 1.4rem; font-weight: 700; line-height: 1.2; }
 .stat-card .stat-label { color: var(--sy-text-muted); font-size: 0.8rem; }
 a.stat-drill { text-decoration: none; color: inherit; transition: transform .12s ease, box-shadow .12s ease; }
@@ -280,7 +316,7 @@ a.stat-drill:hover { transform: translateY(-2px); }
 .login-page {
     min-height: 100vh;
     display: flex; align-items: center; justify-content: center;
-    background: linear-gradient(135deg, #1e3a5f 0%, #2e86de 100%);
+    background: linear-gradient(135deg, #10213D 0%, #16325c 55%, #009688 130%);
 }
 .login-card {
     width: 100%; max-width: 400px;
@@ -368,4 +404,159 @@ a.stat-drill:hover { transform: translateY(-2px); }
     body { background: #fff !important; }
     .card-sy { border: 1px solid #dee2e6 !important; box-shadow: none !important; }
     a { text-decoration: none !important; color: inherit !important; }
+}
+
+/* ============================================================
+   Phase 5 — کامپوننت‌های مشترک Design System
+   ============================================================ */
+
+/* ---------- دکمه‌ها (تم فیروزه‌ای) ---------- */
+.btn-primary {
+    --bs-btn-bg: var(--sy-teal);
+    --bs-btn-border-color: var(--sy-teal);
+    --bs-btn-hover-bg: var(--sy-teal-hover);
+    --bs-btn-hover-border-color: var(--sy-teal-hover);
+    --bs-btn-active-bg: var(--sy-teal-hover);
+    --bs-btn-active-border-color: var(--sy-teal-hover);
+    --bs-btn-disabled-bg: var(--sy-teal);
+    --bs-btn-disabled-border-color: var(--sy-teal);
+}
+.btn-outline-primary {
+    --bs-btn-color: var(--sy-teal);
+    --bs-btn-border-color: var(--sy-teal);
+    --bs-btn-hover-bg: var(--sy-teal);
+    --bs-btn-hover-border-color: var(--sy-teal);
+    --bs-btn-active-bg: var(--sy-teal-hover);
+    --bs-btn-active-border-color: var(--sy-teal-hover);
+}
+.btn-link { --bs-btn-color: var(--sy-teal); --bs-btn-hover-color: var(--sy-teal-hover); }
+.text-primary { color: var(--sy-teal) !important; }
+.bg-primary { background-color: var(--sy-teal) !important; }
+a { color: var(--sy-teal-hover); }
+a:hover { color: var(--sy-teal); }
+
+/* عملیات سریع داشبورد (ردیف دوم) */
+.quick-action-btn {
+    display: flex; align-items: center; justify-content: center; gap: 8px;
+    padding: 12px 16px; min-height: 48px;
+    border-radius: var(--sy-radius-sm);
+    border: 1px solid var(--sy-border);
+    background: var(--sy-surface); color: var(--sy-text);
+    font-weight: 600; font-size: 0.9rem; text-decoration: none;
+    transition: border-color .15s, transform .12s, box-shadow .15s;
+}
+.quick-action-btn i { font-size: 1.15rem; color: var(--sy-teal); }
+.quick-action-btn:hover { border-color: var(--sy-teal); transform: translateY(-1px); box-shadow: var(--sy-shadow-md); color: var(--sy-text); }
+.quick-action-btn.action-solid {
+    background: var(--sy-teal); border-color: var(--sy-teal); color: #fff;
+}
+.quick-action-btn.action-solid i { color: #fff; }
+.quick-action-btn.action-solid:hover { background: var(--sy-teal-hover); border-color: var(--sy-teal-hover); color: #fff; }
+
+/* ---------- کارهای امروز (مرکز عملیات) ---------- */
+.task-item {
+    display: flex; align-items: center; gap: 12px;
+    padding: 12px 14px; border-radius: var(--sy-radius-sm);
+    border: 1px solid var(--sy-border); background: var(--sy-surface);
+    text-decoration: none; color: var(--sy-text); margin-bottom: 10px;
+    transition: border-color .15s;
+}
+.task-item:hover { border-color: var(--sy-teal); color: var(--sy-text); }
+.task-item .task-count {
+    min-width: 40px; height: 40px; border-radius: 10px;
+    display: flex; align-items: center; justify-content: center;
+    font-weight: 700; font-size: 1rem; flex-shrink: 0;
+}
+.task-count.sev-high { background: var(--sy-red-soft); color: var(--sy-danger); }
+.task-count.sev-normal { background: var(--sy-amber-soft); color: var(--sy-warning); }
+.task-count.sev-low { background: var(--sy-purple-soft); color: var(--sy-purple); }
+.task-item .task-title { font-weight: 600; font-size: 0.92rem; }
+.task-item .task-desc { color: var(--sy-text-muted); font-size: 0.78rem; }
+.task-item .task-arrow { color: var(--sy-text-muted); flex-shrink: 0; }
+
+/* ---------- تایم‌لاین برنامه امروز ---------- */
+.today-timeline { list-style: none; padding: 0; margin: 0; position: relative; }
+.today-timeline::before {
+    content: ''; position: absolute; top: 8px; bottom: 8px;
+    inset-inline-start: 74px; width: 2px; background: var(--sy-border);
+}
+.today-timeline .tl-item {
+    display: flex; align-items: flex-start; gap: 12px;
+    padding: 8px 0; position: relative;
+}
+.today-timeline .tl-time {
+    min-width: 58px; text-align: center;
+    background: var(--sy-teal-soft); color: var(--sy-teal-hover);
+    border-radius: 8px; padding: 3px 6px;
+    font-size: 0.78rem; font-weight: 700; flex-shrink: 0; z-index: 1;
+}
+.today-timeline .tl-dot {
+    width: 10px; height: 10px; border-radius: 50%;
+    background: var(--sy-teal); border: 2px solid var(--sy-surface);
+    margin-top: 8px; flex-shrink: 0; z-index: 1;
+    box-shadow: 0 0 0 2px var(--sy-teal-soft);
+}
+.today-timeline .tl-dot.dot-blue { background: var(--sy-info); box-shadow: 0 0 0 2px var(--sy-blue-soft); }
+.today-timeline .tl-dot.dot-purple { background: var(--sy-purple); box-shadow: 0 0 0 2px var(--sy-purple-soft); }
+.today-timeline .tl-dot.dot-red { background: var(--sy-danger); box-shadow: 0 0 0 2px var(--sy-red-soft); }
+.today-timeline .tl-dot.dot-amber { background: var(--sy-warning); box-shadow: 0 0 0 2px var(--sy-amber-soft); }
+.today-timeline .tl-body { flex: 1; min-width: 0; }
+.today-timeline .tl-title { font-weight: 600; font-size: 0.88rem; }
+.today-timeline .tl-meta { color: var(--sy-text-muted); font-size: 0.75rem; }
+.today-timeline .tl-item a { text-decoration: none; color: inherit; }
+.today-timeline .tl-item a:hover .tl-title { color: var(--sy-teal); }
+
+/* ---------- خلاصه مالی (نوارهای پیشرفت) ---------- */
+.finance-row { display: flex; align-items: center; gap: 10px; margin-bottom: 16px; }
+.finance-row .fin-label { min-width: 90px; font-size: 0.82rem; font-weight: 600; }
+.finance-row .fin-bar { flex: 1; height: 14px; border-radius: 999px; background: var(--sy-border); overflow: hidden; }
+.finance-row .fin-fill { height: 100%; border-radius: 999px; display: flex; align-items: center; justify-content: center; color: #fff; font-size: 0.62rem; font-weight: 700; min-width: 28px; }
+.fin-fill.fill-teal { background: var(--sy-teal); }
+.fin-fill.fill-amber { background: var(--sy-warning); }
+.fin-fill.fill-red { background: var(--sy-danger); }
+.finance-row .fin-amount { min-width: 110px; text-align: left; direction: ltr; font-size: 0.8rem; font-weight: 600; white-space: nowrap; }
+
+/* ---------- سربرگ: سال تحصیلی، جستجو، تاریخ ---------- */
+.header-year-select { min-width: 150px; max-width: 190px; font-size: 0.82rem; }
+.header-today-date { color: var(--sy-text-muted); font-size: 0.8rem; white-space: nowrap; }
+.header-school { display: flex; align-items: center; gap: 8px; font-weight: 700; color: var(--sy-text); white-space: nowrap; }
+.header-school i { color: var(--sy-teal); font-size: 1.2rem; }
+.header-search { max-width: 220px; }
+@media (max-width: 991.98px) {
+    .header-search, .header-today-date { display: none !important; }
+}
+
+/* ---------- Sidenar: برند و گروه‌ها ---------- */
+.sidebar-brand .brand-icon { color: var(--sy-teal); }
+.nav-group-toggle span, .sidebar-nav .nav-item span, .sidebar-nav .nav-subitem span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+/* ---------- کارت داشبورد ---------- */
+.dash-card-title {
+    display: flex; align-items: center; gap: 8px;
+    font-weight: 700; font-size: 0.98rem; margin-bottom: 14px;
+}
+.dash-card-title i { color: var(--sy-teal); }
+.dash-section-title { font-size: 1.25rem; font-weight: 700; margin-bottom: 16px; }
+
+/* ---------- حالات خالی ---------- */
+.empty-state-sm { text-align: center; padding: 18px 12px; color: var(--sy-text-muted); font-size: 0.83rem; }
+.empty-state-sm i { font-size: 1.5rem; display: block; margin-bottom: 6px; color: var(--sy-border); }
+
+/* ---------- Responsive (Phase 5 PART 5) ---------- */
+@media (max-width: 991.98px) {
+    .app-content { padding: 14px; }
+    .today-timeline::before { inset-inline-start: 66px; }
+}
+@media (max-width: 575.98px) {
+    body { font-size: 0.85rem; }
+    .app-content { padding: 10px; }
+    .stat-card { padding: 12px 14px; gap: 10px; }
+    .stat-card .stat-value { font-size: 1.1rem; }
+    .stat-card .stat-icon { width: 38px; height: 38px; font-size: 1.05rem; }
+    .quick-action-btn { padding: 10px 8px; font-size: 0.8rem; min-height: 44px; }
+    .finance-row { flex-wrap: wrap; }
+    .finance-row .fin-amount { min-width: 0; }
+    .dash-section-title { font-size: 1.05rem; }
+    .page-info-bar { padding: 8px 12px; }
+    .app-header { padding: 6px 10px; }
 }
