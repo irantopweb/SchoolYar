@@ -136,6 +136,15 @@
         });
     });
 
+    // ---------- Phase 6.2 §2: «سال نمایشی» انتخاب‌شده توسط کاربر ----------
+    // انتخاب سال در کوکی (با دامنه path=/ و مدت یک‌ساله) ذخیره می‌شود تا در درخواست‌های بعدی و
+    // پس از Refresh حفظ شود؛ کاربر در همان صفحه می‌ماند (reload، بدون تغییر سال فعال مدرسه).
+    window.sySetDisplayYear = function (value) {
+        if (!value) return;
+        document.cookie = 'sy-display-year=' + encodeURIComponent(value) + ';path=/;max-age=31536000;samesite=lax';
+        window.location.reload();
+    };
+
     // ---------- هشدار تغییرات ذخیره‌نشده (بند 09.10) ----------
     document.querySelectorAll('form[data-dirty-guard]').forEach((form) => {
         let dirty = false;

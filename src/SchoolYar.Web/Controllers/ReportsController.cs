@@ -185,7 +185,7 @@ public class ReportsController(
             Sections: [new ReportSection("مشخصات", [$"پایه/کلاس: {student.Classroom?.Name ?? "—"}", $"معدل کل (از ۲۰): {(evaluationResult.Gpa?.ToString("0.##") ?? "محاسبه نشده")}"])],
             Table: new ReportTable(
                 ["درس", "ارزشیابی", "نمره", "نمره کامل", "درصد"],
-                grades.Select(g => new[] { g.Subject, g.Title, g.ScoreValue.ToString("0.##"), g.MaxScore.ToString("0.##"), GradingRules.Percentage(g.ScoreValue, g.MaxScore).ToString("0.1") + "٪" }).ToList()),
+                grades.Select(g => new[] { g.Subject, g.Title, g.ScoreValue.ToString("0.##"), g.MaxScore.ToString("0.##"), GradingRules.Percentage(g.ScoreValue, g.MaxScore).ToString("0.#") + "٪" }).ToList()),
             QrPayload: null,
             SignatureLineFa: "امضا و مهر مدیر مدرسه",
             FooterNotes: grades.Count > 0

@@ -47,6 +47,12 @@
             .Select(y => new { y.Id, y.Title, y.IsCurrent }).ToListAsync();
         schoolYears = yearRows.Select(y => (y.Id, y.Title, y.IsCurrent)).ToList();
     }
+    // Phase 6.2 §2: «سال نمایشی» انتخاب‌شده توسط کاربر — از کوکی خوانده و against سال‌های مدرسه تأیید می‌شود.
+    // این مفهوم از «سال فعال مدرسه» (IsCurrent) مجزا است؛ سال فعال هرگز تغییر نمی‌کند.
+    Guid? selectedYearId = null;
+    var displayYearCookie = Context.Request.Cookies["sy-display-year"];
+    if (Guid.TryParse(displayYearCookie, out var dyGuid) && schoolYears.Any(y => y.Id == dyGuid))
+        selectedYearId = dyGuid;
     var todayJalaliHeader = SchoolYar.Domain.Services.PersianDateHelper.ToJalaliString(
         SchoolYar.Domain.Services.PersianDateHelper.TodayInTimeZone());
 }
@@ -244,16 +250,18 @@
                 </div>
                 @if (schoolYears.Count > 0)
                 {
-                    <form method="get" action="/" class="d-none d-md-flex align-items-center gap-1" id="headerYearForm">
+                    <div class="d-none d-md-flex align-items-center gap-1" id="headerYearForm">
                         <label class="header-today-date mb-0" for="headerYearSelect">سال تحصیلی</label>
-                        <select id="headerYearSelect" name="yearId" class="form-select form-select-sm header-year-select"
-                                onchange="this.form.submit()" title="سال نمایشی — سال فعال کل مدرسه تغییر نمی‌کند">
+                        <select id="headerYearSelect" class="form-select form-select-sm header-year-select"
+                                onchange="window.sySetDisplayYear && window.sySetDisplayYear(this.value)"
+                                title="سال نمایشی — سال فعال کل مدرسه تغییر نمی‌کند">
                             @foreach (var y in schoolYears)
                             {
-                                <option value="@y.Id" selected="@(y.IsCurrent ? "selected" : null)">@y.Title@(y.IsCurrent ? " (جاری)" : "")</option>
+                                var isSel = selectedYearId.HasValue ? selectedYearId.Value == y.Id : y.IsCurrent;
+                                <option value="@y.Id" selected="@(isSel ? "selected" : null)">@y.Title@(y.IsCurrent ? " (جاری)" : "")</option>
                             }
                         </select>
-                    </form>
+                    </div>
                 }
                 <span class="header-today-date d-none d-xl-inline"><i class="bi bi-calendar3"></i> @todayJalaliHeader</span>
                 <div class="header-spacer"></div>
