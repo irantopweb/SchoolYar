@@ -6,6 +6,9 @@
 @{
     var student = Model.Student;
     var completion = ViewData["Completion"] is int c ? c : 0;
+    // Phase 6.2 §5: ریزه‌کاری درصد تکمیل + خلاصه مدارک (از منبع مشترک) برای مودال تعاملی
+    var completionItems = ViewData["CompletionItems"] as List<ProfileCompleteness.CompletionItem> ?? [];
+    var docSummary = ViewData["DocSummary"] as SchoolYar.Web.Controllers.StudentsController.DocSummaryRow;
     var gpa = ViewData["Gpa"] is double gpv ? gpv : (double?)null;
     var gpaReason = ViewData["GpaReasonFa"] as string;
     var hasValidScores = ViewData["HasValidScores"] is bool hvs && hvs;
@@ -67,7 +70,9 @@
                     <div class="progress profile-completion" title="درصد تکمیل پرونده">
                         <div class="progress-bar @(completion >= 70 ? "bg-success" : completion >= 40 ? "bg-warning" : "bg-danger")" style="width:@completion%"></div>
                     </div>
-                    <span class="small text-muted">تکمیل پرونده @completion٪</span>
+                    <button type="button" class="btn btn-link btn-sm p-0 text-muted small text-decoration-none" data-bs-toggle="modal" data-bs-target="#completionModal" title="کلیک برای مشاهدهٔ جزئیات و علت درصد تکمیل">
+                        تکمیل پرونده @completion٪ <i class="bi bi-info-circle"></i>
+                    </button>
                 </div>
             </div>
         </div>
@@ -96,6 +101,65 @@
         </div>
     </div>
 </div>
+<%-- Phase 6.2 §5: مودال تعاملی جزئیات تکمیل پرونده — کلیک روی درصد، علت دقیق را نشان می‌دهد --%>
+<div class="modal fade" id="completionModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-scrollable modal-dialog-centered">
+        <div class="modal-content">
+            <div class="modal-header py-2">
+                <h6 class="modal-title"><i class="bi bi-clipboard-check"></i> جزئیات تکمیل پرونده</h6>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="بستن"></button>
+            </div>
+            <div class="modal-body">
+                <div class="d-flex justify-content-between align-items-center mb-1">
+                    <span class="small text-muted">درصد تکمیل (وزن‌دار):</span>
+                    <strong>@completion٪</strong>
+                </div>
+                <div class="progress mb-2" style="height:8px">
+                    <div class="progress-bar @(completion >= 70 ? "bg-success" : completion >= 40 ? "bg-warning" : "bg-danger")" style="width:@completion%"></div>
+                </div>
+                <div class="small text-muted mb-2">
+                    @completionItems.Where(i => i.Filled).Sum(i => i.Weight) از @completionItems.Sum(i => i.Weight) امتیاز وزنی تکمیل شده.
+                </div>
+
+                @if (docSummary is not null && docSummary.RequiredTotal > 0)
+                {
+                    <div class="small mb-2 border rounded p-2">
+                        <div><i class="bi bi-folder-check"></i> مدارک الزامی: <strong>@docSummary.RequiredReceived</strong> از @docSummary.RequiredTotal دریافت شده</div>
+                        <div class="text-muted mt-1">در انتظار بررسی: @docSummary.PendingReview — معاف از ارائه: @docSummary.Exempt — رد شده: @docSummary.Rejected</div>
+                    </div>
+                }
+                else if (docSummary is not null && docSummary.RequiredTotal == 0)
+                {
+                    <div class="small text-muted mb-2"><i class="bi bi-info-circle"></i> مدرک الزامی‌ای تعریف نشده است؛ مدارک اختیاری و معاف‌شده درصد تکمیل را کاهش نمی‌دهند.</div>
+                }
+
+                <div class="small fw-semibold mb-1">عناصر پرونده:</div>
+                <table class="table table-sm small mb-2">
+                    <tbody>
+                    @foreach (var item in completionItems)
+                    {
+                        <tr>
+                            <td>@item.Label</td>
+                            <td class="text-end">
+                                @if (item.Filled)
+                                { <span class="badge status-active">تکمیل</span> }
+                                else
+                                { <span class="badge status-danger">ناقص</span> }
+                            </td>
+                        </tr>
+                    }
+                    </tbody>
+                </table>
+                <div class="small text-muted">
+                    <i class="bi bi-info-circle"></i>
+                    برای تکمیل موارد ناقص از دکمهٔ «ویرایش» در سربرگ پرونده استفاده کنید.
+                    درصد و این جزئیات از یک منبع مشترک (<code>ProfileCompleteness.ComputeBreakdown</code>) محاسبه می‌شوند.
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
 <div class="row g-3 mb-3 stat-cards">
     <div class="col-6 col-lg-3">
         <button type="button" class="card-sy p-3 stat-card stat-drill w-100 border-0 text-start" onclick="loadTab('grades', document.querySelector('[data-tab=grades]'))" title="مشاهده نمرات">

@@ -164,7 +164,50 @@
     }
     else if (Model.Tab == "documents")
     {
-        <h6 class="section-title"><i class="bi bi-folder"></i> مدارک</h6>
+        <h6 class="section-title"><i class="bi bi-folder"></i> چک‌لیست مدارک</h6>
+        @if (Model.DocumentChecklist is null || Model.DocumentChecklist.Count == 0)
+        {
+            <div class="alert alert-light border small mb-2">
+                <i class="bi bi-info-circle"></i>
+                هنوز نوع مدرکی از سوی مدرسه تعریف نشده است؛ بنابراین چک‌لیستی وجود ندارد.
+                برای ساخت چک‌لیست، ابتدا انواع مدرک را در «مدیریت انواع مدرک» تعریف کنید.
+            </div>
+        }
+        else
+        {
+            <div class="table-responsive">
+                <table class="table table-sm small align-middle">
+                    <thead><tr><th>نام مدرک</th><th>الزام</th><th>وضعیت دریافت</th><th>تاریخ دریافت</th><th>وضعیت بررسی</th><th>عملیات</th></tr></thead>
+                    <tbody>
+                        @foreach (var t in Model.DocumentChecklist)
+                        {
+                            <tr>
+                                <td>@t.Name</td>
+                                <td>
+                                    @if (t.IsRequired)
+                                    { <span class="badge status-danger">الزامی</span> }
+                                    else
+                                    { <span class="badge status-info">اختیاری</span> }
+                                </td>
+                                <td>
+                                    @if (t.Received)
+                                    { <span class="badge status-active">دریافت شده</span> }
+                                    else
+                                    { <span class="badge status-pending">دریافت نشده</span> }
+                                </td>
+                                <td>@(t.ReceivedAt is DateTime ra ? JalaliDay(ra) : "—")</td>
+                                <td>@(t.ValidationStatusFa ?? "—")</td>
+                                <td>
+                                    @if (t.DocumentId is Guid did)
+                                    { <a href="/Files/Download/@did" class="btn btn-sm btn-outline-secondary" title="دریافت مدرک"><i class="bi bi-download"></i></a> }
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        }
+        <h6 class="section-title mt-3"><i class="bi bi-cloud-arrow-up"></i> فایل‌های بارگذاری‌شده</h6>
         @if (Model.Documents is null || Model.Documents.Count == 0)
         {
             <p class="text-muted small mb-0">مدرکی بارگذاری نشده است — بارگذاری از طریق فرم زیر انجام می‌شود.</p>

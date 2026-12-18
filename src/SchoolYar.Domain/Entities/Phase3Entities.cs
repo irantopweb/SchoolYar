@@ -757,6 +757,43 @@ public static class ProfileCompleteness
     /// درصد تکمیل پرونده: وزن‌دهی فیلدهای ضروری (هویت/تماس/تحصیلی) و تکمیلی.
     /// ورودی‌ها nullable هستند تا قاعده خالص و قابل تست بماند.
     /// </summary>
+    /// <summary>یک قلم از چک‌لیست کامل‌بودن پرونده (Phase 6.2 §5) — برای نمایش «علتِ» درصد تکمیل.</summary>
+    public sealed record CompletionItem(string Label, string Category, bool Filled, int Weight);
+
+    /// <summary>
+    /// ریزه‌کاری کامل‌بودن پرونده — منبع مشترکِ «درصد» و «جزئیات» (Phase 6.2 §5).
+    /// دسته‌ها: individual / identity / contact / guardian / educational / enrollment.
+    /// هم CalculatePercent و هم مودال جزئیات از همین‌جا تغذیه می‌شوند تا ناسازگار نشوند.
+    /// </summary>
+    public static List<CompletionItem> ComputeBreakdown(
+        string? firstName, string? lastName, string? fileNumber,
+        string? nationalId, DateTime? birthDate, int genderSet,
+        string? fatherName, string? birthCertificateNumber,
+        string? address, string? homePhoneOrMobile,
+        string? guardianName, string? province, string? city,
+        string? previousSchoolName, bool hasPhoto, bool hasEnrollmentHistory) => new()
+    {
+        new("نام", "individual", !string.IsNullOrWhiteSpace(firstName), 2),
+        new("نام خانوادگی", "individual", !string.IsNullOrWhiteSpace(lastName), 2),
+        new("شماره پرونده", "individual", !string.IsNullOrWhiteSpace(fileNumber), 2),
+        new("کد ملی", "identity", !string.IsNullOrWhiteSpace(nationalId), 2),
+        new("تاریخ تولد", "individual", birthDate is not null, 1),
+        new("جنسیت", "individual", genderSet is 0 or 1, 1),
+        new("نام پدر", "individual", !string.IsNullOrWhiteSpace(fatherName), 1),
+        new("شماره شناسنامه", "identity", !string.IsNullOrWhiteSpace(birthCertificateNumber), 1),
+        new("آدرس", "contact", !string.IsNullOrWhiteSpace(address), 1),
+        new("تلفن منزل/همراه", "contact", !string.IsNullOrWhiteSpace(homePhoneOrMobile), 1),
+        new("والد یا سرپرست", "guardian", !string.IsNullOrWhiteSpace(guardianName), 2),
+        new("استان و شهر", "contact", !string.IsNullOrWhiteSpace(province) && !string.IsNullOrWhiteSpace(city), 1),
+        new("مدرسهٔ قبلی", "educational", previousSchoolName is not null, 1), // حتی «ندارد» یک پاسخ محسوب می‌شود
+        new("تصویر", "individual", hasPhoto, 1),
+        new("سوابق ثبت‌نام", "enrollment", hasEnrollmentHistory, 1),
+    };
+
+    /// <summary>
+    /// درصد تکمیل پرونده: از روی ComputeBreakdown محاسبه می‌شود (منبع واحد درصد و جزئیات).
+    /// وزن‌دهی فیلدهای ضروری (هویت/تماس/تحصیلی) و تکمیلی — رفتار عیناً مطابق قبل.
+    /// </summary>
     public static int ComputePercent(
         string? firstName, string? lastName, string? fileNumber,
         string? nationalId, DateTime? birthDate, int genderSet,
@@ -765,23 +802,11 @@ public static class ProfileCompleteness
         string? guardianName, string? province, string? city,
         string? previousSchoolName, bool hasPhoto, bool hasEnrollmentHistory)
     {
-        int total = 0, filled = 0;
-        void Check(bool ok, int weight = 1) { total += weight; if (ok) filled += weight; }
-        Check(!string.IsNullOrWhiteSpace(firstName), 2);
-        Check(!string.IsNullOrWhiteSpace(lastName), 2);
-        Check(!string.IsNullOrWhiteSpace(fileNumber), 2);
-        Check(!string.IsNullOrWhiteSpace(nationalId), 2);
-        Check(birthDate is not null, 1);
-        Check(genderSet is 0 or 1, 1);
-        Check(!string.IsNullOrWhiteSpace(fatherName), 1);
-        Check(!string.IsNullOrWhiteSpace(birthCertificateNumber), 1);
-        Check(!string.IsNullOrWhiteSpace(address), 1);
-        Check(!string.IsNullOrWhiteSpace(homePhoneOrMobile), 1);
-        Check(!string.IsNullOrWhiteSpace(guardianName), 2);
-        Check(!string.IsNullOrWhiteSpace(province) && !string.IsNullOrWhiteSpace(city), 1);
-        Check(previousSchoolName is not null, 1); // حتی «ندارد» یک پاسخ محسوب می‌شود — فراخوان تصمیم می‌گیرد
-        Check(hasPhoto, 1);
-        Check(hasEnrollmentHistory, 1);
+        var items = ComputeBreakdown(firstName, lastName, fileNumber, nationalId, birthDate, genderSet,
+            fatherName, birthCertificateNumber, address, homePhoneOrMobile, guardianName, province, city,
+            previousSchoolName, hasPhoto, hasEnrollmentHistory);
+        int total = items.Sum(i => i.Weight);
+        int filled = items.Where(i => i.Filled).Sum(i => i.Weight);
         return total == 0 ? 0 : (int)Math.Round(filled * 100.0 / total);
     }
 }

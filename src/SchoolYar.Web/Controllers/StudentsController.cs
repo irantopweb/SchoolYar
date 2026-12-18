@@ -472,7 +472,9 @@ public class StudentsController(
         var primaryGuardian = student.GuardianLinks
             .OrderByDescending(l => l.IsPrimary).ThenBy(l => l.ContactPriority)
             .Select(l => l.Guardian).FirstOrDefault();
-        ViewData["Completion"] = ProfileCompleteness.ComputePercent(
+        var hasEnrollHistory = await db.StudentEnrollments.AnyAsync(e => e.StudentId == id);
+        // Phase 6.2 §5: درصد تکمیل و ریزه‌کاری آن از یک منبع مشترک (ComputeBreakdown) محاسبه می‌شوند
+        var completionItems = ProfileCompleteness.ComputeBreakdown(
             student.FirstName, student.LastName, student.FileNumber,
             student.NationalId, student.BirthDate, (int)student.Gender,
             student.FatherName, student.BirthCertificateNumber,
@@ -481,7 +483,27 @@ public class StudentsController(
             student.Province, student.City,
             student.EnrollmentDate is not null ? "" : null,
             !string.IsNullOrEmpty(student.PhotoPath),
-            await db.StudentEnrollments.AnyAsync(e => e.StudentId == id));
+            hasEnrollHistory);
+        int compTotal = completionItems.Sum(i => i.Weight);
+        int compFilled = completionItems.Where(i => i.Filled).Sum(i => i.Weight);
+        ViewData["Completion"] = compTotal == 0 ? 0 : (int)Math.Round(compFilled * 100.0 / compTotal);
+        ViewData["CompletionItems"] = completionItems;
+
+        // Phase 6.2 §5: خلاصه وضعیت مدارک برای مودال تکمیل پرونده (الزامی/دریافت‌نشده و وضعیت بررسی)
+        var reqDocTypeIds = await db.DocumentTypes.IgnoreQueryFilters().AsNoTracking()
+            .Where(t => t.SchoolId == student.SchoolId && !t.IsDeleted && t.IsDefaultRequired)
+            .Select(t => t.Id).ToListAsync();
+        var stuDocStates = await db.Documents.IgnoreQueryFilters().AsNoTracking()
+            .Where(d => d.OwnerType == DocumentOwnerType.Student && d.OwnerId == id && !d.IsDeleted)
+            .Select(d => new { d.DocumentTypeId, d.ValidationStatus }).ToListAsync();
+        ViewData["DocSummary"] = new DocSummaryRow
+        {
+            RequiredTotal = reqDocTypeIds.Count,
+            RequiredReceived = reqDocTypeIds.Count(t => stuDocStates.Any(d => d.DocumentTypeId == t)),
+            PendingReview = stuDocStates.Count(d => d.ValidationStatus == DocumentValidationStatus.Pending),
+            Exempt = stuDocStates.Count(d => d.ValidationStatus == DocumentValidationStatus.Exempt),
+            Rejected = stuDocStates.Count(d => d.ValidationStatus == DocumentValidationStatus.Rejected),
+        };
 
         // ---------- Phase 6: معدل از سرویس محاسبه کارنامه + روند نمرات + آخرین نمرات ----------
         var sidForEval = SchoolId ?? student.SchoolId;
@@ -1055,11 +1077,32 @@ public class StudentsController(
                         }).ToListAsync();
                 break;
             case "documents":
-                model.Documents = await db.Documents.IgnoreQueryFilters().AsNoTracking()
+                var studentDocs = await db.Documents.IgnoreQueryFilters().AsNoTracking()
                     .Where(d => d.OwnerType == DocumentOwnerType.Student && d.OwnerId == id && !d.IsDeleted)
                     .OrderByDescending(d => d.UploadedAt)
-                    .Select(d => new DocumentTabRow { Id = d.Id, Title = d.Title, SizeBytes = d.SizeBytes, UploadedAt = d.UploadedAt, Status = d.ValidationStatus.ToString() })
                     .ToListAsync();
+                model.Documents = studentDocs
+                    .Select(d => new DocumentTabRow { Id = d.Id, Title = d.Title, SizeBytes = d.SizeBytes, UploadedAt = d.UploadedAt, Status = d.ValidationStatus.ToString() })
+                    .ToList();
+                // Phase 6.2 §4: چک‌لیست انواع مدرک مدرسه — حتی اگر بارگذاری نشده‌اند نمایش داده می‌شوند
+                var docTypes = await db.DocumentTypes.IgnoreQueryFilters().AsNoTracking()
+                    .Where(t => t.SchoolId == student.SchoolId && !t.IsDeleted)
+                    .OrderBy(t => t.Name)
+                    .ToListAsync();
+                model.DocumentChecklist = docTypes.Select(t =>
+                {
+                    var match = studentDocs.FirstOrDefault(d => d.DocumentTypeId == t.Id);
+                    return new DocumentChecklistRow
+                    {
+                        TypeId = t.Id,
+                        Name = t.Name,
+                        IsRequired = t.IsDefaultRequired,
+                        Received = match is not null,
+                        ReceivedAt = match?.UploadedAt,
+                        ValidationStatusFa = match is null ? null : DocumentRules.ToFa(match.ValidationStatus),
+                        DocumentId = match?.Id,
+                    };
+                }).ToList();
                 break;
             case "finance":
                 if (!await HasFinancePermissionAsync()) return Forbid();
@@ -1238,6 +1281,7 @@ public class StudentsController(
         public decimal Average { get; set; }
         public List<VirtualTabRow>? VirtualSessions { get; set; }
         public List<DocumentTabRow>? Documents { get; set; }
+        public List<DocumentChecklistRow>? DocumentChecklist { get; set; }
         public List<FinanceTabRow>? Finance { get; set; }
         public StudentHealthRecord? Health { get; set; }
         public bool CanEditHealth { get; set; }
@@ -1304,6 +1348,28 @@ public class StudentsController(
         public long SizeBytes { get; set; }
         public DateTime UploadedAt { get; set; }
         public string Status { get; set; } = string.Empty;
+    }
+
+    /// <summary>ردیف چک‌لیست انواع مدرک (Phase 6.2 §4) — حتی اگر مدرک بارگذاری نشده باشد.</summary>
+    public sealed class DocumentChecklistRow
+    {
+        public Guid TypeId { get; set; }
+        public string Name { get; set; } = string.Empty;
+        public bool IsRequired { get; set; }
+        public bool Received { get; set; }
+        public DateTime? ReceivedAt { get; set; }
+        public string? ValidationStatusFa { get; set; }
+        public Guid? DocumentId { get; set; }
+    }
+
+    /// <summary>خلاصه وضعیت مدارک برای مودال تکمیل پرونده (Phase 6.2 §5).</summary>
+    public sealed class DocSummaryRow
+    {
+        public int RequiredTotal { get; set; }
+        public int RequiredReceived { get; set; }
+        public int PendingReview { get; set; }
+        public int Exempt { get; set; }
+        public int Rejected { get; set; }
     }
 
     public sealed class FinanceTabRow
