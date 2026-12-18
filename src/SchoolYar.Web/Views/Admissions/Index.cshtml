@@ -1,9 +1,12 @@
 @model PagedListViewModel<AdmissionListRow>
+@using SchoolYar.Web.ViewModels
 @{
     ViewData["Title"] = "پذیرش و ثبت‌نام";
-    ViewData["PageDescription"] = "گردش کار درخواست‌های پذیرش از ثبت تا ثبت‌نام نهایی";
     var q = ViewData["Query"] as ListQueryParameters ?? new ListQueryParameters();
     var statusOptions = ViewData["StatusOptions"] as IEnumerable<SelectListItem> ?? [];
+    var kpi = ViewData["Kpi"] as AdmissionKpi ?? new AdmissionKpi();
+    var grade = ViewData["Grade"] as int?;
+    var dispYear = ViewData["DisplayYearId"] as string;
     ViewData["Query"] = q;
     ViewData["TotalCount"] = Model.TotalCount;
     ViewData["Page"] = Model.Page;
@@ -11,8 +14,45 @@
     ViewData["PagerBaseUrl"] = Url.Action("Index", "Admissions");
 }
 
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+    <div>
+        <h4 class="mb-1 fw-bold">پذیرش و ثبت‌نام</h4>
+        <div class="text-muted small">مدیریت درخواست‌ها از ثبت تا ثبت‌نام نهایی</div>
+    </div>
+    <a asp-action="Create" class="btn btn-primary"><i class="bi bi-plus-lg"></i> درخواست جدید</a>
+</div>
+
+@* کارت‌های مدیریتی (Phase 7.1 §2) — کلیک روی هر کارت، فهرست را فیلتر می‌کند *@
+<div class="row g-3 mb-3">
+    <div class="col-6 col-lg-3">
+        <a href="@Url.Action("Index", new { yearId = dispYear })" class="card-sy kpi-card">
+            <span class="kpi-icon" style="background:#EEF2FF;color:#4F46E5;"><i class="bi bi-files"></i></span>
+            <span class="kpi-body"><span class="kpi-num">@kpi.Total</span><span class="kpi-label">کل درخواست‌ها</span></span>
+        </a>
+    </div>
+    <div class="col-6 col-lg-3">
+        <a href="@Url.Action("Index", new { status = "UnderReview", yearId = dispYear })" class="card-sy kpi-card">
+            <span class="kpi-icon" style="background:#E0F2FE;color:#0284C7;"><i class="bi bi-search"></i></span>
+            <span class="kpi-body"><span class="kpi-num">@kpi.UnderReview</span><span class="kpi-label">در حال بررسی</span></span>
+        </a>
+    </div>
+    <div class="col-6 col-lg-3">
+        <a href="@Url.Action("Index", new { status = "DocumentsIncomplete", yearId = dispYear })" class="card-sy kpi-card">
+            <span class="kpi-icon" style="background:#FEF3C7;color:#D97706;"><i class="bi bi-exclamation-triangle"></i></span>
+            <span class="kpi-body"><span class="kpi-num">@kpi.DocumentsIncomplete</span><span class="kpi-label">نقص مدارک</span></span>
+        </a>
+    </div>
+    <div class="col-6 col-lg-3">
+        <a href="@Url.Action("Index", new { status = "Enrolled", yearId = dispYear })" class="card-sy kpi-card">
+            <span class="kpi-icon" style="background:#D1FAE5;color:#059669;"><i class="bi bi-check2-circle"></i></span>
+            <span class="kpi-body"><span class="kpi-num">@kpi.Enrolled</span><span class="kpi-label">ثبت‌نام نهایی</span></span>
+        </a>
+    </div>
+</div>
 <div class="card-sy p-3 mb-3">
     <form method="get" class="row g-2 align-items-end">
+        @if (dispYear is not null)
+        { <input type="hidden" name="yearId" value="@dispYear" /> }
         <div class="col-md-4">
             <label class="form-label small mb-1">جستجو</label>
             <input type="search" name="search" value="@q.Search" class="form-control form-control-sm" placeholder="نام متقاضی، سرپرست یا موبایل…" />
@@ -20,18 +60,22 @@
         <div class="col-md-3">
             <label class="form-label small mb-1">وضعیت</label>
             <select name="status" class="form-select form-select-sm">
-                <option value="">همه</option>
+                <option value="">همه وضعیت‌ها</option>
                 @foreach (var opt in statusOptions)
-                {
-                    <option value="@opt.Value" selected="@opt.Selected">@opt.Text</option>
-                }
+                { <option value="@opt.Value" selected="@opt.Selected">@opt.Text</option> }
             </select>
         </div>
         <div class="col-md-2">
-            <button type="submit" class="btn btn-sm btn-primary w-100"><i class="bi bi-search"></i> جستجو</button>
+            <label class="form-label small mb-1">پایه</label>
+            <select name="grade" class="form-select form-select-sm">
+                <option value="">همه پایه‌ها</option>
+                @for (int g = 1; g <= 12; g++)
+                { <option value="@g" selected="@(grade == g)">پایه @g</option> }
+            </select>
         </div>
-        <div class="col-md-3 d-flex justify-content-end">
-            <a asp-action="Create" class="btn btn-sm btn-primary"><i class="bi bi-plus-lg"></i> درخواست جدید</a>
+        <div class="col-md-3 d-flex gap-2">
+            <button type="submit" class="btn btn-sm btn-primary flex-grow-1"><i class="bi bi-search"></i> جستجو</button>
+            <a href="@Url.Action("Index", new { yearId = dispYear })" class="btn btn-sm btn-outline-secondary" title="پاک کردن فیلترها"><i class="bi bi-x-lg"></i></a>
         </div>
     </form>
 </div>
@@ -44,26 +88,30 @@
     else
     {
         <div class="table-responsive">
-            <table class="table-sy">
+            <table class="table-sy align-middle">
                 <thead>
-                    <tr><th>متقاضی</th><th>سرپرست</th><th>موبایل</th><th>پایه</th><th>وضعیت</th><th>تاریخ ثبت</th><th>عملیات</th></tr>
+                    <tr>
+                        <th>متقاضی</th><th>پایه درخواستی</th><th>وضعیت</th>
+                        <th>تاریخ درخواست</th><th>اقدام بعدی</th><th>عملیات</th>
+                    </tr>
                 </thead>
                 <tbody>
                 @foreach (var item in Model.Items)
                 {
                     <tr>
-                        <td>@item.FullName</td>
-                        <td>@item.GuardianName</td>
-                        <td><span class="bdi-ltr">@item.GuardianMobile</span></td>
-                        <td>@item.DesiredGrade</td>
                         <td>
-                            <span class="status-badge @(item.StatusKey switch {
-                                "Enrolled" => "status-active",
-                                "Rejected" => "status-danger",
-                                "Draft" => "status-info",
-                                _ => "status-pending" })">@item.StatusFa</span>
+                            <div class="d-flex align-items-center gap-2">
+                                <span class="avatar-initials">@item.Initials</span>
+                                <div>
+                                    <div class="fw-semibold">@item.FullName</div>
+                                    <div class="text-muted small">سرپرست: @item.GuardianName</div>
+                                </div>
+                            </div>
                         </td>
-                        <td>@item.CreatedAtJalali</td>
+                        <td>@item.GradeFa</td>
+                        <td><span class="status-badge @item.BadgeClass"><i class="bi @item.StatusIcon"></i> @item.StatusFa</span></td>
+                        <td class="small">@item.CreatedAtJalali</td>
+                        <td><span class="next-action-chip">@item.NextActionFa</span></td>
                         <td class="actions-cell">
                             <a asp-action="Details" asp-route-id="@item.Id" class="btn btn-sm btn-outline-primary" title="مشاهده و مدیریت">
                                 <i class="bi bi-eye"></i>
@@ -77,3 +125,14 @@
         <div class="p-3 pt-0"><partial name="_Pager" /></div>
     }
 </div>
+
+<style>
+    .kpi-card { display: flex; align-items: center; gap: .85rem; padding: 1rem 1.1rem; text-decoration: none; color: inherit; transition: box-shadow .15s ease, transform .15s ease; }
+    .kpi-card:hover { box-shadow: 0 6px 18px rgba(16, 33, 61, .10); transform: translateY(-2px); }
+    .kpi-icon { width: 52px; height: 52px; border-radius: 14px; display: inline-flex; align-items: center; justify-content: center; font-size: 1.5rem; flex-shrink: 0; }
+    .kpi-body { display: flex; flex-direction: column; }
+    .kpi-num { font-size: 1.7rem; font-weight: 800; line-height: 1.15; color: #10213D; }
+    .kpi-label { font-size: .85rem; color: #5a6b85; }
+    .avatar-initials { width: 40px; height: 40px; border-radius: 50%; background: #EEF2FF; color: #4F46E5; display: inline-flex; align-items: center; justify-content: center; font-weight: 700; flex-shrink: 0; }
+    .next-action-chip { font-size: .78rem; color: #0f766e; background: #E7F5F3; border: 1px solid #B9E4DE; border-radius: 999px; padding: .15rem .6rem; white-space: nowrap; }
+</style>

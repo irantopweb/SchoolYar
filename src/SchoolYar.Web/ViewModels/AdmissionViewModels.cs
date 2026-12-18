@@ -14,6 +14,21 @@ public class AdmissionListRow
     public string StatusFa { get; set; } = string.Empty;
     public string StatusKey { get; set; } = string.Empty;
     public string CreatedAtJalali { get; set; } = string.Empty;
+    // ===== Phase 7.1 §3 — ستون‌های شبکه حرفه‌ای =====
+    public string Initials { get; set; } = string.Empty;      // حروف اول نام برای آواتار
+    public string GradeFa { get; set; } = string.Empty;        // پایه درخواستی (فارسی)
+    public string BadgeClass { get; set; } = "status-pending"; // کلاس رنگ badge وضعیت
+    public string NextActionFa { get; set; } = string.Empty;   // اقدام بعدی پیشنهادی
+    public string StatusIcon { get; set; } = "bi-circle";      // آیکن وضعیت
+}
+
+/// <summary>شاخص‌های مدیریتی پذیرش برای کارت‌های داشبورد (Phase 7.1 §2).</summary>
+public class AdmissionKpi
+{
+    public int Total { get; set; }
+    public int UnderReview { get; set; }
+    public int DocumentsIncomplete { get; set; }
+    public int Enrolled { get; set; }
 }
 
 public class AdmissionFormViewModel

@@ -26,12 +26,19 @@ public class AdmissionsController(
 
     [HttpGet]
     [HasPermission(Permissions.AdmissionView)]
-    public async Task<IActionResult> Index(string? search, string? status, int page = 1, int pageSize = 25)
+    public async Task<IActionResult> Index(string? search, string? status, int? grade, Guid? yearId, int page = 1, int pageSize = 25)
     {
+        var sid = SchoolId;
         pageSize = PagedListViewModel<AdmissionListRow>.AllowedPageSizes.Contains(pageSize) ? pageSize : 25;
         page = Math.Max(1, page);
+        if (sid is null)
+            return View(new PagedListViewModel<AdmissionListRow> { Items = [], TotalCount = 0, Page = page, PageSize = pageSize });
 
-        var query = db.AdmissionRequests.AsNoTracking().AsQueryable();
+        // Phase 7.1 §2/§4: سال نمایشی (منبع مشترک AcademicYearContext) مبنای فهرست و شاخص‌هاست
+        var displayYearId = yearId ?? await SchoolYar.Web.Services.AcademicYearContext.ResolveDisplayYearAsync(Request.Cookies, sid.Value, db);
+
+        var query = db.AdmissionRequests.AsNoTracking().Where(a => a.SchoolId == sid);
+        if (displayYearId is Guid dy) query = query.Where(a => a.AcademicYearId == dy);
         if (!string.IsNullOrWhiteSpace(search))
         {
             var s = search.Trim();
@@ -40,6 +47,7 @@ public class AdmissionsController(
         }
         if (!string.IsNullOrWhiteSpace(status) && Enum.TryParse<AdmissionStatus>(status, out var statusEnum))
             query = query.Where(a => a.Status == statusEnum);
+        if (grade is > 0) query = query.Where(a => a.DesiredGrade == grade);
 
         var total = await query.CountAsync();
         var entities = await query
@@ -50,15 +58,37 @@ public class AdmissionsController(
         {
             Id = a.Id,
             FullName = a.ApplicantFirstName + " " + a.ApplicantLastName,
+            Initials = InitialsOf(a.ApplicantFirstName, a.ApplicantLastName),
             GuardianName = a.GuardianFullName,
             GuardianMobile = a.GuardianMobile,
             DesiredGrade = a.DesiredGrade,
+            GradeFa = GradeFa(a.DesiredGrade),
             StatusFa = AdmissionWorkflow.ToFa(a.Status),
             StatusKey = a.Status.ToString(),
+            BadgeClass = BadgeClassOf(a.Status),
+            StatusIcon = StatusIconOf(a.Status),
+            NextActionFa = NextActionFa(a.Status),
             CreatedAtJalali = PersianDateHelper.ToJalaliDateTimeString(a.CreatedAt),
         }).ToList();
 
+        // شاخص‌های مدیریتی (محدود به مدرسه + سال نمایشی، مستقل از فیلترهای فهرست) — Phase 7.1 §2
+        var kpiQuery = db.AdmissionRequests.AsNoTracking().Where(a => a.SchoolId == sid);
+        if (displayYearId is Guid dy2) kpiQuery = kpiQuery.Where(a => a.AcademicYearId == dy2);
+        var statusCounts = await kpiQuery.GroupBy(a => a.Status)
+            .Select(g => new { g.Key, Count = g.Count() }).ToListAsync();
+        int C(AdmissionStatus s) => statusCounts.FirstOrDefault(x => x.Key == s)?.Count ?? 0;
+        var kpi = new AdmissionKpi
+        {
+            Total = statusCounts.Sum(x => x.Count),
+            UnderReview = C(AdmissionStatus.UnderReview),
+            DocumentsIncomplete = C(AdmissionStatus.DocumentsIncomplete),
+            Enrolled = C(AdmissionStatus.Enrolled),
+        };
+
         var model = new PagedListViewModel<AdmissionListRow> { Items = items, TotalCount = total, Page = page, PageSize = pageSize };
+        ViewData["Kpi"] = kpi;
+        ViewData["DisplayYearId"] = displayYearId?.ToString();
+        ViewData["Grade"] = grade;
         ViewData["Query"] = new ListQueryParameters { Search = search, Page = page, PageSize = pageSize, Status = status };
         ViewData["StatusOptions"] = Enum.GetValues<AdmissionStatus>()
             .Select(s => new SelectListItem(AdmissionWorkflow.ToFa(s), s.ToString(), s.ToString() == status));
@@ -241,6 +271,66 @@ public class AdmissionsController(
         TempData["Success"] = $"وضعیت به «{AdmissionWorkflow.ToFa(to)}» تغییر کرد.";
         return RedirectToAction(nameof(Details), new { id });
     }
+
+    // ===== Phase 7.1 §3: کمکی‌های نمایشی شبکه پذیرش =====
+    private static string InitialsOf(string first, string last)
+    {
+        var f = (first ?? string.Empty).Trim();
+        var l = (last ?? string.Empty).Trim();
+        if (f.Length > 0) return f.Substring(0, 1);
+        if (l.Length > 0) return l.Substring(0, 1);
+        return "؟";
+    }
+
+    private static readonly string[] GradeNamesFa =
+        ["اول", "دوم", "سوم", "چهارم", "پنجم", "ششم", "هفتم", "هشتم", "نهم", "دهم", "یازدهم", "دوازدهم"];
+
+    private static string GradeFa(int grade) =>
+        grade is >= 1 and <= 12 ? "پایه " + GradeNamesFa[grade - 1] : "پایه " + grade;
+
+    private static string BadgeClassOf(AdmissionStatus s) => s switch
+    {
+        AdmissionStatus.DocumentsIncomplete => "status-danger",
+        AdmissionStatus.Rejected => "status-danger",
+        AdmissionStatus.Withdrawn => "status-danger",
+        AdmissionStatus.Approved => "status-active",
+        AdmissionStatus.ReadyForEnrollment => "status-active",
+        AdmissionStatus.Enrolled => "status-active",
+        AdmissionStatus.Submitted => "status-info",
+        AdmissionStatus.UnderReview => "status-info",
+        AdmissionStatus.DocumentsVerified => "status-info",
+        _ => "status-pending",
+    };
+
+    private static string StatusIconOf(AdmissionStatus s) => s switch
+    {
+        AdmissionStatus.DocumentsIncomplete => "bi-exclamation-triangle",
+        AdmissionStatus.Rejected => "bi-x-circle",
+        AdmissionStatus.Withdrawn => "bi-arrow-return-left",
+        AdmissionStatus.Approved => "bi-check-circle",
+        AdmissionStatus.ReadyForEnrollment => "bi-person-check",
+        AdmissionStatus.Enrolled => "bi-check2-circle",
+        AdmissionStatus.Submitted => "bi-send",
+        AdmissionStatus.UnderReview => "bi-search",
+        AdmissionStatus.DocumentsVerified => "bi-file-earmark-check",
+        AdmissionStatus.AssessmentPending => "bi-clipboard-check",
+        AdmissionStatus.Waitlisted => "bi-hourglass-split",
+        _ => "bi-pencil-square",
+    };
+
+    private static string NextActionFa(AdmissionStatus s) => s switch
+    {
+        AdmissionStatus.Draft => "ارسال درخواست",
+        AdmissionStatus.Submitted => "شروع بررسی",
+        AdmissionStatus.UnderReview => "بررسی مدارک",
+        AdmissionStatus.DocumentsIncomplete => "پیگیری نقص مدارک",
+        AdmissionStatus.DocumentsVerified => "ارزیابی/مصاحبه",
+        AdmissionStatus.AssessmentPending => "ثبت نتیجه ارزیابی",
+        AdmissionStatus.Waitlisted => "تصمیم‌گیری پذیرش",
+        AdmissionStatus.Approved => "تعیین کلاس",
+        AdmissionStatus.ReadyForEnrollment => "ثبت‌نام نهایی",
+        _ => "مشاهده پرونده",
+    };
 
     private static bool TryParseDate(string? input, out DateTime utc)
     {
