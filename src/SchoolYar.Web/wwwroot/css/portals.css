@@ -1,6 +1,14 @@
 /* ===== Phase 3.2: هویت بصری پرتال‌های نقش‌محور ===== */
 /* دانش‌آموز: شاد و متعادل | معلم: بهره‌وری | والد: سادگی و خوانایی */
 
+/* نوار بازگشت به حساب‌های نمایشی (فقط Development) */
+.demo-dev-banner {
+    background: #eef4f8; border-bottom: 1px solid #dfe9f2; color: #0f4c81;
+    font-size: .8rem; padding: .3rem .9rem; text-align: center;
+}
+.demo-dev-banner a { color: #0f4c81; font-weight: 700; text-decoration: none; }
+.demo-dev-banner a:hover { text-decoration: underline; }
+
 .portal-topbar { position: sticky; top: 0; z-index: 1030; box-shadow: 0 2px 10px rgba(0,0,0,.08); }
 .portal-brand { font-weight: 800; font-size: 1.05rem; text-decoration: none; display: inline-flex; align-items: center; gap: .4rem; }
 .portal-nav { gap: .25rem; flex-wrap: wrap; }

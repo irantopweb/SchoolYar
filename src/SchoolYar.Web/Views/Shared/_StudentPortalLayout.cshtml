@@ -1,4 +1,5 @@
 @using SchoolYar.Domain.Security
+@inject Microsoft.AspNetCore.Hosting.IWebHostEnvironment Env
 @{
     var activeRole = User.FindFirst("active_role")?.Value ?? "";
     var fullName = User.FindFirst("full_name")?.Value ?? User.Identity?.Name ?? "";
@@ -16,6 +17,13 @@
     <link rel="stylesheet" href="~/css/portals.css" asp-append-version="true" />
 </head>
 <body class="portal-student">
+    @if (Env.IsDevelopment())
+    {
+        <div class="demo-dev-banner">
+            <i class="bi bi-beaker"></i> محیط Development —
+            <a href="/Development/DemoAccounts"><i class="bi bi-arrow-right-circle"></i> بازگشت به حساب‌های نمایشی</a>
+        </div>
+    }
     <header class="portal-topbar student-topbar">
         <div class="container-fluid d-flex flex-wrap gap-2 align-items-center py-2">
             <a class="portal-brand" href="/StudentPortal">

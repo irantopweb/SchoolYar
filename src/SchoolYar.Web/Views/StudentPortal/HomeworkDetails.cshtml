@@ -11,7 +11,7 @@
 {
     <div class="card-sy p-3 mb-3">
         <h5>@hw.Title</h5>
-        <div class="text-muted small mb-2">@hw.Subject?.Name — مهلت: @(hw.DueAtUtc?.ToString("yyyy/MM/dd HH:mm") ?? "—") — نمره کامل: @hw.MaxScore</div>
+        <div class="text-muted small mb-2">@hw.Subject?.Name — مهلت: @(hw.DueAtUtc is DateTime dueHw ? SchoolYar.Domain.Services.PersianDateHelper.ToJalaliDateTimeString(dueHw) : "—") — نمره کامل: @hw.MaxScore</div>
         @if (!string.IsNullOrWhiteSpace(hw.Description))
         { <div class="small" style="white-space:pre-wrap">@hw.Description</div> }
         @if (!string.IsNullOrWhiteSpace(hw.Rubric))
@@ -43,7 +43,7 @@
         }
         @if (sub.SubmittedAtUtc is not null)
         {
-            <div class="small text-muted">زمان تحویل: @sub.SubmittedAtUtc?.ToString("yyyy/MM/dd HH:mm") @(sub.IsLate ? "(با تأخیر)" : "")</div>
+            <div class="small text-muted">زمان تحویل: @(sub.SubmittedAtUtc is DateTime subAt ? SchoolYar.Domain.Services.PersianDateHelper.ToJalaliDateTimeString(subAt) : "—") @(sub.IsLate ? "(با تأخیر)" : "")</div>
         }
 
         @if (canSubmit)

@@ -76,7 +76,7 @@
             <span class="rounded" style="width:10px;height:10px;background:@ev.Color;display:inline-block"></span>
             <strong>@ev.Title</strong>
             <span class="text-muted">(@ev.CategoryFa)</span>
-            <span class="ms-auto text-muted">@ev.StartUtc.ToString("MM/dd HH:mm")</span>
+            <span class="ms-auto text-muted">@SchoolYar.Domain.Services.PersianDateHelper.ToJalaliDateTimeString(ev.StartUtc)</span>
         </div>
     }
     @if (evRows.Count == 0) { <p class="text-muted small mb-0">رویدادی نیست.</p> }

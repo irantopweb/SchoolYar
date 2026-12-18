@@ -66,6 +66,9 @@ public class AccountController(
             return RedirectToAction("Index", "StudentPortal");
         if (portalRoles.Contains(SchoolYar.Domain.Security.AppRoles.Parent))
             return RedirectToAction("Index", "ParentPortal");
+        // Phase 3.2.1 §3: معلم مستقیماً به پرتال تدریس خود هدایت شود (نه داشبورد اداری)
+        if (portalRoles.Contains(SchoolYar.Domain.Security.AppRoles.Teacher))
+            return RedirectToAction("Index", "TeacherPortal");
         return RedirectToAction("Index", "Dashboard");
     }
 
