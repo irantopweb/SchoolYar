@@ -9,6 +9,7 @@
     var gpa = ViewData["Gpa"] is double gpv ? gpv : (double?)null;
     var gpaReason = ViewData["GpaReasonFa"] as string;
     var hasValidScores = ViewData["HasValidScores"] is bool hvs && hvs;
+    var evalYearTitle = ViewData["EvalYearTitle"] as string; // Phase 6.1 §2: سال تحصیلیِ معدل/نمرات
     var attRate = ViewData["AttendanceRate"] is double ar ? ar : 0d;
     var pendingHw = ViewData["PendingHomework"] is int ph ? ph : 0;
     var overdueHw = ViewData["OverdueHomework"] is int oh ? oh : 0;
@@ -102,7 +103,7 @@
                 <div class="stat-icon icon-teal"><i class="bi bi-mortarboard"></i></div>
                 <div class="min-w-0">
                     <div class="stat-value">@(gpa.HasValue ? gpa.Value.ToString("0.##") : "نامشخص")</div>
-                    <div class="stat-label">معدل (از ۲۰)@(hasValidScores ? "" : " — محاسبه نشده")</div>
+                    <div class="stat-label">@(evalYearTitle is null ? "معدل" : $"معدل سال {evalYearTitle}") (از ۲۰)@(hasValidScores ? "" : " — محاسبه نشده")</div>
                 </div>
             </div>
             @if (!gpa.HasValue && !string.IsNullOrEmpty(gpaReason))
@@ -180,7 +181,7 @@
             <div class="row g-3">
                 <div class="col-12 col-lg-7">
                     <div class="card-sy p-3 h-100">
-                        <div class="dash-card-title"><i class="bi bi-graph-up-arrow"></i> روند نمرات</div>
+                        <div class="dash-card-title"><i class="bi bi-graph-up-arrow"></i> روند نمرات@(evalYearTitle is null ? "" : $" سال {evalYearTitle}")</div>
                         @if (gradeTrend.Count == 0)
                         {
                             <div class="empty-state-sm py-4"><i class="bi bi-graph-up"></i>
@@ -196,7 +197,7 @@
                 </div>
                 <div class="col-12 col-lg-5">
                     <div class="card-sy p-3 h-100">
-                        <div class="dash-card-title"><i class="bi bi-table"></i> آخرین نمرات</div>
+                        <div class="dash-card-title"><i class="bi bi-table"></i> آخرین نمرات@(evalYearTitle is null ? "" : $" سال {evalYearTitle}")</div>
                         @if (latestGrades.Count == 0)
                         {
                             <div class="empty-state-sm py-4"><i class="bi bi-pencil"></i> نمره‌ای ثبت نشده است.</div>

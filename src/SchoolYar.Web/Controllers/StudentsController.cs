@@ -490,9 +490,13 @@ public class StudentsController(
         ViewData["GpaReasonFa"] = evaluationResult.ReasonFa;
         ViewData["HasValidScores"] = evaluationResult.HasValidScores;
         ViewData["EvalYearTitle"] = evaluationResult.YearTitle;
+        ViewData["EvalYearId"] = evaluationResult.YearId;
 
-        // آخرین نمرات (برای جدول) + داده روند نمودار بر اساس ماه شمسی (فقط ماه‌های دارای نمره — بدون صفر مصنوعی)
-        var scoreRows = await db.Scores.IgnoreQueryFilters().AsNoTracking()
+        // Phase 6.1 §2: نمراتِ «آخرین نمرات» و «روند» دقیقاً برای همان سال تحصیلیِ معدل فیلتر می‌شوند
+        // تا پروفایل با کارنامهٔ رسمی هم‌راستا باشد (منبع واحد: AcademicEvaluationService). سال قبلی
+        // هرگز بی‌اطلاع کاربر جای سال جاری نمی‌نشیند؛ عنوان سال صریحاً نمایش داده می‌شود.
+        var evalYearId = evaluationResult.YearId;
+        var scoreQuery = db.Scores.IgnoreQueryFilters().AsNoTracking()
             .Where(sc => sc.StudentId == id && !sc.IsDeleted && !sc.Exam.IsDeleted)
             .Join(db.Exams.IgnoreQueryFilters().AsNoTracking(), sc => sc.ExamId, e => e.Id, (sc, e) => new
             {
@@ -503,8 +507,11 @@ public class StudentsController(
                 e.Title,
                 e.Type,
                 sc.Comment,
-            })
-            .ToListAsync();
+                e.AcademicYearId,
+            });
+        if (evalYearId is Guid evalYear)
+            scoreQuery = scoreQuery.Where(x => x.AcademicYearId == evalYear);
+        var scoreRows = await scoreQuery.ToListAsync();
 
         ViewData["LatestGrades"] = scoreRows
             .OrderByDescending(x => x.Date)
