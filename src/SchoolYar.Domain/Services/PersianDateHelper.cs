@@ -1,4 +1,4 @@
-using System.Globalization;
+﻿using System.Globalization;
 using System.Text.RegularExpressions;
 
 namespace SchoolYar.Domain.Services;
@@ -10,6 +10,39 @@ namespace SchoolYar.Domain.Services;
 public static class PersianDateHelper
 {
     private static readonly PersianCalendar Cal = new();
+
+    // ===================== سرویس مرکزی زمان/تاریخ (Phase 3.2 §2) =====================
+
+    /// <summary>منطقهٔ زمانی پیش‌فرض مدرسه — از تنظیمات <c>School:TimeZoneId</c> در Startup خوانده می‌شود.
+    /// همهٔ تبدیل‌های زمانی محصول از این مقدار پیروی می‌کنند و قابل تغییر هستند.</summary>
+    public static string DefaultTimeZoneId { get; set; } = "Asia/Tehran";
+
+    /// <summary>منطقهٔ زمانی مدرسه را با شناسهٔ IANA یا Windows Resolve می‌کند (پیش‌فرض: ایران).</summary>
+    private static TimeZoneInfo ResolveZone(string? timeZoneId = null)
+    {
+        var id = string.IsNullOrWhiteSpace(timeZoneId) ? DefaultTimeZoneId : timeZoneId!;
+        try
+        {
+            return id is "Asia/Tehran" or "Tehran" or "Iran Standard Time"
+                ? TimeZoneInfo.FindSystemTimeZoneById("Iran Standard Time")
+                : TimeZoneInfo.FindSystemTimeZoneById(id);
+        }
+        catch
+        {
+            return TimeZoneInfo.FindSystemTimeZoneById("Iran Standard Time");
+        }
+    }
+
+    /// <summary>زمان محلی مدرسه (با ساعت) → UTC واقعی. برای رخداد‌های ساعت‌دار؛
+    /// برای تاریخ‌های بدون ساعت (مانند تولد) از <see cref="JalaliToUtc"/> استفاده شود.</summary>
+    public static DateTime LocalToUtc(DateTime localAsSchoolTime, string? timeZoneId = null)
+        => TimeZoneInfo.ConvertTimeToUtc(DateTime.SpecifyKind(localAsSchoolTime, DateTimeKind.Unspecified), ResolveZone(timeZoneId));
+
+    /// <summary>UTC واقعی → زمان محلی مدرسه (برای نمایش). ورودی باید UTC واقعی باشد.</summary>
+    public static DateTime UtcToLocal(DateTime utcDate, string? timeZoneId = null)
+        => TimeZoneInfo.ConvertTimeFromUtc(
+            utcDate.Kind == DateTimeKind.Utc ? utcDate : DateTime.SpecifyKind(utcDate, DateTimeKind.Utc),
+            ResolveZone(timeZoneId));
 
     public static CultureInfo FaIr => new("fa-IR");
 
@@ -97,10 +130,9 @@ public static class PersianDateHelper
     }
 
     /// <summary>تبدیل میلادی به «1404/09/22 - 14:35» برای نمایش.</summary>
-    public static string ToJalaliDateTimeString(DateTime utcDate, string timeZoneId = "Asia/Tehran")
+    public static string ToJalaliDateTimeString(DateTime utcDate, string? timeZoneId = null)
     {
-        var tz = TimeZoneInfo.FindSystemTimeZoneById(
-            timeZoneId == "Asia/Tehran" ? "Iran Standard Time" : timeZoneId);
+        var tz = ResolveZone(timeZoneId);
         var local = TimeZoneInfo.ConvertTimeFromUtc(
             utcDate.Kind == DateTimeKind.Utc ? utcDate : DateTime.SpecifyKind(utcDate, DateTimeKind.Utc), tz);
         var d = local;
@@ -108,10 +140,9 @@ public static class PersianDateHelper
     }
 
     /// <summary>تبدیل تاریخ ورودی شمسی کاربر به UTC (نیمه‌شب منطقه زمانی مدرسه).</summary>
-    public static DateTime JalaliToUtc(DateTime jalaliDateAsLocal, string timeZoneId = "Asia/Tehran")
+    public static DateTime JalaliToUtc(DateTime jalaliDateAsLocal, string? timeZoneId = null)
     {
-        var tz = TimeZoneInfo.FindSystemTimeZoneById(
-            timeZoneId == "Asia/Tehran" ? "Iran Standard Time" : timeZoneId);
+        var tz = ResolveZone(timeZoneId);
         return TimeZoneInfo.ConvertTimeToUtc(DateTime.SpecifyKind(jalaliDateAsLocal.Date, DateTimeKind.Unspecified), tz);
     }
 
@@ -132,15 +163,14 @@ public static class PersianDateHelper
     /// تاریخ روز جاری در منطقه زمانی مدرسه (Gregorian، نیمه‌شب، Kind=Unspecified).
     /// برای مقایسه با «روز تقویمی» رکوردهای عملیاتی مثل حضور و غیاب.
     /// </summary>
-    public static DateTime TodayInTimeZone(string timeZoneId = "Asia/Tehran")
+    public static DateTime TodayInTimeZone(string? timeZoneId = null)
     {
-        var tz = TimeZoneInfo.FindSystemTimeZoneById(
-            timeZoneId == "Asia/Tehran" ? "Iran Standard Time" : timeZoneId);
+        var tz = ResolveZone(timeZoneId);
         return TimeZoneInfo.ConvertTimeFromUtc(DateTime.UtcNow, tz).Date;
     }
 
     /// <summary>شروع و پایان بازه شمسی به UTC (برای فیلترهای جستجو).</summary>
-    public static (DateTime StartUtc, DateTime EndUtc) JalaliRangeToUtc(string? fromJalali, string? toJalali, string timeZoneId = "Asia/Tehran")
+    public static (DateTime StartUtc, DateTime EndUtc) JalaliRangeToUtc(string? fromJalali, string? toJalali, string? timeZoneId = null)
     {
         var start = TryParseJalali(fromJalali, out var f) ? JalaliToUtc(f, timeZoneId) : DateTime.MinValue;
         var end = TryParseJalali(toJalali, out var t)

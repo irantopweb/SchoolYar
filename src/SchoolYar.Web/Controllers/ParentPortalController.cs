@@ -123,7 +123,129 @@ public class ParentPortalController(SchoolYarDbContext db) : Controller
                 .Select(m => new AnnouncementParentRow { Title = m.Title, Body = m.Body, CreatedAt = m.CreatedAt, LinkUrl = m.LinkUrl })
                 .ToListAsync();
         }
+
+        // ---------- Phase 3.2 §6: حضور امروز، روند تحصیلی، بازخوردها و جلسات ----------
+        var todayAtt = await db.AttendanceRecords.AsNoTracking()
+            .Where(a => a.StudentId == id && a.Date == PersianDateHelper.TodayInTimeZone().Date)
+            .Select(a => a.Status.ToString()).FirstOrDefaultAsync();
+        ViewData["TodayAttendance"] = todayAtt is null ? null : AttendanceRules.ToFa(Enum.Parse<AttendanceStatus>(todayAtt));
+
+        // روند تحصیلی: درصد هر ارزشیابی به ترتیب تاریخ (برای نمودار کوچک)
+        var trend = await (from sc in db.Scores.AsNoTracking()
+                           join e in db.Exams.AsNoTracking() on sc.ExamId equals e.Id
+                           where sc.StudentId == id && !e.IsDeleted
+                           orderby e.Date
+                           select new TrendPoint { Label = e.Title, Value = e.MaxScore > 0 ? (double)Math.Round(sc.ScoreValue * 100 / e.MaxScore, 1) : 0d })
+                           .Take(10).ToListAsync();
+        ViewData["Trend"] = trend;
+
+        // بازخوردهای منتشرشدهٔ معلمان (نتایج تکالیف)
+        ViewData["Feedback"] = await (from sub in db.HomeworkSubmissions.AsNoTracking()
+                                      join hw in db.Homeworks.AsNoTracking() on sub.HomeworkId equals hw.Id
+                                      where sub.StudentId == id && sub.Status == SubmissionStatus.PublishedResult && !hw.IsDeleted
+                                      orderby sub.PublishedAtUtc descending
+                                      select new FeedbackRow { HomeworkTitle = hw.Title, Score = sub.Score, MaxScore = hw.MaxScore, Feedback = sub.FeedbackPrivate })
+                                      .Take(6).ToListAsync();
+
+        // معلم/درسان قابل انتخاب برای درخواست جلسه + درخواست‌های من
+        ViewData["MeetingTeachers"] = student.ClassroomId is Guid ccid
+            ? await db.ScheduleSlots.IgnoreQueryFilters().AsNoTracking()
+                .Where(s => s.ClassroomId == ccid && s.TeacherStaffId != null && !s.IsDeleted)
+                .Select(s => new { s.TeacherStaffId, Name = s.TeacherStaff!.FirstName + " " + s.TeacherStaff.LastName })
+                .Distinct().ToListAsync()
+            : [];
+        ViewData["MyMeetings"] = await db.ParentMeetingRequests.IgnoreQueryFilters().AsNoTracking()
+            .Where(m => m.StudentId == id && m.GuardianId == guardian.Id && !m.IsDeleted)
+            .OrderByDescending(m => m.RequestedAtUtc).Take(6)
+            .Select(m => new ParentMeetingSummaryRow
+            {
+                Id = m.Id, Status = m.Status,
+                StatusFa = ParentMeetingRequest.ToFa(m.Status),
+                Badge = ParentMeetingRequest.BadgeClass(m.Status),
+                RequestedAtJalali = PersianDateHelper.ToJalaliDateTimeString(m.RequestedAtUtc),
+                ScheduledStartJalali = m.ScheduledStartUtc.HasValue ? PersianDateHelper.ToJalaliDateTimeString(m.ScheduledStartUtc.Value) : null,
+                ResponseNote = m.ResponseNote,
+            }).ToListAsync();
+        ViewData["Subjects"] = await db.Subjects.IgnoreQueryFilters().AsNoTracking()
+            .Where(s => s.IsActive && !s.IsDeleted).Select(s => new { s.Id, s.Name }).ToListAsync();
+
         return View(model);
+    }
+
+    // ===================== درخواست جلسهٔ والد–معلم (Phase 3.2 §6) =====================
+
+    /// <summary>والد درخواست جلسه ثبت می‌کند (با زمان‌های پیشنهادی و موضوع).</summary>
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> RequestMeeting(Guid studentId, string? slotsFa, string? note, Guid? subjectId, Guid? teacherStaffId)
+    {
+        var guardian = await MyGuardianAsync();
+        if (guardian is null) return View("NoProfile");
+        var allowed = await db.StudentGuardians.AnyAsync(l => l.GuardianId == guardian.Id && l.StudentId == studentId);
+        if (!allowed) return NotFound();
+        var student = await db.Students.FirstOrDefaultAsync(s => s.Id == studentId);
+        if (student is null) return NotFound();
+
+        db.ParentMeetingRequests.Add(new ParentMeetingRequest
+        {
+            SchoolId = student.SchoolId,
+            StudentId = studentId,
+            GuardianId = guardian.Id,
+            TeacherStaffId = teacherStaffId,
+            SubjectId = subjectId,
+            ProposedSlotsFaCsv = string.IsNullOrWhiteSpace(slotsFa) ? null : slotsFa.Trim(),
+            ParentNote = string.IsNullOrWhiteSpace(note) ? null : note.Trim(),
+            Status = ParentMeetingStatus.Requested,
+        });
+        await db.SaveChangesAsync();
+        TempData["Success"] = "درخواست جلسه ثبت شد؛ معلم آن را بررسی می‌کند.";
+        return RedirectToAction(nameof(Child), new { id = studentId });
+    }
+
+    /// <summary>لغو درخواست توسط والد (در وضعیت‌های قابل لغو).</summary>
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> CancelMeeting(Guid id, Guid studentId)
+    {
+        var guardian = await MyGuardianAsync();
+        if (guardian is null) return View("NoProfile");
+        var meeting = await db.ParentMeetingRequests.FirstOrDefaultAsync(m =>
+            m.Id == id && m.GuardianId == guardian!.Id && !m.IsDeleted);
+        if (meeting is null) return NotFound();
+        if (meeting.Status is ParentMeetingStatus.Completed or ParentMeetingStatus.Rejected)
+        {
+            TempData["Error"] = "امکان لغو این درخواست وجود ندارد.";
+            return RedirectToAction(nameof(Child), new { id = studentId });
+        }
+        meeting.Status = ParentMeetingStatus.Cancelled;
+        await db.SaveChangesAsync();
+        TempData["Success"] = "درخواست لغو شد.";
+        return RedirectToAction(nameof(Child), new { id = studentId });
+    }
+
+    public sealed class TrendPoint
+    {
+        public string Label { get; set; } = string.Empty;
+        public double Value { get; set; }
+    }
+
+    public sealed class FeedbackRow
+    {
+        public string HomeworkTitle { get; set; } = string.Empty;
+        public decimal? Score { get; set; }
+        public decimal MaxScore { get; set; }
+        public string? Feedback { get; set; }
+    }
+
+    public sealed class ParentMeetingSummaryRow
+    {
+        public Guid Id { get; set; }
+        public ParentMeetingStatus Status { get; set; }
+        public string StatusFa { get; set; } = string.Empty;
+        public string Badge { get; set; } = string.Empty;
+        public string RequestedAtJalali { get; set; } = string.Empty;
+        public string? ScheduledStartJalali { get; set; }
+        public string? ResponseNote { get; set; }
     }
 
     public sealed class HomeworkParentRow

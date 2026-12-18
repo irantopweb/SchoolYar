@@ -1,6 +1,8 @@
 @model SchoolYar.Domain.Entities.VirtualClassSession
 @{
     ViewData["Title"] = "در انتظار ورود معلم";
+    var startJalali = SchoolYar.Domain.Services.PersianDateHelper.ToJalaliDateTimeString(Model.ScheduledStartUtc);
+    var startIso = Model.ScheduledStartUtc.ToString("O");
 }
 <div class="card-sy p-5 text-center" style="max-width:560px;margin:auto">
     <i class="bi bi-hourglass-split" style="font-size:3rem;color:#e67e22"></i>
@@ -9,12 +11,30 @@
         کلاس مجازی «@(Model.Title ?? Model.Classroom?.Name)» هنوز شروع نشده است.
         ورود دانش‌آموزان تنها پس از ورود و تأیید حضور معلم فعال می‌شود.
     </p>
+    <p class="mb-1"><strong>زمان شروع:</strong> @startJalali</p>
+    <div id="countdown" class="countdown-pill mb-2" data-start="@startIso">در حال محاسبه…</div>
     <p class="small text-muted">این صفحه به‌صورت خودکار به‌روزرسانی می‌شود.</p>
     <a href="/VirtualClass/Sessions" class="btn btn-outline-secondary btn-sm">بازگشت به فهرست جلسات</a>
 </div>
 
 @section Scripts {
     <script>
+        // شمارش معکوس تا شروع کلاس (مبنای UTC → نمایش محلی)
+        (function () {
+            var el = document.getElementById('countdown');
+            if (!el) return;
+            var start = new Date(el.getAttribute('data-start'));
+            function tick() {
+                var diff = start.getTime() - Date.now();
+                if (diff <= 0) { el.textContent = 'زمان شروع فرا رسیده — منتظر ورود معلم'; return; }
+                var h = Math.floor(diff / 3600000);
+                var m = Math.floor((diff % 3600000) / 60000);
+                var s = Math.floor((diff % 60000) / 1000);
+                el.textContent = 'شروع تا: ' + h + ' ساعت و ' + m + ' دقیقه و ' + s + ' ثانیه';
+                setTimeout(tick, 1000);
+            }
+            tick();
+        })();
         // Polling سبک (هر ۱۰ ثانیه) — بدون درخواست پرمصرف
         setInterval(async () => {
             try {

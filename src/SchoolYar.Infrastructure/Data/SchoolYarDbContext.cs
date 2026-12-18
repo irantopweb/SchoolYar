@@ -70,6 +70,10 @@ public class SchoolYarDbContext(
     public DbSet<StudentCardToken> StudentCardTokens => Set<StudentCardToken>();
     public DbSet<StudentEnrollment> StudentEnrollments => Set<StudentEnrollment>();
 
+    // Phase 3.2: پرتال‌های نقش‌محور
+    public DbSet<ParentMeetingRequest> ParentMeetingRequests => Set<ParentMeetingRequest>();
+    public DbSet<GradebookConfig> GradebookConfigs => Set<GradebookConfig>();
+
     protected override void OnModelCreating(ModelBuilder builder)
     {
         base.OnModelCreating(builder);

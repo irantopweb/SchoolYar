@@ -1,0 +1,27 @@
+@{
+    Layout = "_TeacherPortalLayout";
+    var classrooms = ViewData["Classrooms"] as List<SchoolYar.Web.Controllers.TeacherPortalController.ClassroomRow> ?? [];
+    ViewData["Title"] = "کلاس‌های من";
+}
+<h5 class="mb-3"><i class="bi bi-door-open"></i> کلاس‌های من</h5>
+<div class="row g-3">
+    @foreach (var c in classrooms)
+    {
+        <div class="col-md-4">
+            <a href="/TeacherPortal/Class/@c.Id" class="text-decoration-none">
+                <div class="card-sy p-3 h-100">
+                    <h6 class="mb-1">@c.Name</h6>
+                    <div class="text-muted small">پایه @c.GradeLevel</div>
+                    <div class="small mt-2">
+                        <span class="badge text-bg-light"><i class="bi bi-people"></i> فهرست دانش‌آموزان</span>
+                        <span class="badge text-bg-light"><i class="bi bi-graph-up"></i> دفتر نمرات</span>
+                    </div>
+                </div>
+            </a>
+        </div>
+    }
+</div>
+@if (classrooms.Count == 0)
+{
+    <div class="card-sy"><div class="portal-empty"><i class="bi bi-door-closed"></i> کلاسی به شما تخصیص نیافته است — با مدیر مدرسه هماهنگ کنید.</div></div>
+}

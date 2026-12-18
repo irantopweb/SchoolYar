@@ -4,6 +4,37 @@ using SchoolYar.Domain.Entities;
 
 namespace SchoolYar.Infrastructure.Data;
 
+// ===================== Phase 3.2: پیکربندی پرتال‌های نقش‌محور =====================
+
+public class ParentMeetingRequestConfiguration : IEntityTypeConfiguration<ParentMeetingRequest>
+{
+    public void Configure(EntityTypeBuilder<ParentMeetingRequest> b)
+    {
+        b.ToTable("ParentMeetingRequests");
+        b.Property(x => x.ProposedSlotsFaCsv).HasMaxLength(600);
+        b.Property(x => x.TeacherProposedSlotsFaCsv).HasMaxLength(600);
+        b.Property(x => x.ParentNote).HasMaxLength(1000);
+        b.Property(x => x.ResponseNote).HasMaxLength(1000);
+        b.HasIndex(x => new { x.SchoolId, x.StudentId, x.Status });
+        b.HasOne(x => x.Student).WithMany().HasForeignKey(x => x.StudentId).OnDelete(DeleteBehavior.Restrict);
+        b.HasOne(x => x.Guardian).WithMany().HasForeignKey(x => x.GuardianId).OnDelete(DeleteBehavior.Restrict);
+        b.HasOne(x => x.TeacherStaff).WithMany().HasForeignKey(x => x.TeacherStaffId).OnDelete(DeleteBehavior.SetNull);
+        b.HasOne(x => x.Subject).WithMany().HasForeignKey(x => x.SubjectId).OnDelete(DeleteBehavior.SetNull);
+        b.Property(x => x.RowVersion).IsRowVersion();
+    }
+}
+
+public class GradebookConfigConfiguration : IEntityTypeConfiguration<GradebookConfig>
+{
+    public void Configure(EntityTypeBuilder<GradebookConfig> b)
+    {
+        b.ToTable("GradebookConfigs");
+        b.HasIndex(x => new { x.SchoolId, x.ClassroomId }).IsUnique();
+        b.HasOne(x => x.Classroom).WithMany().HasForeignKey(x => x.ClassroomId).OnDelete(DeleteBehavior.Cascade);
+        b.Property(x => x.RowVersion).IsRowVersion();
+    }
+}
+
 // ===================== Phase 3: پیکربندی موجودیت‌های بلوغ محصول =====================
 
 public class DocumentTypeConfiguration : IEntityTypeConfiguration<DocumentType>

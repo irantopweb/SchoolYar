@@ -191,6 +191,52 @@ public class Phase3PdfSmokeTests
         Assert.Equal((char)bytes[3], 'F');
     }
 
+    // ===================== Phase 3.2: پرتال‌ها، زمان و گردش کار =====================
+
+    [Fact]
+    public void PersianDateHelper_LocalUtc_RoundTrip()
+    {
+        // قرارداد زمانی Phase 3.2 §2: LocalToUtc/UtcToLocal باید وارون یکدیگر باشند
+        var local = new DateTime(1405, 9, 27, 12, 23, 0, new System.Globalization.PersianCalendar());
+        var utc = SchoolYar.Domain.Services.PersianDateHelper.LocalToUtc(local);
+        var back = SchoolYar.Domain.Services.PersianDateHelper.UtcToLocal(utc);
+        Assert.Equal(local, back);
+        // UTC باید کمتر از زمان محلی تهران باشد (UTC+3:30)
+        Assert.True(utc < local);
+    }
+
+    [Fact]
+    public void ParentMeeting_WorkflowStates()
+    {
+        // گردش کار درخواست جلسه (§6): همهٔ وضعیت‌ها برچسب و کلاس دارند
+        foreach (ParentMeetingStatus s in Enum.GetValues<ParentMeetingStatus>())
+        {
+            Assert.False(string.IsNullOrWhiteSpace(ParentMeetingRequest.ToFa(s)));
+            Assert.False(string.IsNullOrWhiteSpace(ParentMeetingRequest.BadgeClass(s)));
+        }
+        Assert.Equal("تأیید شده", ParentMeetingRequest.ToFa(ParentMeetingStatus.Accepted));
+        Assert.Equal("status-active", ParentMeetingRequest.BadgeClass(ParentMeetingStatus.Accepted));
+    }
+
+    [Fact]
+    public void GradebookConfig_DefaultWeights()
+    {
+        var cfg = new GradebookConfig();
+        Assert.Equal(30, cfg.HomeworkWeight);
+        Assert.Equal(50, cfg.ExamWeight);
+        Assert.Equal(10, cfg.ParticipationWeight);
+        Assert.Equal(10, cfg.ContinuousWeight);
+        Assert.Equal(100, cfg.TotalWeight);
+    }
+
+    [Fact]
+    public void CalendarEventSource_HasParentMeeting()
+    {
+        // منبع رویداد جلسات والدین (§6) — Dedupe با (Source,SourceId)
+        Assert.Equal(4, (int)CalendarEventSource.ParentMeeting);
+        Assert.Equal(4, (int)CalendarEventCategory.ParentMeeting);
+    }
+
     /// <summary>
     /// بررسی محتوای PDF واقعی (الزام Phase 3.1): شکل حروف فارسی باید در سند اعمال شده باشد
     /// (حضور کاراکترهای Arabic Presentation Forms) و صفحه‌بندی چندصفحه‌ای کار کند.

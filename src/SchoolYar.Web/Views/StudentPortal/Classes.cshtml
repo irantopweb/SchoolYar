@@ -1,0 +1,43 @@
+@{
+    Layout = "_StudentPortalLayout";
+    var subjects = ViewData["Subjects"] as List<SchoolYar.Web.Controllers.StudentPortalController.SubjectCardRow> ?? [];
+    ViewData["Title"] = "کلاس‌های من";
+}
+<h5 class="mb-3"><i class="bi bi-book"></i> کلاس‌های من</h5>
+<div class="row g-3">
+    @foreach (var s in subjects)
+    {
+        <div class="col-md-6 col-lg-4">
+            <a href="/StudentPortal/Subject/@s.SubjectId" class="text-decoration-none">
+                <div class="subject-card p-3 h-100">
+                    <div class="d-flex align-items-center gap-2 mb-2">
+                        <span class="subject-icon"><i class="bi bi-book"></i></span>
+                        <div>
+                            <div class="fw-bold">@s.SubjectName</div>
+                            <div class="text-muted small">@(s.Teacher ?? "—")</div>
+                        </div>
+                    </div>
+                    <div class="d-flex flex-wrap gap-2 small">
+                        <span class="badge text-bg-light"><i class="bi bi-clock"></i> @s.WeeklyHours ساعت هفتگی</span>
+                        @if (s.OpenHomeworks > 0)
+                        {
+                            <span class="badge text-bg-warning">@s.OpenHomeworks تکلیف باز</span>
+                        }
+                        @if (s.NewContents > 0)
+                        {
+                            <span class="badge text-bg-info">@s.NewContents محتوای جدید</span>
+                        }
+                    </div>
+                    @if (s.NextSession is not null)
+                    {
+                        <div class="small mt-2 text-muted"><i class="bi bi-calendar-event"></i> جلسهٔ بعد: @s.NextSession</div>
+                    }
+                </div>
+            </a>
+        </div>
+    }
+</div>
+@if (subjects.Count == 0)
+{
+    <div class="card-sy"><div class="portal-empty"><i class="bi bi-book"></i> درسی طبق برنامهٔ هفتگی یافت نشد — با مدرسه هماهنگ کنید.</div></div>
+}

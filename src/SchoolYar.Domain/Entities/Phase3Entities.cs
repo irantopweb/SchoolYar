@@ -524,6 +524,7 @@ public enum CalendarEventSource
     Homework = 1,
     VirtualSession = 2,
     Exam = 3,
+    ParentMeeting = 4,
 }
 
 public enum CalendarEventStatus

@@ -73,6 +73,18 @@ public class ReportsController(
                                where l.StudentId == id && !l.IsDeleted
                                select new { g.FirstName, g.LastName, Rel = l.Relationship.ToString(), l.IsPrimary }).ToListAsync();
 
+        // تصویر دانش‌آموز در سند پرونده (Phase 3.2 §2 — «نمایش تصویر»)
+        byte[]? profilePhoto = null;
+        if (!string.IsNullOrWhiteSpace(student.PhotoPath))
+        {
+            try
+            {
+                var s = await storage.OpenReadAsync(student.PhotoPath);
+                if (s is not null) { using (s) { var ms = new MemoryStream(); await s.CopyToAsync(ms); profilePhoto = ms.ToArray(); } }
+            }
+            catch { }
+        }
+
         var input = new PersianReportInput(
             School: await BuildSchoolHeaderAsync(),
             TitleFa: "پروندهٔ کامل دانش‌آموز",
@@ -105,7 +117,8 @@ public class ReportsController(
             Table: null,
             QrPayload: null,
             SignatureLineFa: "امضا و مهر مدیر مدرسه",
-            FooterNotes: ["این سند توسط سامانهٔ مدرسه‌یار تولید شده است."]);
+            FooterNotes: ["این سند توسط سامانهٔ مدرسه‌یار تولید شده است."],
+            PhotoBytes: profilePhoto);
         return File(pdf.Generate(input), "application/pdf", $"profile-{student.FileNumber}.pdf");
     }
 

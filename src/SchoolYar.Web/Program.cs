@@ -12,6 +12,10 @@ using SchoolYar.Web.Security;
 
 var builder = WebApplication.CreateBuilder(args);
 
+// سرویس مرکزی زمان/تاریخ — منطقهٔ زمانی مدرسه از تنظیمات قابل تغییر است (Phase 3.2 §2)
+SchoolYar.Domain.Services.PersianDateHelper.DefaultTimeZoneId =
+    builder.Configuration["School:TimeZoneId"] ?? "Asia/Tehran";
+
 var configuration = builder.Configuration;
 
 builder.Services.AddSchoolYarInfrastructure(configuration);

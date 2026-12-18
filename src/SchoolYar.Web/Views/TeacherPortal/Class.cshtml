@@ -1,0 +1,79 @@
+@using SchoolYar.Domain.Entities
+@{
+    Layout = "_TeacherPortalLayout";
+    var classroom = ViewData["Classroom"] as Classroom;
+    var roster = ViewData["Roster"] as List<SchoolYar.Web.Controllers.TeacherPortalController.RosterRow> ?? [];
+    var homeworks = ViewData["Homeworks"] as List<Homework> ?? [];
+    var exams = ViewData["Exams"] as List<SchoolYar.Web.Controllers.TeacherPortalController.ExamRow> ?? [];
+    ViewData["Title"] = classroom?.Name ?? "کلاس";
+}
+<div class="card-sy p-3 mb-3">
+    <div class="d-flex flex-wrap gap-2 align-items-center">
+        <h5 class="mb-0">@classroom?.Name</h5>
+        <span class="badge text-bg-light">پایه @classroom?.GradeLevel</span>
+        <span class="text-muted small">@classroom?.AcademicYear?.Title</span>
+        <span class="badge text-bg-light ms-auto"><i class="bi bi-people"></i> @roster.Count دانش‌آموز</span>
+    </div>
+    <div class="d-flex flex-wrap gap-2 mt-2">
+        <a href="/Attendance/Mark?classroomId=@classroom?.Id" class="btn btn-outline-primary btn-sm"><i class="bi bi-calendar-check"></i> حضور و غیاب</a>
+        <a href="/TeacherPortal/Gradebook/@classroom?.Id" class="btn btn-outline-primary btn-sm"><i class="bi bi-table"></i> دفتر نمرات</a>
+        <a href="/Homework" class="btn btn-outline-primary btn-sm"><i class="bi bi-journal-text"></i> تکالیف</a>
+        <a href="/VirtualClass/Sessions" class="btn btn-outline-primary btn-sm"><i class="bi bi-camera-video"></i> کلاس مجازی</a>
+        <a href="/Exams" class="btn btn-outline-primary btn-sm"><i class="bi bi-clipboard-data"></i> آزمون‌ها</a>
+        <a href="/LearningContent" class="btn btn-outline-secondary btn-sm"><i class="bi bi-book"></i> منابع آموزشی</a>
+    </div>
+</div>
+
+<div class="row g-3">
+    <div class="col-lg-5">
+        <div class="card-sy p-3 h-100">
+            <h6 class="mb-3"><i class="bi bi-people"></i> فهرست دانش‌آموزان</h6>
+            <div class="row g-2">
+                @foreach (var st in roster)
+                {
+                    <div class="col-6 col-md-4">
+                        <a href="/Students/Details/@st.Id" class="text-decoration-none">
+                            <div class="text-center p-2 rounded roster-tile">
+                                <img src="@st.PhotoUrl" alt="" class="roster-photo" onerror="this.src='/images/default-avatar.svg'" />
+                                <div class="small text-truncate">@st.Name</div>
+                                <div class="text-muted" style="font-size:.65rem">@st.FileNumber</div>
+                            </div>
+                        </a>
+                    </div>
+                }
+            </div>
+            @if (roster.Count == 0) { <div class="portal-empty"><i class="bi bi-people"></i> دانش‌آموزی ثبت نشده است.</div> }
+        </div>
+    </div>
+    <div class="col-lg-7">
+        <div class="card-sy p-3 mb-3">
+            <h6 class="mb-2"><i class="bi bi-journal-text"></i> تکالیف کلاس (@homeworks.Count)</h6>
+            @foreach (var hw in homeworks.Take(6))
+            {
+                <div class="border-bottom py-1 small d-flex justify-content-between">
+                    <a href="/TeacherPortal/Grading/@hw.Id" class="text-decoration-none">@hw.Title</a>
+                    <span class="badge text-bg-light">@HomeworkRules.ToFa(hw.Status)</span>
+                </div>
+            }
+            @if (homeworks.Count == 0) { <p class="text-muted small mb-0">تکلیفی برای این کلاس نیست.</p> }
+        </div>
+        <div class="card-sy p-3">
+            <h6 class="mb-2"><i class="bi bi-clipboard-data"></i> آزمون‌های اخیر</h6>
+            @foreach (var e in exams)
+            {
+                <div class="border-bottom py-1 small d-flex justify-content-between">
+                    <span>@e.Title (@e.Subject)</span>
+                    <span class="text-muted">@e.DateJalali — از @e.MaxScore</span>
+                </div>
+            }
+            @if (exams.Count == 0) { <p class="text-muted small mb-0">آزمونی ثبت نشده است.</p> }
+        </div>
+    </div>
+</div>
+
+@section Styles {
+    <style>
+        .roster-tile:hover { background: #f1f5f9; }
+        .roster-photo { width: 54px; height: 54px; object-fit: cover; border-radius: 50%; border: 2px solid #e2e8f0; }
+    </style>
+}

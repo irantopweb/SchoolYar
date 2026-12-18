@@ -2,6 +2,7 @@
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using SchoolYar.Domain.Entities;
+using SchoolYar.Domain.Services;
 using SchoolYar.Domain.Security;
 using SchoolYar.Infrastructure.Data;
 using SchoolYar.Infrastructure.Services;
@@ -54,13 +55,12 @@ public class VirtualClassController(
     public async Task<IActionResult> Sessions()
     {
         // مدیریت جلسات رهاشده: جلسهٔ Live که از بازهٔ زمانی‌اش عبور کرده → پایان خودکار
-        // (پوشش هر دو حالت: پایان برنامه‌دار گذشته، یا جلسهٔ بدون پایان که بیش از ۳ ساعت از شروعش گذشته)
-        var nowLocal = TimeZoneInfo.ConvertTimeFromUtc(DateTime.UtcNow, TimeZoneInfo.FindSystemTimeZoneById("Iran Standard Time"));
-        var threeHoursAgo = nowLocal.AddHours(-3);
+        // مقایسه با مبنای UTC واقعی (ScheduledStartUtc/EndUtc اکنون UTC واقعی‌اند — Phase 3.2 §2)
+        var nowUtc = DateTime.UtcNow;
         var abandoned = await db.VirtualClassSessions.IgnoreQueryFilters()
             .Where(s => s.Status == VirtualSessionStatus.Live && s.EndedAtUtc == null
-                        && (s.ScheduledEndUtc < nowLocal.AddHours(-1)
-                            || (s.ScheduledEndUtc == null && s.ScheduledStartUtc < threeHoursAgo)))
+                        && ((s.ScheduledEndUtc != null && s.ScheduledEndUtc < nowUtc.AddHours(-1))
+                            || (s.ScheduledEndUtc == null && s.ScheduledStartUtc < nowUtc.AddHours(-3))))
             .ToListAsync();
         foreach (var s in abandoned)
         {
@@ -121,9 +121,9 @@ public class VirtualClassController(
         public bool TeacherJoined { get; set; }
 
         // نمایش شمسی/مدت/شرکت‌کنندگان (بازخورد Phase 3.1)
-        public string StartJalali => SchoolYar.Domain.Services.PersianDateHelper.ToJalaliString(ScheduledStartUtc) + " " + ScheduledStartUtc.ToString("HH:mm");
+        public string StartJalali => PersianDateHelper.ToJalaliDateTimeString(ScheduledStartUtc);
         public string? EndJalali => ScheduledEndUtc is DateTime e
-            ? SchoolYar.Domain.Services.PersianDateHelper.ToJalaliString(e) + " " + e.ToString("HH:mm") : null;
+            ? PersianDateHelper.ToJalaliDateTimeString(e) : null;
         public string DurationFa => ScheduledEndUtc is DateTime e
             ? $"{Math.Max(1, (int)(e - ScheduledStartUtc).TotalMinutes)} دقیقه" : "—";
     }
@@ -180,9 +180,9 @@ public class VirtualClassController(
             await FillSessionBagsAsync();
             return View(nameof(CreateSession), form);
         }
-        // کنترل تداخل: جلسهٔ هم‌پوشان فعال برای همین کلاس مجاز نیست
-        var newStart = form.StartLocal;
-        var newEnd = form.EndLocal ?? form.StartLocal.AddHours(2);
+        // کنترل تداخل: جلسهٔ هم‌پوشان فعال برای همین کلاس مجاز نیست (مقایسه با UTC واقعی)
+        var newStart = PersianDateHelper.LocalToUtc(form.StartLocal);
+        var newEnd = form.EndLocal is DateTime e0 ? PersianDateHelper.LocalToUtc(e0) : newStart.AddHours(2);
         var activeStatuses = new[] { VirtualSessionStatus.Scheduled, VirtualSessionStatus.WaitingForTeacher, VirtualSessionStatus.Live };
         var hasConflict = await db.VirtualClassSessions.IgnoreQueryFilters().AnyAsync(s =>
             s.ClassroomId == form.ClassroomId && !s.IsDeleted && activeStatuses.Contains(s.Status)
@@ -205,8 +205,9 @@ public class VirtualClassController(
             SubjectId = form.SubjectId,
             TeacherStaffId = form.TeacherStaffId,
             Title = form.Title,
-            ScheduledStartUtc = DateTime.SpecifyKind(form.StartLocal, DateTimeKind.Unspecified),
-            ScheduledEndUtc = form.EndLocal is DateTime e ? DateTime.SpecifyKind(e, DateTimeKind.Unspecified) : null,
+            // قرارداد زمانی Phase 3.2 §2: ستون‌های *Utc باید UTC واقعی باشند
+            ScheduledStartUtc = PersianDateHelper.LocalToUtc(form.StartLocal),
+            ScheduledEndUtc = form.EndLocal is DateTime e ? PersianDateHelper.LocalToUtc(e) : null,
             Status = VirtualSessionStatus.Scheduled,
             ProviderKind = server?.ProviderKind ?? VirtualProviderKind.Mock,
             CreatedByUserId = UserId,
@@ -214,19 +215,13 @@ public class VirtualClassController(
         db.VirtualClassSessions.Add(session);
         await db.SaveChangesAsync();
         await calendarSync.SyncVirtualSessionAsync(session.SchoolId, session.Id,
-            session.Title ?? session.Classroom!.Name, ToUtc(session.ScheduledStartUtc),
-            session.ScheduledEndUtc is DateTime se ? ToUtc(se) : null, true, "Student,Teacher");
+            session.Title ?? session.Classroom!.Name, session.ScheduledStartUtc,
+            session.ScheduledEndUtc is DateTime se ? se : null, true, "Student,Teacher");
         TempData["Success"] = "جلسه ثبت شد. معلم با «شروع کلاس» جلسه را ایجاد و وارد می‌شود.";
         return RedirectToAction(nameof(Sessions));
     }
 
-    private static DateTime ToUtc(DateTime local) =>
-        TimeZoneInfo.ConvertTimeToUtc(DateTime.SpecifyKind(local, DateTimeKind.Unspecified),
-            TimeZoneInfo.FindSystemTimeZoneById("Iran Standard Time"));
 
-    private static DateTime FromUtc(DateTime utc) =>
-        TimeZoneInfo.ConvertTimeFromUtc(utc.Kind == DateTimeKind.Utc ? utc : DateTime.SpecifyKind(utc, DateTimeKind.Utc),
-            TimeZoneInfo.FindSystemTimeZoneById("Iran Standard Time"));
     // ===================== چرخهٔ ورود کنترل‌شده =====================
 
     /// <summary>معلم کلاس را شروع می‌کند: جلسه در Provider ایجاد می‌شود (idempotent)
@@ -305,8 +300,8 @@ public class VirtualClassController(
         var school = await db.Schools.IgnoreQueryFilters().FirstOrDefaultAsync(s => s.SchoolId == session.SchoolId);
         var info = await provider.CreateMeetingAsync(new VirtualMeetingRequest(
             session.Id, school?.DisplayName ?? "مدرسه‌یار", session.Classroom!.Name,
-            session.Subject?.Name, session.Title, ToUtc(session.ScheduledStartUtc),
-            session.ScheduledEndUtc is DateTime se ? ToUtc(se) : null,
+            session.Subject?.Name, session.Title, session.ScheduledStartUtc,
+            session.ScheduledEndUtc is DateTime se ? se : null,
             server?.RecordingsEnabled ?? false, server?.Capacity, null));
         session.ProviderMeetingId = info.MeetingId;
         session.ModeratorUrl = info.ModeratorUrl;
@@ -390,8 +385,8 @@ public class VirtualClassController(
         }
         await db.SaveChangesAsync();
         await calendarSync.SyncVirtualSessionAsync(session.SchoolId, session.Id,
-            session.Title ?? session.Classroom!.Name, ToUtc(session.ScheduledStartUtc),
-            session.ScheduledEndUtc is DateTime se ? ToUtc(se) : null, false, "Student,Teacher");
+            session.Title ?? session.Classroom!.Name, session.ScheduledStartUtc,
+            session.ScheduledEndUtc is DateTime se ? se : null, false, "Student,Teacher");
         TempData["Success"] = "جلسه پایان یافت.";
         return RedirectToAction(nameof(Sessions));
     }

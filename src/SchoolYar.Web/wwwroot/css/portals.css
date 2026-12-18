@@ -1,0 +1,65 @@
+/* ===== Phase 3.2: هویت بصری پرتال‌های نقش‌محور ===== */
+/* دانش‌آموز: شاد و متعادل | معلم: بهره‌وری | والد: سادگی و خوانایی */
+
+.portal-topbar { position: sticky; top: 0; z-index: 1030; box-shadow: 0 2px 10px rgba(0,0,0,.08); }
+.portal-brand { font-weight: 800; font-size: 1.05rem; text-decoration: none; display: inline-flex; align-items: center; gap: .4rem; }
+.portal-nav { gap: .25rem; flex-wrap: wrap; }
+.portal-nav a { text-decoration: none; font-size: .85rem; padding: .35rem .6rem; border-radius: .5rem; display: inline-flex; align-items: center; gap: .3rem; }
+.portal-nav a:hover { background: rgba(255,255,255,.15); }
+
+/* --- پنل معلم (بهره‌وری — slate/indigo) --- */
+.portal-teacher { background: #f4f6f9; }
+.teacher-topbar { background: linear-gradient(120deg, #1e293b 0%, #334155 100%); color: #e2e8f0; }
+.teacher-topbar .portal-brand { color: #fff; }
+.teacher-topbar .portal-nav a { color: #cbd5e1; }
+.teacher-topbar .portal-nav a:hover { color: #fff; }
+.teacher-name { color: #cbd5e1; font-size: .85rem; }
+.timeline-slot { border-right: 3px solid #6366f1; padding: .4rem .7rem; margin-bottom: .4rem; background: #fff; border-radius: 0 .5rem .5rem 0; }
+.timeline-slot.current { border-right-color: #10b981; background: #ecfdf5; }
+.timeline-slot .slot-period { font-weight: 700; color: #4338ca; font-size: .8rem; }
+
+/* --- پنل دانش‌آموز (شاد — teal/amber) --- */
+.portal-student { background: #f0fdfa; }
+.student-topbar { background: linear-gradient(120deg, #0d9488 0%, #14b8a6 60%, #2dd4bf 100%); color: #fff; }
+.student-topbar .portal-brand { color: #fff; }
+.student-topbar .portal-nav a { color: #ccfbf1; }
+.student-topbar .portal-nav a:hover { color: #fff; }
+.student-name { color: #ccfbf1; font-size: .85rem; }
+.student-greeting { background: linear-gradient(120deg, #0d9488, #0f766e); color: #fff; border-radius: 1rem; }
+.student-greeting .greet-emoji { font-size: 1.6rem; }
+.subject-card { border-radius: 1rem; border: 1px solid #cbcccfe0; background: #fff; transition: transform .12s ease, box-shadow .12s ease; }
+.subject-card:hover { transform: translateY(-2px); box-shadow: 0 6px 18px rgba(13,148,136,.12); }
+.subject-card .subject-icon { width: 46px; height: 46px; border-radius: .8rem; display: inline-flex; align-items: center; justify-content: center; font-size: 1.3rem; background: #ccfbf1; color: #0f766e; }
+.countdown-pill { background: #fef3c7; color: #92400e; border-radius: 2rem; font-weight: 700; padding: .2rem .7rem; display: inline-block; }
+.student-bottom-nav {
+    position: fixed; bottom: 0; right: 0; left: 0; z-index: 1040;
+    display: flex; justify-content: space-around; align-items: center;
+    background: #fff; border-top: 1px solid #e2e8f0; box-shadow: 0 -2px 10px rgba(0,0,0,.06);
+    padding: .35rem 0 .5rem;
+}
+.student-bottom-nav a { text-decoration: none; color: #64748b; font-size: .68rem; display: flex; flex-direction: column; align-items: center; gap: .1rem; }
+.student-bottom-nav a i { font-size: 1.25rem; color: #0d9488; }
+.student-bottom-nav a.active span { color: #0f766e; font-weight: 700; }
+
+/* --- پنل والدین (سادگی — warm neutral) --- */
+.portal-parent { background: #faf7f2; }
+.parent-topbar { background: linear-gradient(120deg, #7c5e48 0%, #a0785a 100%); color: #fff; }
+.parent-topbar .portal-brand { color: #fff; }
+.parent-topbar .portal-nav a { color: #f5e9dd; }
+.parent-topbar .portal-nav a:hover { color: #fff; }
+.parent-name { color: #f5e9dd; font-size: .85rem; }
+.parent-card { background: #fff; border: 1px solid #ead9c9; border-radius: .9rem; }
+
+/* --- مشترک: تب‌ها، نمودار روند، وضعیت خالی --- */
+.portal-tabs .nav-link { font-size: .82rem; color: #475569; }
+.portal-tabs .nav-link.active { font-weight: 700; }
+.trend-chart { display: flex; align-items: flex-end; gap: 6px; height: 90px; }
+.trend-chart .trend-bar { flex: 1; background: linear-gradient(180deg, #14b8a6, #0d9488); border-radius: 4px 4px 0 0; min-height: 4px; position: relative; }
+.trend-chart .trend-bar span { position: absolute; bottom: -18px; right: 0; left: 0; text-align: center; font-size: .58rem; color: #64748b; white-space: nowrap; overflow: hidden; }
+.portal-empty { text-align: center; color: #94a3b8; padding: 1.4rem .5rem; }
+.portal-empty i { font-size: 1.6rem; display: block; margin-bottom: .3rem; }
+.grading-pane { min-height: 420px; }
+@media (max-width: 767.98px) {
+    .portal-nav { display: none !important; }
+    .portal-main { padding-bottom: 4.5rem; }
+}

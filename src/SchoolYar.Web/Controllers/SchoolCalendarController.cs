@@ -25,6 +25,37 @@ public class SchoolCalendarController(SchoolYarDbContext db, IAuditService audit
     private Guid? UserId => Guid.TryParse(User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value, out var id) ? id : null;
     private string ActiveRole => User.FindFirst("active_role")?.Value ?? "";
 
+    /// <summary>
+    /// فیلتر دسته‌بندی رویدادها بر اساس نقش فعال (§8 Phase 3.2):
+    /// دانش‌آموز: کلاس/تکلیف/آزمون/رویداد مدرسه — معلم: تدریس/مجازی/مهلت/جلسات — والد: فرزند/جلسات/اطلاعیه.
+    /// کادر و مدیر: همهٔ دسته‌ها.
+    /// </summary>
+    private bool CategoryVisibleForRole(CalendarEventCategory category)
+    {
+        var allowed = ActiveRole switch
+        {
+            Domain.Security.AppRoles.Student => new[]
+            {
+                CalendarEventCategory.ClassSchedule, CalendarEventCategory.VirtualClass, CalendarEventCategory.Exam,
+                CalendarEventCategory.HomeworkDeadline, CalendarEventCategory.Occasion, CalendarEventCategory.Trip,
+                CalendarEventCategory.Competition, CalendarEventCategory.ParentMeeting, CalendarEventCategory.Counseling,
+            },
+            Domain.Security.AppRoles.Teacher => new[]
+            {
+                CalendarEventCategory.ClassSchedule, CalendarEventCategory.VirtualClass, CalendarEventCategory.Exam,
+                CalendarEventCategory.HomeworkDeadline, CalendarEventCategory.StaffMeeting, CalendarEventCategory.ParentMeeting,
+                CalendarEventCategory.Occasion, CalendarEventCategory.Counseling,
+            },
+            Domain.Security.AppRoles.Parent => new[]
+            {
+                CalendarEventCategory.ParentMeeting, CalendarEventCategory.Occasion, CalendarEventCategory.Holiday,
+                CalendarEventCategory.Exam, CalendarEventCategory.Trip, CalendarEventCategory.Competition,
+            },
+            _ => null, // کادر آموزشی/اداری — همهٔ دسته‌ها
+        };
+        return allowed is null || allowed.Contains(category);
+    }
+
     public sealed class CalendarEventRow
     {
         public Guid Id { get; set; }
@@ -73,7 +104,7 @@ public class SchoolCalendarController(SchoolYarDbContext db, IAuditService audit
             var d = gridStart.AddDays(i);
             var (dStart, dEnd) = UtcRange(d, d.AddDays(1));
             var dayEvents = events
-                .Where(e => CalendarRules.IsVisibleTo(e, ActiveRole))
+                .Where(e => CalendarRules.IsVisibleTo(e, ActiveRole) && CategoryVisibleForRole(e.Category))
                 .SelectMany(e => CalendarRules.ExpandOccurrences(e, dStart, dEnd.AddTicks(-1))
                     .Select(o => new CalendarEventRow
                     {
@@ -83,7 +114,7 @@ public class SchoolCalendarController(SchoolYarDbContext db, IAuditService audit
                         LinkUrl = BuildEventLink(e),
                         TimeFa = TimePart(o),
                     }))
-                .DistinctBy(x => x.Title + x.TimeFa).OrderBy(x => x.StartUtc).ToList();
+                .DistinctBy(x => (x.Id, x.StartUtc)).OrderBy(x => x.StartUtc).ToList();
             days.Add(new CalendarDay
             {
                 DayOfMonth = Cal.GetDayOfMonth(d),
@@ -141,7 +172,7 @@ public class SchoolCalendarController(SchoolYarDbContext db, IAuditService audit
             var d = weekStart.AddDays(i);
             var (dStart, dEnd) = UtcRange(d, d.AddDays(1));
             var dayEvents = events
-                .Where(e => CalendarRules.IsVisibleTo(e, ActiveRole))
+                .Where(e => CalendarRules.IsVisibleTo(e, ActiveRole) && CategoryVisibleForRole(e.Category))
                 .SelectMany(e => CalendarRules.ExpandOccurrences(e, dStart, dEnd.AddTicks(-1))
                     .Select(o => new CalendarEventRow
                     {
@@ -151,7 +182,7 @@ public class SchoolCalendarController(SchoolYarDbContext db, IAuditService audit
                         LinkUrl = BuildEventLink(e),
                         TimeFa = TimePart(o),
                     }))
-                .DistinctBy(x => x.Title + x.TimeFa).OrderBy(x => x.StartUtc).ToList();
+                .DistinctBy(x => (x.Id, x.StartUtc)).OrderBy(x => x.StartUtc).ToList();
             days.Add(new CalendarDay
             {
                 DayOfMonth = PersianCalendarDayOfMonth(d),
@@ -189,7 +220,7 @@ public class SchoolCalendarController(SchoolYarDbContext db, IAuditService audit
             .Where(e => e.SchoolId == SchoolId && !e.IsDeleted && e.Status == CalendarEventStatus.Planned
                         && e.StartUtc <= endUtc && (e.EndUtc == null || e.EndUtc >= startUtc))
             .OrderBy(e => e.StartUtc).ToListAsync();
-        var rows = events.Where(e => CalendarRules.IsVisibleTo(e, ActiveRole))
+        var rows = events.Where(e => CalendarRules.IsVisibleTo(e, ActiveRole) && CategoryVisibleForRole(e.Category))
             .SelectMany(e => CalendarRules.ExpandOccurrences(e, startUtc, endUtc.AddTicks(-1))
                 .Select(o => new CalendarEventRow
                 {
@@ -199,7 +230,7 @@ public class SchoolCalendarController(SchoolYarDbContext db, IAuditService audit
                     LinkUrl = BuildEventLink(e),
                     TimeFa = PersianDateHelper.ToJalaliDateTimeString(o),
                 }))
-            .DistinctBy(x => x.Title + x.TimeFa).OrderBy(x => x.StartUtc).ToList();
+            .DistinctBy(x => (x.Id, x.StartUtc)).OrderBy(x => x.StartUtc).ToList();
         ViewData["DayJalali"] = PersianDateHelper.ToJalaliString(day);
         return View(rows);
     }
@@ -214,7 +245,7 @@ public class SchoolCalendarController(SchoolYarDbContext db, IAuditService audit
             .Where(e => e.SchoolId == SchoolId && !e.IsDeleted && e.Status == CalendarEventStatus.Planned
                         && e.StartUtc >= startUtc && e.StartUtc <= endUtc)
             .OrderBy(e => e.StartUtc).ToListAsync();
-        var rows = events.Where(e => CalendarRules.IsVisibleTo(e, ActiveRole))
+        var rows = events.Where(e => CalendarRules.IsVisibleTo(e, ActiveRole) && CategoryVisibleForRole(e.Category))
             .SelectMany(e => CalendarRules.ExpandOccurrences(e, startUtc, endUtc)
                 .Select(o => new CalendarEventRow
                 {
@@ -224,7 +255,7 @@ public class SchoolCalendarController(SchoolYarDbContext db, IAuditService audit
                     LinkUrl = BuildEventLink(e),
                     TimeFa = PersianDateHelper.ToJalaliDateTimeString(o),
                 }))
-            .DistinctBy(x => x.Title + x.StartUtc).OrderBy(x => x.StartUtc).Take(100).ToList();
+            .DistinctBy(x => (x.Id, x.StartUtc)).OrderBy(x => x.StartUtc).Take(100).ToList();
         return View(rows);
     }
 

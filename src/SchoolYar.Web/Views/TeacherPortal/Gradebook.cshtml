@@ -1,0 +1,91 @@
+﻿@using SchoolYar.Domain.Entities
+@{
+    Layout = "_TeacherPortalLayout";
+    var classroom = ViewData["Classroom"] as Classroom;
+    var students = ViewData["Students"] as List<SchoolYar.Web.Controllers.TeacherPortalController.GradebookStudentRow> ?? [];
+    var columns = ViewData["Columns"] as List<SchoolYar.Web.Controllers.TeacherPortalController.ActivityColumn> ?? [];
+    var config = ViewData["Config"] as GradebookConfig;
+    ViewData["Title"] = "دفتر نمرات — " + (classroom?.Name ?? "");
+}
+<div class="card-sy p-3 mb-3 d-flex flex-wrap gap-2 align-items-center">
+    <h6 class="mb-0"><i class="bi bi-table"></i> دفتر نمرات دیجیتال — @classroom?.Name</h6>
+    <span class="badge text-bg-light ms-auto">وزن تکالیف: @(config?.HomeworkWeight ?? 30)٪</span>
+    <span class="badge text-bg-light">آزمون: @(config?.ExamWeight ?? 50)٪</span>
+    <span class="badge text-bg-light">فعالیت: @(config?.ParticipationWeight ?? 10)٪</span>
+    <span class="badge text-bg-light">مستمر: @(config?.ContinuousWeight ?? 10)٪</span>
+</div>
+
+<form method="post" action="/TeacherPortal/WeightSave" class="card-sy p-3 mb-3">
+    @Html.AntiForgeryToken()
+    <input type="hidden" name="classroomId" value="@classroom?.Id" />
+    <div class="row g-2 align-items-end">
+        <div class="col-6 col-md-2"><label class="form-label small mb-1">وزن تکالیف٪</label><input type="number" name="homeworkWeight" min="0" max="100" value="@(config?.HomeworkWeight ?? 30)" class="form-control form-control-sm" /></div>
+        <div class="col-6 col-md-2"><label class="form-label small mb-1">وزن آزمون٪</label><input type="number" name="examWeight" min="0" max="100" value="@(config?.ExamWeight ?? 50)" class="form-control form-control-sm" /></div>
+        <div class="col-6 col-md-2"><label class="form-label small mb-1">وزن فعالیت٪</label><input type="number" name="participationWeight" min="0" max="100" value="@(config?.ParticipationWeight ?? 10)" class="form-control form-control-sm" /></div>
+        <div class="col-6 col-md-2"><label class="form-label small mb-1">وزن مستمر٪</label><input type="number" name="continuousWeight" min="0" max="100" value="@(config?.ContinuousWeight ?? 10)" class="form-control form-control-sm" /></div>
+        <div class="col-md-2"><button class="btn btn-outline-primary btn-sm w-100"><i class="bi bi-save"></i> ذخیرهٔ وزن‌دهی</button></div>
+    </div>
+    <div class="form-hint mt-1">جمع وزن‌ها باید ۱۰۰ باشد؛ میانگین وزنی در محاسبهٔ وضعیت دانش‌آموز اعمال می‌شود.</div>
+</form>
+
+<div class="card-sy p-2">
+    <div class="table-responsive" style="max-height:600px">
+        <table class="table table-sm table-sy align-middle gradebook-table">
+            <thead>
+                <tr>
+                    <th style="min-width:150px">دانش‌آموز</th>
+                    @foreach (var col in columns)
+                    {
+                        <th class="text-center" style="min-width:90px">
+                            <div class="small text-truncate" title="@col.Label">@col.Label</div>
+                            <div class="text-muted" style="font-size:.6rem">@col.Kind — از @col.MaxScore</div>
+                        </th>
+                    }
+                    <th class="text-center">میانگین</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var st in students)
+                {
+                    <tr>
+                        <td class="small">@st.Name <span class="text-muted" style="font-size:.65rem">@st.FileNumber</span></td>
+                        @foreach (var col in columns)
+                        {
+                            var val = st.Scores.TryGetValue(col.Id, out var v) ? v : (decimal?)null;
+                            <td class="text-center" style="min-width:90px">
+                                <form method="post" action="/TeacherPortal/GradebookSave" class="d-flex gap-1 justify-content-center">
+                                    @Html.AntiForgeryToken()
+                                    <input type="hidden" name="classroomId" value="@classroom?.Id" />
+                                    <input type="hidden" name="kind" value="@col.Kind" />
+                                    <input type="hidden" name="activityId" value="@col.Id" />
+                                    <input type="hidden" name="studentId" value="@st.Id" />
+                                    <input type="number" name="score" step="0.25" min="0" max="@col.MaxScore" value="@val"
+                                           class="form-control form-control-sm gradebook-cell" style="width:64px" />
+                                    <button class="btn btn-sm btn-link p-0" title="ذخیره"><i class="bi bi-check"></i></button>
+                                </form>
+                            </td>
+                        }
+                        <td class="text-center">
+                            @{
+                                var scored = columns.Where(c => st.Scores.TryGetValue(c.Id, out var sv) && sv is not null).ToList();
+                                var avg = scored.Count == 0 ? (decimal?)null : Math.Round(scored.Average(c => st.Scores[c.Id]!.Value * 20m / c.MaxScore), 1);
+                            }
+                            <span class="badge @(avg is null ? "text-bg-light" : avg >= 10 ? "text-bg-success" : "text-bg-warning")">@(avg?.ToString("0.#") ?? "—")</span>
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+    @if (students.Count == 0 || columns.Count == 0)
+    {
+        <div class="portal-empty"><i class="bi bi-table"></i> @(students.Count == 0 ? "دانش‌آموزی در این کلاس نیست." : "هنوز فعالیتی (آزمون/تکلیف) برای این کلاس ثبت نشده است.")</div>
+    }
+</div>
+
+@section Styles {
+    <style>
+        .gradebook-cell { text-align: center; }
+        .gradebook-table thead th { position: sticky; top: 0; background: #fff; z-index: 2; }
+    </style>
+}

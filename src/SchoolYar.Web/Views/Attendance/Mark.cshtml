@@ -72,7 +72,13 @@ else
                         {
                             var row = Model.Rows[i];
                             <tr>
-                                <td>@row.StudentName</td>
+                                <td>
+                                    <div class="d-flex align-items-center gap-2">
+                                        <img src="@row.PhotoUrl" alt="" class="rounded attendance-thumb"
+                                             onerror="this.src='/images/default-avatar.svg'" />
+                                        <span>@row.StudentName</span>
+                                    </div>
+                                </td>
                                 <td><span class="file-number">@row.FileNumber</span></td>
                                 <td>
                                     <input type="hidden" name="Entries[@i].StudentId" value="@row.StudentId" />

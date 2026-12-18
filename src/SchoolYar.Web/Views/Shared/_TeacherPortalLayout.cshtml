@@ -1,0 +1,61 @@
+@using SchoolYar.Domain.Security
+@{
+    var activeRole = User.FindFirst("active_role")?.Value ?? "";
+    var fullName = User.FindFirst("full_name")?.Value ?? User.Identity?.Name ?? "";
+    var schoolName = User.FindFirst("school_name")?.Value ?? "مدرسه‌یار";
+}
+<!DOCTYPE html>
+<html lang="fa" dir="rtl" data-bs-theme="light">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>@ViewData["Title"] — پنل معلم | @schoolName</title>
+    <link rel="stylesheet" href="~/lib/bootstrap/css/bootstrap.rtl.min.css" />
+    <link rel="stylesheet" href="~/lib/bootstrap-icons/bootstrap-icons.min.css" />
+    <link rel="stylesheet" href="~/css/site.css" asp-append-version="true" />
+    <link rel="stylesheet" href="~/css/portals.css" asp-append-version="true" />
+</head>
+<body class="portal-teacher">
+    <header class="portal-topbar teacher-topbar">
+        <div class="container-fluid d-flex flex-wrap gap-2 align-items-center py-2">
+            <a class="portal-brand" href="/TeacherPortal">
+                <i class="bi bi-mortarboard-fill"></i> <span>پنل معلم</span>
+            </a>
+            <nav class="portal-nav d-none d-md-flex">
+                <a href="/TeacherPortal"><i class="bi bi-speedometer2"></i> داشبورد</a>
+                <a href="/TeacherPortal/Classes"><i class="bi bi-door-open"></i> کلاس‌های من</a>
+                <a href="/Homework"><i class="bi bi-journal-text"></i> تکالیف</a>
+                <a href="/Attendance/Mark"><i class="bi bi-calendar-check"></i> حضور و غیاب</a>
+                <a href="/VirtualClass/Sessions"><i class="bi bi-camera-video"></i> کلاس مجازی</a>
+                <a href="/TeacherPortal/Meetings"><i class="bi bi-people"></i> جلسات والدین</a>
+                <a href="/SchoolCalendar"><i class="bi bi-calendar-event"></i> تقویم تدریس</a>
+            </nav>
+            <div class="ms-auto d-flex align-items-center gap-2">
+                <span class="teacher-name d-none d-lg-inline">@fullName</span>
+                @if (!string.IsNullOrEmpty(activeRole))
+                {
+                    <span class="badge text-bg-light">@AppRoles.ToFa(activeRole)</span>
+                }
+                <a href="/Account/Profile" class="btn btn-sm btn-outline-light" title="پروفایل و تغییر نقش"><i class="bi bi-person-gear"></i></a>
+                <form method="post" action="/Account/Logout" class="d-inline">
+                    @Html.AntiForgeryToken()
+                    <button class="btn btn-sm btn-outline-light" title="خروج"><i class="bi bi-box-arrow-right"></i></button>
+                </form>
+            </div>
+        </div>
+    </header>
+    <main class="portal-main container-fluid py-3">
+        @if (TempData["Success"] is string ok)
+        {
+            <div class="alert alert-success alert-dismissible py-2">@ok<button type="button" class="btn-close" data-bs-dismiss="alert"></button></div>
+        }
+        @if (TempData["Error"] is string err)
+        {
+            <div class="alert alert-danger alert-dismissible py-2">@err<button type="button" class="btn-close" data-bs-dismiss="alert"></button></div>
+        }
+        @RenderBody()
+    </main>
+    <script src="~/lib/bootstrap/js/bootstrap.bundle.min.js"></script>
+    @await RenderSectionAsync("Scripts", required: false)
+</body>
+</html>

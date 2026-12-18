@@ -1,0 +1,166 @@
+﻿@using SchoolYar.Domain.Entities
+@using SchoolYar.Domain.Services
+@{
+    Layout = "_StudentPortalLayout";
+    var subject = ViewData["Subject"] as Subject;
+    var tab = ViewData["Tab"] as string ?? "overview";
+    var slots = ViewData["Slots"] as List<dynamic> ?? [];
+    var virtualSessions = ViewData["VirtualSessions"] as List<dynamic> ?? [];
+    var homeworks = ViewData["Homeworks"] as List<SchoolYar.Web.Controllers.StudentPortalController.SubjectHomeworkRow> ?? [];
+    var contents = ViewData["Contents"] as List<dynamic> ?? [];
+    var exams = ViewData["Exams"] as List<dynamic> ?? [];
+    var grades = ViewData["Grades"] as List<dynamic> ?? [];
+    var feedback = ViewData["Feedback"] as List<dynamic> ?? [];
+    ViewData["Title"] = subject?.Name ?? "درس";
+    var tabs = new[] { ("overview", "نمای کلی"), ("sessions", "جلسات آموزشی"), ("homework", "تکالیف"), ("materials", "محتوای آموزشی"), ("exams", "آزمون‌ها"), ("grades", "نمرات"), ("virtual", "کلاس مجازی") };
+}
+<div class="card-sy p-3 mb-3 d-flex flex-wrap gap-2 align-items-center">
+    <span class="subject-icon"><i class="bi bi-book"></i></span>
+    <h5 class="mb-0">@subject?.Name</h5>
+    <a href="/StudentPortal/Classes" class="btn btn-outline-secondary btn-sm ms-auto"><i class="bi bi-arrow-right"></i> کلاس‌های من</a>
+</div>
+<ul class="nav portal-tabs mb-3" style="flex-wrap:nowrap;overflow-x:auto">
+    @foreach (var (key, label) in tabs)
+    {
+        <li class="nav-item">
+            <a class="nav-link @(tab == key ? "active" : "")" href="/StudentPortal/Subject/@subject?.Id?tab=@key">@label</a>
+        </li>
+    }
+</ul>
+
+@if (tab == "overview")
+{
+    <div class="row g-3">
+        <div class="col-md-6">
+            <div class="card-sy p-3 h-100">
+                <h6 class="mb-2"><i class="bi bi-calendar-week"></i> برنامهٔ هفتگی این درس</h6>
+                @foreach (dynamic s in slots)
+                {
+                    <div class="border-bottom py-1 small">@PersianDateHelper.DayOfWeekFa((DayOfWeek)(((int)s.DayOfWeek + 6) % 7)) — زنگ @s.PeriodIndex @(s.Teacher is not null ? $"— {s.Teacher}" : "")</div>
+                }
+                @if (slots.Count == 0) { <div class="portal-empty"><i class="bi bi-calendar-x"></i> برنامه‌ای برای این درس ثبت نشده.</div> }
+            </div>
+        </div>
+        <div class="col-md-6">
+            <div class="card-sy p-3 h-100">
+                <h6 class="mb-2"><i class="bi bi-journal-text"></i> تکالیف (@homeworks.Count)</h6>
+                @foreach (var hw in homeworks.Take(5))
+                {
+                    <div class="border-bottom py-1 small d-flex justify-content-between">
+                        <a href="/StudentPortal/HomeworkDetails/@hw.Id" class="text-decoration-none">@hw.Title</a>
+                        <span class="badge text-bg-light">@hw.StatusFa</span>
+                    </div>
+                }
+                @if (homeworks.Count == 0) { <div class="portal-empty"><i class="bi bi-journal"></i> تکلیفی نیست.</div> }
+            </div>
+        </div>
+    </div>
+}
+else if (tab == "sessions")
+{
+    <div class="card-sy p-3">
+        <h6 class="mb-2"><i class="bi bi-camera-video"></i> جلسات آموزشی</h6>
+        @foreach (dynamic v in virtualSessions)
+        {
+            <div class="border-bottom py-1 small d-flex justify-content-between">
+                <a href="/VirtualClass/Join/@v.Id" class="text-decoration-none">@v.Title</a>
+                <span><span class="text-muted">@PersianDateHelper.ToJalaliDateTimeString((DateTime)v.ScheduledStartUtc)</span> <span class="badge text-bg-light">@v.StatusFa</span></span>
+            </div>
+        }
+        @if (virtualSessions.Count == 0) { <div class="portal-empty"><i class="bi bi-camera-video-off"></i> جلسهٔ فعالی نیست.</div> }
+    </div>
+}
+else if (tab == "homework")
+{
+    <div class="card-sy p-3">
+        <h6 class="mb-2"><i class="bi bi-journal-text"></i> تکالیف این درس</h6>
+        @foreach (var hw in homeworks)
+        {
+            <div class="border-bottom py-2 small d-flex flex-wrap justify-content-between gap-2">
+                <a href="/StudentPortal/HomeworkDetails/@hw.Id" class="text-decoration-none fw-bold">@hw.Title</a>
+                <span class="text-muted">مهلت: @hw.DueAtJalali</span>
+                <span class="badge text-bg-light">@hw.StatusFa</span>
+                @if (hw.Score is not null) { <span class="badge text-bg-success">نمره: @hw.Score</span> }
+            </div>
+        }
+        @if (homeworks.Count == 0) { <div class="portal-empty"><i class="bi bi-journal"></i> تکلیفی برای این درس نیست.</div> }
+    </div>
+}
+else if (tab == "materials")
+{
+    <div class="card-sy p-3">
+        <h6 class="mb-2"><i class="bi bi-files"></i> محتوای آموزشی و جزوات</h6>
+        @foreach (dynamic c in contents)
+        {
+            <div class="border-bottom py-2 small">
+                <strong>@c.Title</strong>
+                @if (c.Chapter is not null) { <span class="text-muted">— @c.Chapter</span> }
+                @if (c.SessionNumber is not null) { <span class="badge text-bg-light">جلسه @c.SessionNumber</span> }
+                @if (!string.IsNullOrEmpty(c.Description)) { <div class="text-muted">@c.Description</div> }
+                @if (!string.IsNullOrEmpty(c.MaterialLinksCsv))
+                {
+                    <div class="mt-1">
+                        @foreach (var link in c.MaterialLinksCsv.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+                        {
+                            <a href="@link" target="_blank" rel="noopener" class="btn btn-outline-secondary btn-sm me-1"><i class="bi bi-link-45deg"></i> منبع</a>
+                        }
+                    </div>
+                }
+            </div>
+        }
+        @if (contents.Count == 0) { <div class="portal-empty"><i class="bi bi-files"></i> محتوایی منتشر نشده است.</div> }
+    </div>
+}
+else if (tab == "exams")
+{
+    <div class="card-sy p-3">
+        <h6 class="mb-2"><i class="bi bi-clipboard-data"></i> آزمون‌ها</h6>
+        @foreach (dynamic e in exams)
+        {
+            <div class="border-bottom py-1 small d-flex justify-content-between">
+                <span>@e.Title</span>
+                <span class="text-muted">@e.DateJalali — از @e.MaxScore</span>
+            </div>
+        }
+        @if (exams.Count == 0) { <div class="portal-empty"><i class="bi bi-clipboard"></i> آزمونی ثبت نشده است.</div> }
+    </div>
+}
+else if (tab == "grades")
+{
+    <div class="card-sy p-3">
+        <h6 class="mb-2"><i class="bi bi-graph-up"></i> نمرات این درس</h6>
+        @foreach (dynamic g in grades)
+        {
+            <div class="border-bottom py-1 small d-flex justify-content-between">
+                <span>@g.Title</span>
+                <span><strong>@g.ScoreValue</strong> / @g.MaxScore</span>
+            </div>
+        }
+        @if (grades.Count == 0) { <div class="portal-empty"><i class="bi bi-graph-up"></i> نمره‌ای ثبت نشده است.</div> }
+        @if (feedback.Count > 0)
+        {
+            <h6 class="mt-3 mb-2"><i class="bi bi-chat-left-text"></i> بازخوردهای معلم</h6>
+            @foreach (dynamic f in feedback)
+            {
+                <div class="border-bottom py-1 small">
+                    <strong>@f.Title</strong> — نمره @f.Score / @f.MaxScore
+                    @if (!string.IsNullOrEmpty(f.FeedbackPrivate)) { <div class="text-muted">@f.FeedbackPrivate</div> }
+                </div>
+            }
+        }
+    </div>
+}
+else if (tab == "virtual")
+{
+    <div class="card-sy p-3">
+        <h6 class="mb-2"><i class="bi bi-camera-video"></i> کلاس‌های مجازی این درس</h6>
+        @foreach (dynamic v in virtualSessions)
+        {
+            <div class="border-bottom py-1 small d-flex justify-content-between">
+                <a href="/VirtualClass/Join/@v.Id" class="text-decoration-none">@v.Title</a>
+                <span><span class="text-muted">@PersianDateHelper.ToJalaliDateTimeString((DateTime)v.ScheduledStartUtc)</span> <span class="badge text-bg-light">@v.StatusFa</span></span>
+            </div>
+        }
+        @if (virtualSessions.Count == 0) { <div class="portal-empty"><i class="bi bi-camera-video-off"></i> کلاس مجازی‌ای برای این درس نیست.</div> }
+    </div>
+}

@@ -1,0 +1,603 @@
+﻿using System.Security.Claims;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
+using SchoolYar.Domain.Entities;
+using SchoolYar.Domain.Security;
+using SchoolYar.Domain.Services;
+using SchoolYar.Infrastructure.Data;
+using SchoolYar.Infrastructure.Services;
+using SchoolYar.Web.Security;
+
+namespace SchoolYar.Web.Controllers;
+
+/// <summary>
+/// پرتال حرفه‌ای معلم (Phase 3.2 §5) — میز کار روزانه: برنامهٔ امروز، تصحیح،
+/// دفتر نمرات دیجیتال، حضور و غیاب سریع، کلاس‌های من و جلسات والدین.
+/// </summary>
+[Authorize]
+[HasPermission(Permissions.ScheduleView)]
+public class TeacherPortalController(
+    SchoolYarDbContext db,
+    IAuditService auditService) : Controller
+{
+    private Guid? SchoolId =>
+        Guid.TryParse(User.FindFirst("school_id")?.Value, out var id) ? id : null;
+
+    private Guid? UserId =>
+        Guid.TryParse(User.FindFirst(ClaimTypes.NameIdentifier)?.Value, out var id) ? id : null;
+
+    private string ActiveRole => User.FindFirst("active_role")?.Value ?? "";
+
+    /// <summary>پرتال معلم فقط برای کادر آموزشی/اداری (نه دانش‌آموز/والد).</summary>
+    private bool IsStaffView() => CalendarRules.IsStaffRole(ActiveRole);
+
+    private async Task<StaffMember?> MyStaffAsync()
+    {
+        var uid = UserId;
+        if (uid is null) return null;
+        return await db.StaffMembers.IgnoreQueryFilters().AsNoTracking()
+            .FirstOrDefaultAsync(s => s.UserId == uid && !s.IsDeleted);
+    }
+
+    /// <summary>شناسهٔ کلاس‌هایی که معلم آن‌ها را تدریس می‌کند (از طریق برنامهٔ هفتگی).</summary>
+    private async Task<List<Guid>> MyClassroomIdsAsync(Guid staffId) =>
+        await db.ScheduleSlots.IgnoreQueryFilters().AsNoTracking()
+            .Where(s => s.TeacherStaffId == staffId && !s.IsDeleted)
+            .Select(s => s.ClassroomId).Distinct().ToListAsync();
+
+    /// <summary>تکالیف مرتبط با معلم: ساختهٔ خودِ معلم یا متعلق به کلاس‌هایش.</summary>
+    private async Task<List<Homework>> MyHomeworksAsync(Guid staffId, Guid? userId, List<Guid> classroomIds)
+    {
+        var list = await db.Homeworks.IgnoreQueryFilters().AsNoTracking()
+            .Include(h => h.Subject)
+            .Where(h => !h.IsDeleted && h.Status != HomeworkStatus.Draft && h.Status != HomeworkStatus.Scheduled)
+            .ToListAsync();
+        return list.Where(h =>
+                (userId is Guid u && h.CreatedByUserId == u) ||
+                h.ClassroomIdsCsv.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+                    .Any(id => Guid.TryParse(id, out var cid) && classroomIds.Contains(cid)))
+            .OrderByDescending(h => h.CreatedAt).ToList();
+    }
+
+    // ===================== داشبورد =====================
+
+    [HttpGet]
+    public async Task<IActionResult> Index()
+    {
+        if (!IsStaffView()) return Forbid();
+        var staff = await MyStaffAsync();
+        ViewData["TeacherName"] = staff is null ? null : staff.FirstName + " " + staff.LastName;
+        if (staff is null) return View(); // ساختار کامل + راهنمای شروع
+
+        var today = PersianDateHelper.TodayInTimeZone();
+        int engineDay = ((int)today.DayOfWeek + 1) % 7;
+        var classroomIds = await MyClassroomIdsAsync(staff.Id);
+
+        // برنامهٔ امروز به‌شکل Timeline + کلاس فعلی/بعدی
+        var nowLocal = PersianDateHelper.UtcToLocal(DateTime.UtcNow);
+        int currentPeriod = nowLocal.Hour >= 7 && nowLocal.Hour < 18
+            ? Math.Clamp(((nowLocal.Hour - 7) * 60 + nowLocal.Minute) / 90 + 1, 1, 8) : -1;
+        var todaySlots = await db.ScheduleSlots.IgnoreQueryFilters().AsNoTracking()
+            .Where(s => s.TeacherStaffId == staff.Id && s.DayOfWeek == engineDay && !s.IsDeleted)
+            .OrderBy(s => s.PeriodIndex)
+            .Select(s => new TodaySlot { Period = s.PeriodIndex, Subject = s.Subject!.Name, Classroom = s.Classroom!.Name, ClassroomId = s.ClassroomId })
+            .ToListAsync();
+
+        // کلاس‌های نیازمند حضور و غیاب (زنگ‌های امروز بدون رکورد حضور)
+        var dateOnly = today.Date;
+        var markedStudentIds = await db.AttendanceRecords.IgnoreQueryFilters().AsNoTracking()
+            .Where(a => a.Date == dateOnly && !a.IsDeleted).Select(a => a.StudentId).ToListAsync();
+        var attendanceNeeded = new List<AttendanceNeedRow>();
+        foreach (var slot in todaySlots)
+        {
+            var roster = await db.Students.IgnoreQueryFilters().AsNoTracking()
+                .Where(s => s.ClassroomId == slot.ClassroomId && s.Status == StudentStatus.Active && !s.IsDeleted)
+                .Select(s => s.Id).ToListAsync();
+            if (roster.Count > 0 && !roster.All(markedStudentIds.Contains))
+                attendanceNeeded.Add(new AttendanceNeedRow { Classroom = slot.Classroom, ClassroomId = slot.ClassroomId });
+        }
+
+        // تکالیف منتظر تصحیح + تحویل‌نشده‌ها
+        var myHomeworks = await MyHomeworksAsync(staff.Id, UserId, classroomIds);
+        var hwIds = myHomeworks.Select(h => h.Id).ToList();
+        var pendingGradingCount = await db.HomeworkSubmissions.IgnoreQueryFilters().AsNoTracking()
+            .Where(s => hwIds.Contains(s.HomeworkId) && !s.IsDeleted
+                        && (s.Status == SubmissionStatus.Submitted || s.Status == SubmissionStatus.Late || s.Status == SubmissionStatus.UnderReview))
+            .CountAsync();
+        var notSubmittedCount = await db.HomeworkSubmissions.IgnoreQueryFilters().AsNoTracking()
+            .Where(s => hwIds.Contains(s.HomeworkId) && !s.IsDeleted
+                        && (s.Status == SubmissionStatus.NotSubmitted || s.Status == SubmissionStatus.Draft))
+            .CountAsync();
+
+        // پیام‌های جدید
+        var messages = await db.Messages.IgnoreQueryFilters().AsNoTracking()
+            .Where(m => m.RecipientUserId == staff.UserId && !m.IsRead)
+            .OrderByDescending(m => m.CreatedAt).Take(6)
+            .Select(m => new MessageRow { Title = m.Title, Body = m.Body, LinkUrl = m.LinkUrl, CreatedAt = m.CreatedAt })
+            .ToListAsync();
+
+        // کلاس‌های من
+        var myClassrooms = await db.Classrooms.IgnoreQueryFilters().AsNoTracking()
+            .Where(c => classroomIds.Contains(c.Id) && c.IsActive && !c.IsDeleted)
+            .Select(c => new ClassroomRow { Id = c.Id, Name = c.Name, GradeLevel = c.GradeLevel })
+            .ToListAsync();
+
+        // کلاس‌های مجازی پیش‌رو/جریان من
+        var mySessions = await db.VirtualClassSessions.IgnoreQueryFilters().AsNoTracking()
+            .Where(v => v.TeacherStaffId == staff.Id && !v.IsDeleted
+                        && (v.Status == VirtualSessionStatus.Scheduled || v.Status == VirtualSessionStatus.WaitingForTeacher || v.Status == VirtualSessionStatus.Live))
+            .OrderBy(v => v.ScheduledStartUtc).Take(5)
+            .Select(v => new SessionRow
+            {
+                Id = v.Id, Title = v.Title ?? v.Classroom!.Name,
+                StartJalali = PersianDateHelper.ToJalaliDateTimeString(v.ScheduledStartUtc),
+                StatusFa = VirtualClassServer.ToFa(v.Status), Badge = VirtualClassServer.BadgeClass(v.Status),
+            }).ToListAsync();
+
+        // درخواست‌های جلسهٔ والد منتظر پاسخ
+        var pendingMeetings = await db.ParentMeetingRequests.IgnoreQueryFilters().AsNoTracking()
+            .Where(m => !m.IsDeleted && (m.TeacherStaffId == staff.Id || m.TeacherStaffId == null)
+                        && (m.Status == ParentMeetingStatus.Requested || m.Status == ParentMeetingStatus.UnderReview))
+            .CountAsync();
+
+        ViewData["TodaySlots"] = todaySlots;
+        ViewData["CurrentPeriod"] = currentPeriod;
+        ViewData["AttendanceNeeded"] = attendanceNeeded;
+        ViewData["MyHomeworks"] = myHomeworks;
+        ViewData["PendingGradingCount"] = pendingGradingCount;
+        ViewData["NotSubmittedCount"] = notSubmittedCount;
+        ViewData["Messages"] = messages;
+        ViewData["MyClassrooms"] = myClassrooms;
+        ViewData["MySessions"] = mySessions;
+        ViewData["PendingMeetings"] = pendingMeetings;
+        ViewData["TodayFa"] = PersianDateHelper.ToJalaliString(today);
+        return View();
+    }
+
+    // ===================== کلاس‌های من =====================
+
+    [HttpGet]
+    public async Task<IActionResult> Classes()
+    {
+        if (!IsStaffView()) return Forbid();
+        var staff = await MyStaffAsync();
+        if (staff is null) return RedirectToAction(nameof(Index));
+        var classroomIds = await MyClassroomIdsAsync(staff.Id);
+        var classrooms = await db.Classrooms.IgnoreQueryFilters().AsNoTracking()
+            .Where(c => classroomIds.Contains(c.Id) && c.IsActive && !c.IsDeleted)
+            .Select(c => new ClassroomRow { Id = c.Id, Name = c.Name, GradeLevel = c.GradeLevel })
+            .ToListAsync();
+        ViewData["Classrooms"] = classrooms;
+        return View();
+    }
+
+    /// <summary>صفحهٔ جامع کلاس: مشخصات، فهرست تصویری دانش‌آموزان و دسترسی ماژول‌ها.</summary>
+    [HttpGet]
+    public async Task<IActionResult> Class(Guid id)
+    {
+        if (!IsStaffView()) return Forbid();
+        var classroom = await db.Classrooms.IgnoreQueryFilters().AsNoTracking()
+            .Include(c => c.AcademicYear)
+            .FirstOrDefaultAsync(c => c.Id == id && !c.IsDeleted);
+        if (classroom is null) return NotFound();
+
+        var roster = await db.Students.IgnoreQueryFilters().AsNoTracking()
+            .Where(s => s.ClassroomId == id && s.Status == StudentStatus.Active && !s.IsDeleted)
+            .OrderBy(s => s.FileNumber)
+            .Select(s => new RosterRow
+            {
+                Id = s.Id, Name = s.FirstName + " " + s.LastName, FileNumber = s.FileNumber,
+                PhotoUrl = $"/Files/Photo?ownerType=Student&ownerId={s.Id}&thumb=true",
+            }).ToListAsync();
+
+        var classroomStr = id.ToString();
+        var homeworks = await db.Homeworks.IgnoreQueryFilters().AsNoTracking()
+            .Include(h => h.Subject)
+            .Where(h => !h.IsDeleted && h.Status != HomeworkStatus.Draft && h.ClassroomIdsCsv.Contains(classroomStr))
+            .OrderByDescending(h => h.CreatedAt).ToListAsync();
+
+        var exams = await db.Exams.IgnoreQueryFilters().AsNoTracking()
+            .Where(e => e.ClassroomId == id && !e.IsDeleted)
+            .OrderByDescending(e => e.Date).Take(6)
+            .Select(e => new ExamRow { Id = e.Id, Title = e.Title, Subject = e.Subject, DateJalali = PersianDateHelper.ToJalaliString(e.Date), MaxScore = e.MaxScore })
+            .ToListAsync();
+
+        ViewData["Classroom"] = classroom;
+        ViewData["Roster"] = roster;
+        ViewData["Homeworks"] = homeworks;
+        ViewData["Exams"] = exams;
+        return View();
+    }
+
+    // ===================== میز تصحیح تکالیف =====================
+
+    /// <summary>میز تصحیح: فهرست دانش‌آموزان + نمایش پاسخ + نمره/بازخورد (ثبت از طریق /Homework/Grade).</summary>
+    [HttpGet]
+    public async Task<IActionResult> Grading(Guid homeworkId, Guid? studentId)
+    {
+        if (!IsStaffView()) return Forbid();
+        var homework = await db.Homeworks.IgnoreQueryFilters().AsNoTracking()
+            .Include(h => h.Subject)
+            .FirstOrDefaultAsync(h => h.Id == homeworkId && !h.IsDeleted);
+        if (homework is null) return NotFound();
+
+        var submissions = await db.HomeworkSubmissions.IgnoreQueryFilters().AsNoTracking()
+            .Where(s => s.HomeworkId == homeworkId && !s.IsDeleted)
+            .OrderBy(s => s.Student.FileNumber)
+            .Select(s => new GradingRow
+            {
+                StudentId = s.StudentId,
+                StudentName = s.Student.FirstName + " " + s.Student.LastName,
+                FileNumber = s.Student.FileNumber,
+                PhotoUrl = $"/Files/Photo?ownerType=Student&ownerId={s.StudentId}&thumb=true",
+                Status = s.Status, StatusFa = HomeworkRules.ToFa(s.Status),
+                TextAnswer = s.TextAnswer ?? s.DraftAnswer,
+                SubmittedAtUtc = s.SubmittedAtUtc,
+                IsLate = s.IsLate,
+                Score = s.Score, Feedback = s.FeedbackPrivate,
+            }).ToListAsync();
+
+        var graded = submissions.Count(s => s.Status == SubmissionStatus.Graded || s.Status == SubmissionStatus.PublishedResult);
+        var selected = studentId is Guid sid
+            ? submissions.FirstOrDefault(s => s.StudentId == sid)
+            : submissions.FirstOrDefault(s => s.Score is null && s.Status is SubmissionStatus.Submitted or SubmissionStatus.Late or SubmissionStatus.UnderReview);
+
+        ViewData["Homework"] = homework;
+        ViewData["Submissions"] = submissions;
+        ViewData["Selected"] = selected;
+        ViewData["GradedCount"] = graded;
+        ViewData["TotalCount"] = submissions.Count;
+        return View();
+    }
+
+    // ===================== دفتر نمرات دیجیتال =====================
+
+    /// <summary>جدول یکپارچه: دانش‌آموزان (ردیف) × فعالیت‌های ارزیابی (ستون) + وزن‌دهی.</summary>
+    [HttpGet]
+    public async Task<IActionResult> Gradebook(Guid classroomId)
+    {
+        if (!IsStaffView()) return Forbid();
+        var classroom = await db.Classrooms.IgnoreQueryFilters().AsNoTracking()
+            .FirstOrDefaultAsync(c => c.Id == classroomId && !c.IsDeleted);
+        if (classroom is null) return NotFound();
+
+        var students = await db.Students.IgnoreQueryFilters().AsNoTracking()
+            .Where(s => s.ClassroomId == classroomId && s.Status == StudentStatus.Active && !s.IsDeleted)
+            .OrderBy(s => s.FileNumber)
+            .Select(s => new GradebookStudentRow { Id = s.Id, Name = s.FirstName + " " + s.LastName, FileNumber = s.FileNumber })
+            .ToListAsync();
+
+        // فعالیت‌ها: آزمون‌های کلاس + تکالیف کلاس
+        var examColumns = await db.Exams.IgnoreQueryFilters().AsNoTracking()
+            .Where(e => e.ClassroomId == classroomId && !e.IsDeleted)
+            .OrderBy(e => e.Date)
+            .Select(e => new ActivityColumn { Id = e.Id, Kind = "exam", Label = e.Title + " (" + e.Subject + ")", MaxScore = e.MaxScore })
+            .ToListAsync();
+        var classroomStr = classroomId.ToString();
+        var hwList = await db.Homeworks.IgnoreQueryFilters().AsNoTracking()
+            .Where(h => !h.IsDeleted && h.Status != HomeworkStatus.Draft && h.ClassroomIdsCsv.Contains(classroomStr))
+            .OrderBy(h => h.DueAtUtc)
+            .Select(h => new ActivityColumn { Id = h.Id, Kind = "homework", Label = h.Title, MaxScore = h.MaxScore })
+            .ToListAsync();
+        var columns = examColumns.Concat(hwList).ToList();
+
+        // نمرات: امتحان‌ها از Scores و تکالیف از HomeworkSubmissions
+        var examIds = examColumns.Select(c => c.Id).ToList();
+        var hwIds = hwList.Select(c => c.Id).ToList();
+        var studentIds = students.Select(s => s.Id).ToList();
+        var examScores = await db.Scores.IgnoreQueryFilters().AsNoTracking()
+            .Where(sc => examIds.Contains(sc.ExamId) && studentIds.Contains(sc.StudentId) && !sc.IsDeleted)
+            .Select(sc => new { sc.ExamId, sc.StudentId, sc.ScoreValue }).ToListAsync();
+        var hwScores = await db.HomeworkSubmissions.IgnoreQueryFilters().AsNoTracking()
+            .Where(s => hwIds.Contains(s.HomeworkId) && studentIds.Contains(s.StudentId) && !s.IsDeleted && s.Score != null)
+            .Select(s => new { s.HomeworkId, s.StudentId, Score = s.Score!.Value }).ToListAsync();
+
+        foreach (var st in students)
+            foreach (var col in columns)
+                st.Scores[col.Id] = col.Kind == "exam"
+                    ? examScores.FirstOrDefault(x => x.ExamId == col.Id && x.StudentId == st.Id)?.ScoreValue
+                    : hwScores.FirstOrDefault(x => x.HomeworkId == col.Id && x.StudentId == st.Id)?.Score;
+
+        var config = await db.GradebookConfigs.IgnoreQueryFilters().AsNoTracking()
+            .FirstOrDefaultAsync(g => g.ClassroomId == classroomId && !g.IsDeleted);
+        ViewData["Classroom"] = classroom;
+        ViewData["Students"] = students;
+        ViewData["Columns"] = columns;
+        ViewData["Config"] = config;
+        return View();
+    }
+
+    /// <summary>ذخیرهٔ یک نمره در دفتر نمرات (نمرهٔ آزمون یا تکلیف).</summary>
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> GradebookSave(Guid classroomId, string kind, Guid activityId, Guid studentId, decimal? score)
+    {
+        if (!IsStaffView()) return Forbid();
+        if (kind == "exam")
+        {
+            var scoreRow = await db.Scores.IgnoreQueryFilters()
+                .FirstOrDefaultAsync(sc => sc.ExamId == activityId && sc.StudentId == studentId && !sc.IsDeleted);
+            if (scoreRow is null && score is not null)
+            {
+                var exam = await db.Exams.IgnoreQueryFilters().FirstOrDefaultAsync(e => e.Id == activityId);
+                if (exam is null) return NotFound();
+                db.Scores.Add(new Score { SchoolId = exam.SchoolId, ExamId = activityId, StudentId = studentId, ScoreValue = score.Value, RecordedByUserId = UserId });
+            }
+            else if (scoreRow is not null)
+            {
+                scoreRow.ScoreValue = score ?? 0m;
+                scoreRow.RecordedByUserId = UserId;
+            }
+        }
+        else
+        {
+            var sub = await db.HomeworkSubmissions.IgnoreQueryFilters()
+                .FirstOrDefaultAsync(s => s.HomeworkId == activityId && s.StudentId == studentId && !s.IsDeleted);
+            if (sub is not null) sub.Score = score;
+        }
+        await db.SaveChangesAsync();
+        TempData["Success"] = "نمره ثبت شد.";
+        return RedirectToAction(nameof(Gradebook), new { classroomId });
+    }
+
+    /// <summary>ذخیرهٔ وزن‌دهی دفتر نمرات (درصد از ۱۰۰).</summary>
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> WeightSave(Guid classroomId, int homeworkWeight, int examWeight, int participationWeight, int continuousWeight)
+    {
+        if (!IsStaffView()) return Forbid();
+        var config = await db.GradebookConfigs.IgnoreQueryFilters()
+            .FirstOrDefaultAsync(g => g.ClassroomId == classroomId && !g.IsDeleted);
+        if (config is null)
+        {
+            config = new GradebookConfig { SchoolId = SchoolId!.Value, ClassroomId = classroomId };
+            db.GradebookConfigs.Add(config);
+        }
+        config.HomeworkWeight = Math.Clamp(homeworkWeight, 0, 100);
+        config.ExamWeight = Math.Clamp(examWeight, 0, 100);
+        config.ParticipationWeight = Math.Clamp(participationWeight, 0, 100);
+        config.ContinuousWeight = Math.Clamp(continuousWeight, 0, 100);
+        await db.SaveChangesAsync();
+        await auditService.LogAsync(nameof(GradebookConfig), classroomId.ToString(), AuditAction.Update,
+            summaryFa: "وزن‌دهی دفتر نمرات به‌روزرسانی شد.");
+        TempData["Success"] = "وزن‌دهی ذخیره شد.";
+        return RedirectToAction(nameof(Gradebook), new { classroomId });
+    }
+
+    // ===================== جلسات والد–معلم =====================
+
+    /// <summary>فهرست درخواست‌های جلسهٔ والدین برای پاسخ/پیگیری معلم.</summary>
+    [HttpGet]
+    public async Task<IActionResult> Meetings()
+    {
+        if (!IsStaffView()) return Forbid();
+        var staff = await MyStaffAsync();
+        Guid? staffIdFilter = staff?.Id;
+        var rawMeetings = await db.ParentMeetingRequests.IgnoreQueryFilters().AsNoTracking()
+            .Where(m => !m.IsDeleted && (staffIdFilter == null || m.TeacherStaffId == null || m.TeacherStaffId == staffIdFilter))
+            .OrderByDescending(m => m.RequestedAtUtc)
+            .Include(m => m.Student).Include(m => m.Guardian).Include(m => m.Subject)
+            .Take(50).ToListAsync();
+        // تصویر در حافظه (کوچک) — اجازهٔ الگوهای is و فراخوانی کمکی
+        var meetings = rawMeetings.Select(m => new MeetingRow
+        {
+            Id = m.Id,
+            StudentName = m.Student!.FirstName + " " + m.Student.LastName,
+            GuardianName = m.Guardian!.FirstName + " " + m.Guardian.LastName,
+            SubjectName = m.Subject != null ? m.Subject.Name : null,
+            Status = m.Status, StatusFa = ParentMeetingRequest.ToFa(m.Status), Badge = ParentMeetingRequest.BadgeClass(m.Status),
+            RequestedAtJalali = PersianDateHelper.ToJalaliDateTimeString(m.RequestedAtUtc),
+            ProposedSlots = m.ProposedSlotsFaCsv,
+            TeacherSlots = m.TeacherProposedSlotsFaCsv,
+            ParentNote = m.ParentNote, ResponseNote = m.ResponseNote,
+            ScheduledStartJalali = m.ScheduledStartUtc is DateTime s ? PersianDateHelper.ToJalaliDateTimeString(s) : null,
+        }).ToList();
+        ViewData["Meetings"] = meetings;
+        return View();
+    }
+
+    /// <summary>پاسخ معلم به درخواست جلسه: بررسی/پذیرش/زمان‌یابی مجدد/رد/انجام‌شده/لغو + زمان پیشنهادی.</summary>
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> MeetingRespond(Guid id, string action, string? note, string? teacherSlotsFa)
+    {
+        if (!IsStaffView()) return Forbid();
+        var meeting = await db.ParentMeetingRequests.IgnoreQueryFilters().FirstOrDefaultAsync(m => m.Id == id && !m.IsDeleted);
+        if (meeting is null) return NotFound();
+        var staff = await MyStaffAsync();
+
+        switch (action)
+        {
+            case "review":
+                meeting.Status = ParentMeetingStatus.UnderReview;
+                break;
+            case "accept":
+                meeting.Status = ParentMeetingStatus.Accepted;
+                // زمان‌بندی با اولین زمان پیشنهادی معلم یا والد
+                var acceptedSlot = FirstSlot(teacherSlotsFa) ?? FirstSlot(meeting.ProposedSlotsFaCsv);
+                if (acceptedSlot is DateTime slotUtc)
+                {
+                    meeting.ScheduledStartUtc = slotUtc;
+                    meeting.ScheduledEndUtc = slotUtc.AddHours(1);
+                    await UpsertMeetingCalendarEventAsync(meeting); // رویداد تقویم طرفین (بدون تکرار)
+                }
+                break;
+            case "reschedule":
+                meeting.Status = ParentMeetingStatus.Rescheduled;
+                if (!string.IsNullOrWhiteSpace(teacherSlotsFa))
+                    meeting.TeacherProposedSlotsFaCsv = teacherSlotsFa.Trim();
+                break;
+            case "reject":
+                meeting.Status = ParentMeetingStatus.Rejected;
+                break;
+            case "complete":
+                meeting.Status = ParentMeetingStatus.Completed;
+                meeting.CompletedAtUtc = DateTime.UtcNow;
+                break;
+            case "cancel":
+                meeting.Status = ParentMeetingStatus.Cancelled;
+                break;
+            default:
+                TempData["Error"] = "اقدام نامعتبر است.";
+                return RedirectToAction(nameof(Meetings));
+        }
+        meeting.ResponseNote = string.IsNullOrWhiteSpace(note) ? meeting.ResponseNote : note.Trim();
+        meeting.RespondedByUserId = UserId;
+        meeting.RespondedAtUtc = DateTime.UtcNow;
+        if (staff is not null) meeting.TeacherStaffId ??= staff.Id;
+        await db.SaveChangesAsync();
+        TempData["Success"] = "وضعیت درخواست جلسه به‌روزرسانی شد.";
+        return RedirectToAction(nameof(Meetings));
+    }
+
+    /// <summary>اولین زمان پیشنهادی معتبر («yyyy/MM/dd HH:mm» → UTC واقعی).</summary>
+    private static DateTime? FirstSlot(string? csv)
+    {
+        if (string.IsNullOrWhiteSpace(csv)) return null;
+        foreach (var raw in csv.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+        {
+            var part = raw.Split(';', StringSplitOptions.TrimEntries).FirstOrDefault();
+            if (string.IsNullOrWhiteSpace(part)) continue;
+            if (DateTime.TryParse(part.Replace(" ", "T"), out var local))
+                return PersianDateHelper.LocalToUtc(DateTime.SpecifyKind(local, DateTimeKind.Unspecified));
+        }
+        return null;
+    }
+
+    /// <summary>رویداد تقویم جلسهٔ تأییدشده برای والد و معلم — Dedupe با (Source,SourceId).</summary>
+    private async Task UpsertMeetingCalendarEventAsync(ParentMeetingRequest meeting)
+    {
+        if (meeting.ScheduledStartUtc is not DateTime start) return;
+        var sid = meeting.StudentId.ToString();
+        var existing = await db.SchoolCalendarEvents.IgnoreQueryFilters()
+            .FirstOrDefaultAsync(e => e.Source == CalendarEventSource.ParentMeeting && e.SourceId == meeting.StudentId && !e.IsDeleted);
+        var title = $"جلسه والد–معلم: {meeting.Student!.FirstName} {meeting.Student.LastName}";
+        if (existing is null)
+        {
+            db.SchoolCalendarEvents.Add(new SchoolCalendarEvent
+            {
+                SchoolId = meeting.SchoolId,
+                Title = title,
+                Category = CalendarEventCategory.ParentMeeting,
+                StartUtc = start,
+                EndUtc = meeting.ScheduledEndUtc,
+                Location = "مدرسه",
+                Source = CalendarEventSource.ParentMeeting,
+                SourceId = meeting.StudentId,
+                AudienceCsv = "Parent,Teacher",
+                Status = CalendarEventStatus.Planned,
+            });
+        }
+        else
+        {
+            existing.Title = title;
+            existing.StartUtc = start;
+            existing.EndUtc = meeting.ScheduledEndUtc;
+        }
+        await db.SaveChangesAsync();
+    }
+
+    public sealed class GradingRow
+    {
+        public Guid StudentId { get; set; }
+        public string StudentName { get; set; } = string.Empty;
+        public string FileNumber { get; set; } = string.Empty;
+        public string PhotoUrl { get; set; } = string.Empty;
+        public SubmissionStatus Status { get; set; }
+        public string StatusFa { get; set; } = string.Empty;
+        public string? TextAnswer { get; set; }
+        public DateTime? SubmittedAtUtc { get; set; }
+        public bool IsLate { get; set; }
+        public decimal? Score { get; set; }
+        public string? Feedback { get; set; }
+    }
+
+    public sealed class GradebookStudentRow
+    {
+        public Guid Id { get; set; }
+        public string Name { get; set; } = string.Empty;
+        public string FileNumber { get; set; } = string.Empty;
+        public Dictionary<Guid, decimal?> Scores { get; } = new();
+    }
+
+    public sealed class ActivityColumn
+    {
+        public Guid Id { get; set; }
+        public string Kind { get; set; } = string.Empty;
+        public string Label { get; set; } = string.Empty;
+        public decimal MaxScore { get; set; }
+    }
+
+    public sealed class MeetingRow
+    {
+        public Guid Id { get; set; }
+        public string StudentName { get; set; } = string.Empty;
+        public string GuardianName { get; set; } = string.Empty;
+        public string? SubjectName { get; set; }
+        public ParentMeetingStatus Status { get; set; }
+        public string StatusFa { get; set; } = string.Empty;
+        public string Badge { get; set; } = string.Empty;
+        public string RequestedAtJalali { get; set; } = string.Empty;
+        public string? ProposedSlots { get; set; }
+        public string? TeacherSlots { get; set; }
+        public string? ParentNote { get; set; }
+        public string? ResponseNote { get; set; }
+        public string? ScheduledStartJalali { get; set; }
+    }
+
+    public sealed class TodaySlot
+    {
+        public int Period { get; set; }
+        public string Subject { get; set; } = string.Empty;
+        public string Classroom { get; set; } = string.Empty;
+        public Guid ClassroomId { get; set; }
+    }
+
+    public sealed class AttendanceNeedRow
+    {
+        public string Classroom { get; set; } = string.Empty;
+        public Guid ClassroomId { get; set; }
+    }
+
+    public sealed class MessageRow
+    {
+        public string Title { get; set; } = string.Empty;
+        public string Body { get; set; } = string.Empty;
+        public string? LinkUrl { get; set; }
+        public DateTime CreatedAt { get; set; }
+    }
+
+    public sealed class ClassroomRow
+    {
+        public Guid Id { get; set; }
+        public string Name { get; set; } = string.Empty;
+        public int GradeLevel { get; set; }
+    }
+
+    public sealed class SessionRow
+    {
+        public Guid Id { get; set; }
+        public string Title { get; set; } = string.Empty;
+        public string StartJalali { get; set; } = string.Empty;
+        public string StatusFa { get; set; } = string.Empty;
+        public string Badge { get; set; } = string.Empty;
+    }
+
+    public sealed class RosterRow
+    {
+        public Guid Id { get; set; }
+        public string Name { get; set; } = string.Empty;
+        public string FileNumber { get; set; } = string.Empty;
+        public string PhotoUrl { get; set; } = string.Empty;
+    }
+
+    public sealed class ExamRow
+    {
+        public Guid Id { get; set; }
+        public string Title { get; set; } = string.Empty;
+        public string Subject { get; set; } = string.Empty;
+        public string DateJalali { get; set; } = string.Empty;
+        public decimal MaxScore { get; set; }
+    }
+}

@@ -27,6 +27,9 @@ public class AttendanceRowViewModel
     public AttendanceStatus Status { get; set; } = AttendanceStatus.Present;
     public string? Note { get; set; }
     public bool HasRecord { get; set; }
+
+    /// <summary>تصویر دانش‌آموز برای حضور و غیاب سریع (Phase 3.2 §5).</summary>
+    public string PhotoUrl => $"/Files/Photo?ownerType=Student&ownerId={StudentId}&thumb=true";
 }
 
 /// <summary>فرم POST ثبت دسته‌جمعی حضور.</summary>

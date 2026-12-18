@@ -120,6 +120,162 @@ public class StudentPortalController(SchoolYarDbContext db) : Controller
         return View();
     }
 
+    // ===================== Phase 3.2 §4: کلاس‌های من و صفحهٔ اختصاصی درس =====================
+
+    /// <summary>کارت درس‌ها از برنامهٔ هفتگی: معلم، جلسهٔ بعد، تکالیف باز، محتوای جدید.</summary>
+    [HttpGet]
+    public async Task<IActionResult> Classes()
+    {
+        var student = await MyStudentAsync();
+        if (student is null) return View("NoProfile");
+        if (student.ClassroomId is not Guid cid) return View();
+
+        var slots = await db.ScheduleSlots.IgnoreQueryFilters().AsNoTracking()
+            .Where(s => s.ClassroomId == cid && !s.IsDeleted)
+            .Select(s => new { s.DayOfWeek, s.PeriodIndex, s.SubjectId, SubjectName = s.Subject!.Name, Teacher = s.TeacherStaff == null ? null : s.TeacherStaff.FirstName + " " + s.TeacherStaff.LastName })
+            .ToListAsync();
+        var todayEngineDay = ((int)PersianDateHelper.TodayInTimeZone().DayOfWeek + 1) % 7;
+
+        var subjectIds = slots.Select(s => s.SubjectId).Distinct().ToList();
+        var hwOpen = await db.HomeworkSubmissions.IgnoreQueryFilters().AsNoTracking()
+            .Where(s => s.StudentId == student.Id && (s.Status == SubmissionStatus.NotSubmitted || s.Status == SubmissionStatus.Draft))
+            .Select(s => s.HomeworkId).ToListAsync();
+        var publishedHw = await db.Homeworks.IgnoreQueryFilters().AsNoTracking()
+            .Where(h => !h.IsDeleted && subjectIds.Contains(h.SubjectId)
+                        && (h.Status == HomeworkStatus.Published || h.Status == HomeworkStatus.Closed))
+            .Select(h => new { h.Id, h.SubjectId }).ToListAsync();
+
+        var rows = slots.GroupBy(s => s.SubjectId).Select(g =>
+        {
+            var subjectId = g.Key;
+            var next = g.Where(s => s.DayOfWeek > todayEngineDay || (s.DayOfWeek == todayEngineDay && s.PeriodIndex > CurrentPeriodNow()))
+                       .OrderBy(s => s.DayOfWeek).ThenBy(s => s.PeriodIndex).FirstOrDefault();
+            var openCount = publishedHw.Count(h => h.SubjectId == subjectId && hwOpen.Contains(h.Id));
+            var newContent = db.LearningContents.IgnoreQueryFilters().Count(c => !c.IsDeleted && c.SubjectId == subjectId && c.Status == LearningContentStatus.Published);
+            return new SubjectCardRow
+            {
+                SubjectId = subjectId,
+                SubjectName = g.First().SubjectName,
+                Teacher = g.First().Teacher,
+                WeeklyHours = g.Count(),
+                NextSession = next is null ? null : $"{PersianDateHelper.DayOfWeekFa((DayOfWeek)((next.DayOfWeek + 6) % 7))} — زنگ {next.PeriodIndex}",
+                OpenHomeworks = openCount,
+                NewContents = newContent,
+            };
+        }).OrderBy(r => r.SubjectName).ToList();
+
+        ViewData["Subjects"] = rows;
+        return View();
+    }
+
+    private static int CurrentPeriodNow()
+    {
+        var local = PersianDateHelper.UtcToLocal(DateTime.UtcNow);
+        return local.Hour >= 7 && local.Hour < 18 ? Math.Clamp(((local.Hour - 7) * 60 + local.Minute) / 90 + 1, 1, 8) : 99;
+    }
+
+    /// <summary>دانش‌آموز متعلق به کاربر وارد‌شده (از لینک Student.UserId).</summary>
+    private async Task<Student?> MyStudentAsync()
+    {
+        var uid = UserId;
+        return uid is null ? null : await db.Students.IgnoreQueryFilters().AsNoTracking()
+            .FirstOrDefaultAsync(s => s.UserId == uid && !s.IsDeleted);
+    }
+
+    /// <summary>صفحهٔ اختصاصی درس — تب‌ها با دادهٔ واقعی یا وضعیت خالی.</summary>
+    [HttpGet]
+    public async Task<IActionResult> Subject(Guid id, string tab = "overview")
+    {
+        var student = await MyStudentAsync();
+        if (student is null) return View("NoProfile");
+        var subject = await db.Subjects.IgnoreQueryFilters().AsNoTracking()
+            .FirstOrDefaultAsync(s => s.Id == id && !s.IsDeleted);
+        if (subject is null) return NotFound();
+
+        ViewData["Subject"] = subject;
+        ViewData["Tab"] = tab;
+        var cid = student.ClassroomId;
+
+        if (cid is Guid classroomId)
+        {
+            ViewData["Slots"] = await db.ScheduleSlots.IgnoreQueryFilters().AsNoTracking()
+                .Where(s => s.ClassroomId == classroomId && s.SubjectId == id && !s.IsDeleted)
+                .OrderBy(s => s.DayOfWeek).ThenBy(s => s.PeriodIndex)
+                .Select(s => new { s.DayOfWeek, s.PeriodIndex, Teacher = s.TeacherStaff == null ? null : s.TeacherStaff.FirstName + " " + s.TeacherStaff.LastName })
+                .ToListAsync();
+            ViewData["VirtualSessions"] = await db.VirtualClassSessions.IgnoreQueryFilters().AsNoTracking()
+                .Where(v => v.ClassroomId == classroomId && v.SubjectId == id && !v.IsDeleted
+                            && v.Status != VirtualSessionStatus.Ended && v.Status != VirtualSessionStatus.Cancelled)
+                .OrderBy(v => v.ScheduledStartUtc).Take(5)
+                .Select(v => new { v.Id, v.Title, v.ScheduledStartUtc, StatusFa = VirtualClassServer.ToFa(v.Status), Badge = VirtualClassServer.BadgeClass(v.Status) })
+                .ToListAsync();
+        }
+
+        var subjectName = subject.Name;
+        ViewData["Homeworks"] = await (from hw in db.Homeworks.IgnoreQueryFilters().AsNoTracking()
+                                       join sub in db.HomeworkSubmissions.IgnoreQueryFilters().AsNoTracking()
+                                           on hw.Id equals sub.HomeworkId into subs
+                                       from sub in subs.DefaultIfEmpty()
+                                       where hw.SubjectId == id && !hw.IsDeleted
+                                             && hw.Status != HomeworkStatus.Draft && hw.Status != HomeworkStatus.Scheduled
+                                             && (sub == null || sub.StudentId == student.Id)
+                                       orderby hw.DueAtUtc
+                                       select new SubjectHomeworkRow
+                                       {
+                                           Id = hw.Id, Title = hw.Title,
+                                           DueAtJalali = hw.DueAtUtc.HasValue ? PersianDateHelper.ToJalaliDateTimeString(hw.DueAtUtc.Value) : "—",
+                                           Status = sub == null ? SubmissionStatus.NotSubmitted : sub.Status,
+                                           StatusFa = sub == null ? HomeworkRules.ToFa(SubmissionStatus.NotSubmitted) : HomeworkRules.ToFa(sub.Status),
+                                           Score = sub != null && sub.Status == SubmissionStatus.PublishedResult ? sub.Score : null,
+                                       }).Take(15).ToListAsync();
+
+        ViewData["Contents"] = await db.LearningContents.IgnoreQueryFilters().AsNoTracking()
+            .Where(c => c.SubjectId == id && !c.IsDeleted && c.Status == LearningContentStatus.Published
+                        && (c.AccessEndsAtUtc == null || c.AccessEndsAtUtc > DateTime.UtcNow))
+            .OrderBy(c => c.OrderIndex).Take(20)
+            .Select(c => new { c.Title, c.Chapter, c.Description, c.MaterialLinksCsv, c.SessionNumber })
+            .ToListAsync();
+
+        ViewData["Exams"] = await db.Exams.IgnoreQueryFilters().AsNoTracking()
+            .Where(e => e.Subject == subjectName && !e.IsDeleted && (cid == null || e.ClassroomId == cid))
+            .OrderByDescending(e => e.Date).Take(6)
+            .Select(e => new { e.Title, DateJalali = PersianDateHelper.ToJalaliString(e.Date), e.MaxScore })
+            .ToListAsync();
+
+        ViewData["Grades"] = await (from sc in db.Scores.IgnoreQueryFilters().AsNoTracking()
+                                    join e in db.Exams.IgnoreQueryFilters().AsNoTracking() on sc.ExamId equals e.Id
+                                    where sc.StudentId == student.Id && e.Subject == subjectName && !e.IsDeleted
+                                    select new { e.Title, sc.ScoreValue, e.MaxScore }).Take(10).ToListAsync();
+
+        ViewData["Feedback"] = await (from sub in db.HomeworkSubmissions.IgnoreQueryFilters().AsNoTracking()
+                                      join hw in db.Homeworks.IgnoreQueryFilters().AsNoTracking() on sub.HomeworkId equals hw.Id
+                                      where sub.StudentId == student.Id && hw.SubjectId == id
+                                            && sub.Status == SubmissionStatus.PublishedResult && !hw.IsDeleted
+                                      select new { hw.Title, sub.Score, hw.MaxScore, sub.FeedbackPrivate }).Take(6).ToListAsync();
+        return View();
+    }
+
+    public sealed class SubjectCardRow
+    {
+        public Guid SubjectId { get; set; }
+        public string SubjectName { get; set; } = string.Empty;
+        public string? Teacher { get; set; }
+        public int WeeklyHours { get; set; }
+        public string? NextSession { get; set; }
+        public int OpenHomeworks { get; set; }
+        public int NewContents { get; set; }
+    }
+
+    public sealed class SubjectHomeworkRow
+    {
+        public Guid Id { get; set; }
+        public string Title { get; set; } = string.Empty;
+        public string DueAtJalali { get; set; } = string.Empty;
+        public SubmissionStatus Status { get; set; }
+        public string StatusFa { get; set; } = string.Empty;
+        public decimal? Score { get; set; }
+    }
+
     public sealed class SlotRow { public int PeriodIndex { get; set; } public string Subject { get; set; } = string.Empty; public string? Teacher { get; set; } }
     public sealed class HomeworkRow { public Guid Id { get; set; } public string Title { get; set; } = string.Empty; public string Subject { get; set; } = string.Empty; public DateTime? DueAtUtc { get; set; } public SubmissionStatus Status { get; set; } public string StatusFa { get; set; } = string.Empty; public decimal? Score { get; set; } }
     public sealed class AnnouncementRow { public string Title { get; set; } = string.Empty; public string Body { get; set; } = string.Empty; public DateTime CreatedAt { get; set; } public string? LinkUrl { get; set; } public string TypeFa { get; set; } = string.Empty; }
@@ -208,7 +364,7 @@ public class StudentPortalController(SchoolYarDbContext db) : Controller
     [HttpPost]
     [ValidateAntiForgeryToken]
     [RequestSizeLimit(16 * 1024 * 1024)]
-    public async Task<IActionResult> SubmitHomework(Guid id, string? textAnswer, IFormFile? attachment, bool isDraft)
+    public async Task<IActionResult> SubmitHomework(Guid id, string? textAnswer, IFormFile? attachment, IFormFile[]? attachments, bool isDraft)
     {
         var uid = UserId;
         var student = uid is null ? null : await db.Students.FirstOrDefaultAsync(s => s.UserId == uid);
@@ -254,7 +410,11 @@ public class StudentPortalController(SchoolYarDbContext db) : Controller
             });
         }
 
-        if (attachment is { Length: > 0 } file)
+        // پیوست‌ها: تک‌فایل (سازگار با فرم قبلی) + چندفایل (Phase 3.2 §4)
+        var allFiles = new List<IFormFile>();
+        if (attachment is { Length: > 0 } single) allFiles.Add(single);
+        if (attachments is not null) allFiles.AddRange(attachments.Where(a => a.Length > 0));
+        foreach (var file in allFiles.Take(5))
         {
             if (!DocumentRules.IsExtensionAllowed(file.FileName))
             { TempData["Error"] = "پسوند فایل پیوست مجاز نیست."; return RedirectToAction(nameof(HomeworkDetails), new { id }); }

@@ -40,7 +40,8 @@ public sealed record PersianReportInput(
     ReportTable? Table,
     string? QrPayload,
     string? SignatureLineFa,
-    List<string>? FooterNotes);
+    List<string>? FooterNotes,
+    byte[]? PhotoBytes = null);
 
 /// <summary>
 /// تولیدکنندهٔ سند رسمی فارسی (QuestPDF + فونت Vazirmatn Embed شده).
@@ -150,6 +151,9 @@ public sealed class PdfReportService : IPdfReportService
     {
         c.Column(col =>
         {
+            // تصویر دانش‌آموز/سند (Phase 3.2 §2) — در صورت وجود بالای عنوان
+            if (input.PhotoBytes is { Length: > 0 } docPhoto)
+                col.Item().AlignCenter().Width(84).Height(84).Padding(2).Image(docPhoto).FitArea();
             col.Item().Background("#eef4f8").Padding(6).AlignCenter()
                 .Text(input.TitleFa).Bold().FontSize(baseSize + 5).FontColor("#0f4c81");
             if (!string.IsNullOrWhiteSpace(input.SubtitleFa))

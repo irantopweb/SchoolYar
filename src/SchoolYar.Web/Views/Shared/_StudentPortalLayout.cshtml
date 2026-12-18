@@ -1,0 +1,61 @@
+@using SchoolYar.Domain.Security
+@{
+    var activeRole = User.FindFirst("active_role")?.Value ?? "";
+    var fullName = User.FindFirst("full_name")?.Value ?? User.Identity?.Name ?? "";
+    var schoolName = User.FindFirst("school_name")?.Value ?? "مدرسه‌یار";
+}
+<!DOCTYPE html>
+<html lang="fa" dir="rtl" data-bs-theme="light">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>@ViewData["Title"] — پنل دانش‌آموز | @schoolName</title>
+    <link rel="stylesheet" href="~/lib/bootstrap/css/bootstrap.rtl.min.css" />
+    <link rel="stylesheet" href="~/lib/bootstrap-icons/bootstrap-icons.min.css" />
+    <link rel="stylesheet" href="~/css/site.css" asp-append-version="true" />
+    <link rel="stylesheet" href="~/css/portals.css" asp-append-version="true" />
+</head>
+<body class="portal-student">
+    <header class="portal-topbar student-topbar">
+        <div class="container-fluid d-flex flex-wrap gap-2 align-items-center py-2">
+            <a class="portal-brand" href="/StudentPortal">
+                <i class="bi bi-stars"></i> <span>پنل دانش‌آموز</span>
+            </a>
+            <nav class="portal-nav d-none d-md-flex">
+                <a href="/StudentPortal"><i class="bi bi-house-heart"></i> داشبورد</a>
+                <a href="/StudentPortal/Classes"><i class="bi bi-book"></i> کلاس‌های من</a>
+                <a href="/StudentPortal/Homework"><i class="bi bi-journal-text"></i> تکالیف</a>
+                <a href="/SchoolCalendar"><i class="bi bi-calendar-event"></i> تقویم</a>
+            </nav>
+            <div class="ms-auto d-flex align-items-center gap-2">
+                <span class="student-name d-none d-lg-inline">@fullName</span>
+                <a href="/Account/Profile" class="btn btn-sm btn-outline-light" title="پروفایل"><i class="bi bi-person-gear"></i></a>
+                <form method="post" action="/Account/Logout" class="d-inline">
+                    @Html.AntiForgeryToken()
+                    <button class="btn btn-sm btn-outline-light" title="خروج"><i class="bi bi-box-arrow-right"></i></button>
+                </form>
+            </div>
+        </div>
+    </header>
+    <main class="portal-main container-fluid py-3 pb-5 pb-md-3">
+        @if (TempData["Success"] is string ok)
+        {
+            <div class="alert alert-success alert-dismissible py-2">@ok<button type="button" class="btn-close" data-bs-dismiss="alert"></button></div>
+        }
+        @if (TempData["Error"] is string err)
+        {
+            <div class="alert alert-danger alert-dismissible py-2">@err<button type="button" class="btn-close" data-bs-dismiss="alert"></button></div>
+        }
+        @RenderBody()
+    </main>
+    <!-- Bottom Navigation موبایل (طراحی Mobile First) -->
+    <nav class="student-bottom-nav d-md-none">
+        <a href="/StudentPortal"><i class="bi bi-house-heart"></i><span>داشبورد</span></a>
+        <a href="/StudentPortal/Classes"><i class="bi bi-book"></i><span>کلاس‌ها</span></a>
+        <a href="/StudentPortal/Homework"><i class="bi bi-journal-text"></i><span>تکالیف</span></a>
+        <a href="/SchoolCalendar"><i class="bi bi-calendar-event"></i><span>تقویم</span></a>
+    </nav>
+    <script src="~/lib/bootstrap/js/bootstrap.bundle.min.js"></script>
+    @await RenderSectionAsync("Scripts", required: false)
+</body>
+</html>

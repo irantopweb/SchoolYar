@@ -1,0 +1,36 @@
+@{
+    ViewData["Title"] = "حساب‌های نمایشی (فقط Development)";
+    var accounts = ViewData["Accounts"] as List<SchoolYar.Web.Controllers.DevelopmentController.DemoAccountRow> ?? [];
+}
+<div class="alert alert-warning small">
+    <i class="bi bi-exclamation-triangle"></i>
+    این ابزار <strong>فقط در محیط Development</strong> و برای بررسی دستی نقش‌هاست.
+    ورود آزمایشی کنترل‌شده به حساب‌های نمایشیِ seed شده — بدون Backdoor و بدون دسترسی به حساب کاربران واقعی.
+    در Production این مسیر کاملاً غیرفعال است.
+</div>
+<div class="row g-3">
+    @foreach (var a in accounts)
+    {
+        <div class="col-md-6">
+            <div class="card-sy p-3 h-100 d-flex flex-column">
+                <div class="d-flex align-items-center gap-2 mb-2">
+                    <i class="bi bi-person-circle fs-4 text-primary"></i>
+                    <div>
+                        <div class="fw-bold">@a.UserName</div>
+                        <span class="badge text-bg-light">@a.RoleFa</span>
+                    </div>
+                </div>
+                <p class="small text-muted flex-grow-1">@a.Description</p>
+                <form method="post" action="/Development/DemoAccounts/Login">
+                    @Html.AntiForgeryToken()
+                    <input type="hidden" name="userName" value="@a.UserName" />
+                    <button class="btn btn-primary btn-sm w-100"><i class="bi bi-box-arrow-in-left"></i> ورود آزمایشی به این حساب</button>
+                </form>
+            </div>
+        </div>
+    }
+</div>
+@if (accounts.Count == 0)
+{
+    <div class="card-sy"><div class="empty-state">حساب نمایشی پیدا نشد — داده‌های Demo را Seed کنید.</div></div>
+}
