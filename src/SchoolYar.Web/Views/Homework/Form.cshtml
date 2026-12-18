@@ -1,0 +1,98 @@
+@model SchoolYar.Web.Controllers.HomeworkController.HomeworkForm
+@using SchoolYar.Domain.Entities
+@{
+    ViewData["Title"] = "تعریف تکلیف";
+    var subjects = ViewData["Subjects"] as List<dynamic>;
+    var classrooms = ViewData["Classrooms"] as List<dynamic>;
+}
+
+<form method="post" action="/Homework/Create">
+    @Html.AntiForgeryToken()
+    <div class="card-sy p-3 mb-3">
+        <div class="row g-3">
+            <div class="col-md-8">
+                <label class="form-label">عنوان تکلیف <span class="text-danger">*</span></label>
+                <input type="text" name="Title" class="form-control" value="@Model.Title" required />
+            </div>
+            <div class="col-md-4">
+                <label class="form-label">درس <span class="text-danger">*</span></label>
+                <select name="SubjectId" class="form-select" required>
+                    <option value="">— انتخاب درس —</option>
+                    @foreach (dynamic s in subjects ?? [])
+                    {
+                        <option value="@s.Id">@s.Name</option>
+                    }
+                </select>
+            </div>
+            <div class="col-12">
+                <label class="form-label">شرح تکلیف</label>
+                <textarea name="Description" class="form-control" rows="4">@Model.Description</textarea>
+            </div>
+            <div class="col-12">
+                <label class="form-label">کلاس‌های مجاز <span class="text-danger">*</span></label>
+                <div class="row">
+                    @foreach (dynamic c in classrooms ?? [])
+                    {
+                        <div class="col-md-3 col-6">
+                            <div class="form-check">
+                                <input class="form-check-input" type="checkbox" name="ClassroomIds" value="@c.Id" id="hw-class-@c.Id" />
+                                <label class="form-check-label" for="hw-class-@c.Id">@c.Name</label>
+                            </div>
+                        </div>
+                    }
+                </div>
+            </div>
+            <div class="col-md-3">
+                <label class="form-label">مهلت تحویل (شمسی)</label>
+                <input type="text" name="DueAtLocal" class="form-control persian-date" placeholder="۱۴۰۵/۰۹/۲۵" />
+            </div>
+            <div class="col-md-3">
+                <label class="form-label">نمره کامل</label>
+                <input type="number" name="MaxScore" class="form-control" value="@Model.MaxScore" min="1" max="100" />
+            </div>
+            <div class="col-md-3">
+                <label class="form-label">نوع پاسخ</label>
+                <select name="ResponseKind" class="form-select">
+                    @foreach (HomeworkResponseKind k in Enum.GetValues<HomeworkResponseKind>())
+                    {
+                        <option value="@k">@HomeworkRules.ToFa(k)</option>
+                    }
+                </select>
+            </div>
+            <div class="col-md-3 d-flex align-items-end gap-3">
+                <div class="form-check">
+                    <input class="form-check-input" type="checkbox" name="AllowLateSubmission" value="true" checked="@Model.AllowLateSubmission" />
+                    <label class="form-check-label small">تحویل با تأخیر مجاز</label>
+                </div>
+                <div class="form-check">
+                    <input class="form-check-input" type="checkbox" name="AllowResubmission" value="true" checked="@Model.AllowResubmission" />
+                    <label class="form-check-label small">ارسال مجدد مجاز</label>
+                </div>
+            </div>
+            <div class="col-12">
+                <label class="form-label">معیارهای ارزیابی</label>
+                <textarea name="Rubric" class="form-control" rows="2">@Model.Rubric</textarea>
+            </div>
+            <div class="col-12">
+                <label class="form-label">لینک منابع (هر خط یک لینک)</label>
+                <textarea name="ResourceLinks" class="form-control" rows="2">@Model.ResourceLinks</textarea>
+            </div>
+        </div>
+    </div>
+    <div class="card-sy p-3">
+        <button type="submit" class="btn btn-primary"><i class="bi bi-check-lg"></i> ایجاد تکلیف</button>
+        <a href="/Homework" class="btn btn-outline-secondary">انصراف</a>
+        <span class="text-muted small ms-2">تکلیف در وضعیت «پیش‌نویس» ایجاد می‌شود؛ سپس از صفحهٔ جزئیات منتشر کنید.</span>
+    </div>
+</form>
+
+@section Scripts {
+    <script>
+        // تاریخ شمسی: تبدیل ورودی کاربر به فرمت پذیرفته‌شدهٔ سرور
+        document.querySelectorAll('.persian-date').forEach(el => {
+            if (window.persianDatepicker) {
+                window.persianDatepicker(el, { format: 'YYYY/MM/DD', selector: true });
+            }
+        });
+    </script>
+}

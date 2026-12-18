@@ -1,0 +1,95 @@
+@model List<SchoolYar.Web.Controllers.HomeworkController.SubmissionRow>
+@using SchoolYar.Domain.Entities
+@{
+    var hw = ViewData["Homework"] as Homework;
+    ViewData["Title"] = "تصحیح تکلیف";
+    if (hw is not null) ViewData["PageDescription"] = hw.Title;
+}
+
+@if (hw is not null)
+{
+    <div class="card-sy p-3 mb-3">
+        <div class="d-flex flex-wrap gap-3 align-items-center">
+            <div><strong>@hw.Title</strong> <span class="text-muted small">— @hw.Subject?.Name</span></div>
+            <span class="badge @HomeworkRules.BadgeClass(hw.Status)">@HomeworkRules.ToFa(hw.Status)</span>
+            <span class="small text-muted">مهلت: @(hw.DueAtUtc?.ToString("yyyy/MM/dd HH:mm") ?? "—")</span>
+            <span class="small text-muted">تحویل‌شده: @ViewData["SubmittedCount"] / @Model.Count — تصحیح‌شده: @ViewData["GradedCount"]</span>
+            @if (hw.Status == HomeworkStatus.Draft || hw.Status == HomeworkStatus.Scheduled)
+            {
+                <form method="post" action="/Homework/SetStatus/@hw.Id" class="d-inline">
+                    @Html.AntiForgeryToken()
+                    <input type="hidden" name="target" value="Published" />
+                    <button class="btn btn-success btn-sm"><i class="bi bi-send"></i> انتشار برای دانش‌آموزان</button>
+                </form>
+            }
+            else if (hw.Status == HomeworkStatus.Published)
+            {
+                <form method="post" action="/Homework/SetStatus/@hw.Id" class="d-inline">
+                    @Html.AntiForgeryToken()
+                    <input type="hidden" name="target" value="Closed" />
+                    <button class="btn btn-outline-secondary btn-sm">بستن تکلیف</button>
+                </form>
+            }
+            <a href="/Homework" class="btn btn-outline-secondary btn-sm">بازگشت</a>
+        </div>
+    </div>
+
+    <div class="card-sy">
+        <div class="table-responsive">
+            <table class="table table-hover align-middle mb-0">
+                <thead>
+                    <tr><th></th><th>دانش‌آموز</th><th>وضعیت</th><th>پاسخ</th><th>نمره / بازخورد</th><th>عملیات</th></tr>
+                </thead>
+                <tbody>
+                    @foreach (var row in Model)
+                    {
+                        <tr>
+                            <td><img src="@row.PhotoUrl" alt="" class="rounded" style="width:34px;height:34px;object-fit:cover" onerror="this.style.display='none'" /></td>
+                            <td>@row.StudentName</td>
+                            <td>
+                                <span class="badge @HomeworkRules.BadgeClass(row.Status)">@row.StatusFa</span>
+                                @if (row.IsLate) { <span class="badge status-danger">تأخیر</span> }
+                            </td>
+                            <td style="max-width:260px">
+                                @if (!string.IsNullOrWhiteSpace(row.TextAnswer))
+                                {
+                                    <details><summary class="small">مشاهده</summary><div class="small mt-1" style="white-space:pre-wrap">@row.TextAnswer</div></details>
+                                }
+                                else { <span class="text-muted small">—</span> }
+                            </td>
+                            <td style="min-width:230px">
+                                <form method="post" action="/Homework/Grade/@hw.Id" class="d-flex gap-1">
+                                    @Html.AntiForgeryToken()
+                                    <input type="hidden" name="studentId" value="@row.StudentId" />
+                                    <input type="number" name="score" class="form-control form-control-sm" style="width:80px"
+                                           value="@(row.Score?.ToString("0.##"))" min="0" max="@hw.MaxScore" step="0.25" placeholder="نمره" />
+                                    <input type="text" name="feedback" class="form-control form-control-sm" value="@row.Feedback" placeholder="بازخورد" />
+                                    <button class="btn btn-sm btn-outline-primary text-nowrap">ثبت</button>
+                                </form>
+                            </td>
+                            <td style="min-width:180px">
+                                <form method="post" action="/Homework/RequestRevision/@hw.Id" class="d-flex gap-1">
+                                    @Html.AntiForgeryToken()
+                                    <input type="hidden" name="submissionId" value="@row.StudentId" />
+                                    <input type="text" name="reason" class="form-control form-control-sm" placeholder="دلیل اصلاح" />
+                                    <button class="btn btn-sm btn-outline-warning text-nowrap">درخواست اصلاح</button>
+                                </form>
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+        <div class="p-3 border-top">
+            <form method="post" action="/Homework/PublishResults/@hw.Id" class="d-flex gap-2">
+                @Html.AntiForgeryToken()
+                <input type="text" name="publicFeedback" class="form-control form-control-sm" value="@hw.PublicFeedback" placeholder="بازخورد عمومی کلاس (اختیاری)" />
+                <button class="btn btn-success btn-sm text-nowrap"><i class="bi bi-megaphone"></i> انتشار نتایج</button>
+            </form>
+            @if (hw.Status != HomeworkStatus.Published)
+            {
+                <span class="text-muted small mt-1 d-block">برای انتشار، تکلیف باید ابتدا منتشر شود.</span>
+            }
+        </div>
+    </div>
+}

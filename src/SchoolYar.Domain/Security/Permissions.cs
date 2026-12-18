@@ -58,6 +58,26 @@ public static class Permissions
     public const string ScheduleView = "schedule.view";
     public const string ScheduleManage = "schedule.manage";
 
+    // ---------- Phase 3: بلوغ محصول ----------
+    /// <summary>مشاهده مدارک و فایل‌های مرتبط</summary>
+    public const string DocumentView = "document.view";
+    /// <summary>مدیریت مدارک (بارگذاری/تأیید/رد/نسخه‌ها)</summary>
+    public const string DocumentManage = "document.manage";
+    /// <summary>تعریف/تصحیح تکالیف و انتشار نتایج</summary>
+    public const string HomeworkManage = "homework.manage";
+    /// <summary>انتشار و مدیریت محتوای آموزشی</summary>
+    public const string ContentManage = "content.manage";
+    /// <summary>مدیریت جلسات کلاس مجازی (معلم: جلسات خود؛ مدیر: همه)</summary>
+    public const string VirtualClassManage = "virtualclass.manage";
+    /// <summary>مدیریت تنظیمات سرورهای کلاس مجازی (فنی)</summary>
+    public const string VirtualClassServerManage = "virtualclass.server.manage";
+    /// <summary>مشاهده تقویم مدرسه</summary>
+    public const string CalendarView = "calendar.view";
+    /// <summary>مدیریت رویدادهای تقویم</summary>
+    public const string CalendarManage = "calendar.manage";
+    /// <summary>تولید گزارش‌ها و چاپ/PDF</summary>
+    public const string ReportPrint = "report.print";
+
     /// <summary>نگاشت پیش‌فرض نقش→مجوزها؛ قابل تغییر از پنل مدیریت (Seed اولیه).</summary>
     public static Dictionary<string, string[]> DefaultRolePermissions => new()
     {
@@ -71,6 +91,8 @@ public static class Permissions
             StaffView, StaffManage,
             AttendanceView, AttendanceManage, GradingView, GradingManage,
             FinanceView, FinanceManage, ExpenseApprove,
+            DocumentView, DocumentManage, HomeworkManage, ContentManage,
+            VirtualClassManage, VirtualClassServerManage, CalendarView, CalendarManage, ReportPrint,
         ],
         [AppRoles.Principal] =
         [
@@ -82,6 +104,8 @@ public static class Permissions
             StaffView,
             AttendanceView, AttendanceManage, GradingView, GradingManage,
             FinanceView, FinanceManage, ExpenseApprove,
+            DocumentView, DocumentManage, HomeworkManage, ContentManage,
+            VirtualClassManage, CalendarView, CalendarManage, ReportPrint,
         ],
         [AppRoles.DeputyEducation] =
         [
@@ -91,27 +115,34 @@ public static class Permissions
             ClassroomView, ClassroomManage,
             AdmissionView, AdmissionCreate, AdmissionProcess,
             AttendanceView, AttendanceManage, GradingView, GradingManage,
+            DocumentView, DocumentManage, HomeworkManage, ContentManage,
+            VirtualClassManage, CalendarView, CalendarManage, ReportPrint,
         ],
         [AppRoles.DeputyDisciplinary] =
         [
             StudentView, GuardianView, ClassroomView, AttendanceView,
+            DocumentView, CalendarView,
         ],
         [AppRoles.Teacher] =
         [
             StudentView, ClassroomView, AttendanceView, AttendanceManage, GradingView, GradingManage, ScheduleView,
+            DocumentView, HomeworkManage, ContentManage, VirtualClassManage, CalendarView, ReportPrint,
         ],
         [AppRoles.Counselor] =
         [
             StudentView, StudentSensitiveView, GuardianView, AttendanceView,
+            DocumentView, CalendarView,
         ],
         [AppRoles.FinancialOfficer] =
         [
             StudentView, GuardianView, GuardianCreate, GuardianEdit,
             FinanceView, FinanceManage,
+            DocumentView, ReportPrint,
         ],
         [AppRoles.ExecutiveStaff] =
         [
             StudentView, GuardianView, ClassroomView, AttendanceView,
+            DocumentView, CalendarView, ReportPrint,
         ],
         [AppRoles.Parent] = [],
         [AppRoles.Student] = [],

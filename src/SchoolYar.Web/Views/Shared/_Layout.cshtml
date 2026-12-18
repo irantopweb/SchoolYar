@@ -105,18 +105,33 @@
                 {
                     <div class="nav-group">
                         <button class="nav-group-toggle" type="button" aria-expanded="false">
-                            <i class="bi bi-calendar-week"></i><span>برنامه‌ریزی آموزشی</span><i class="bi bi-chevron-down group-arrow"></i>
+                            <i class="bi bi-calendar-week"></i><span>آموزش و برنامه‌ریزی</span><i class="bi bi-chevron-down group-arrow"></i>
                         </button>
                         <div class="nav-group-body">
                             <a href="/Schedules" class="nav-subitem" data-key="برنامه هفتگی زنگ"><i class="bi bi-calendar-week"></i><span>برنامه هفتگی</span></a>
                             <a href="/Planning" class="nav-subitem" data-key="برنامه‌ریزی هوشمند تولید CP-SAT"><i class="bi bi-cpu"></i><span>برنامه‌ریزی هوشمند</span></a>
                             <a href="/Emergency" class="nav-subitem" data-key="بازبرنامه‌ریزی اضطراری رخداد غیبت تعطیلی سناریو جایگزین"><i class="bi bi-arrow-repeat"></i><span>بازبرنامه‌ریزی اضطراری</span></a>
                             <a href="/WhatIf" class="nav-subitem" data-key="شبیه‌ساز What-If سناریوی فرضی تغییر معلم کلاس روز ساعت"><i class="bi bi-sliders"></i><span>شبیه‌ساز What-If</span></a>
-                            <a href="/Planning/Benchmark" class="nav-subitem" data-key="آزمایش موتور بنچمارک CP-SAT عملکرد فنی"><i class="bi bi-speedometer2"></i><span>آزمایش موتور</span></a>
                             <a href="/Subjects" class="nav-subitem" data-key="دروس"><i class="bi bi-journal-bookmark"></i><span>دروس</span></a>
                             <a href="/Portal" class="nav-subitem" data-key="پنل من معلم"><i class="bi bi-person-video3"></i><span>پنل من</span></a>
                         </div>
                     </div>
+                }
+                @if (Can(Permissions.HomeworkManage) || Can(Permissions.ContentManage))
+                {
+                    <a href="/Homework" class="nav-item" data-key="تکالیف و ارزشیابی homework"><i class="bi bi-journal-text"></i><span>تکالیف و ارزشیابی</span></a>
+                }
+                @if (Can(Permissions.VirtualClassManage))
+                {
+                    <a href="/VirtualClass/Sessions" class="nav-item" data-key="آموزش مجازی کلاس مجازی BBB جلسه"><i class="bi bi-camera-video"></i><span>آموزش مجازی</span></a>
+                }
+                @if (Can(Permissions.CalendarView))
+                {
+                    <a href="/SchoolCalendar" class="nav-item" data-key="تقویم و رویدادها calendar event"><i class="bi bi-calendar-event"></i><span>تقویم و رویدادها</span></a>
+                }
+                @if (Can(Permissions.ReportPrint))
+                {
+                    <a href="/Reports" class="nav-item" data-key="گزارش‌ها چاپ PDF print"><i class="bi bi-printer"></i><span>گزارش‌ها و چاپ</span></a>
                 }
                 @if (activeRole == AppRoles.Parent)
                 {
@@ -124,7 +139,7 @@
                 }
                 @if (activeRole == AppRoles.Student)
                 {
-                    <a href="/StudentPortal" class="nav-item" data-key="پنل دانش‌آموز"><i class="bi bi-backpack"></i><span>پنل دانش‌آموز</span></a>
+                    <a href="/StudentPortal/Dashboard" class="nav-item" data-key="پنل دانش‌آموز داشبورد"><i class="bi bi-backpack"></i><span>پنل دانش‌آموز</span></a>
                 }
                 @if (Can(Permissions.FinanceView))
                 {
@@ -159,7 +174,15 @@
                 }
                 @if (Can(Permissions.ErrorPanelView))
                 {
-                    <a href="/Errors" class="nav-item" data-key="خطاها پنل فنی"><i class="bi bi-bug"></i><span>پنل خطاها</span></a>
+                    <div class="nav-group">
+                        <button class="nav-group-toggle" type="button" aria-expanded="false">
+                            <i class="bi bi-tools"></i><span>مدیریت فنی</span><i class="bi bi-chevron-down group-arrow"></i>
+                        </button>
+                        <div class="nav-group-body">
+                            <a href="/Planning/Benchmark" class="nav-subitem" data-key="آزمایش موتور بنچمارک CP-SAT عملکرد فنی"><i class="bi bi-speedometer2"></i><span>آزمایش موتور</span></a>
+                            <a href="/Errors" class="nav-subitem" data-key="خطاها پنل فنی"><i class="bi bi-bug"></i><span>پنل خطاها</span></a>
+                        </div>
+                    </div>
                 }
             </nav>
         </aside>

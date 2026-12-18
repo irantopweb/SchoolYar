@@ -9,7 +9,7 @@ namespace SchoolYar.Tests;
 /// زنگ میانی که خودِ معلم درس دارد بیکاری شمرده نمی‌شود.
 /// (این ناهنجاری با bisect کشف و در Phase 2 رفع شد — رگرسیون اینجا تثبیت می‌گردد.)
 /// </summary>
-public class Phase2RegressionTests
+[Trait("Category", "Engine")]public class Phase2RegressionTests
 {
     private static SoftConstraintWeights OnlyIdle() => new()
     {

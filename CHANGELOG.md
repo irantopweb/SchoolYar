@@ -1,5 +1,20 @@
 ﻿# CHANGELOG
 
+## [0.6.0] — 1405-09-27
+### فاز ۳ — بلوغ محصول و توسعه خدمات آموزشی (Phase 3.1–3.10)
+- **موجودیت‌های Phase 3 (Migration `AddPhase3ProductMaturity`):** `DocumentType`/`Document` (مدارک با کنترل دسترسی، تأیید/رد، نسخه‌ها، SHA-256)، `Homework`/`HomeworkSubmission`/`HomeworkSubmissionLog` (تکالیف + تاریخچهٔ تغییر نمره/بازخورد)، `LearningContent`، `VirtualClassServer`/`VirtualClassSession`/`VirtualClassAttendance`، `SchoolCalendarEvent` (ایندکس یکتای `(Source,SourceId)` برای Dedupe خودکار)، `StudentCardToken` (QR توکنی)، `StudentEnrollment` (تاریخچهٔ ثبت‌نام). گسترش `School` (پروفایل جامع)، `Student` (هویتی/تماس/اضطراری)، `StudentGuardian` (مجوز تحویل/دسترسی/اولویت)، `StaffMember` (پرونده پرسنلی)، `AppMessage` (۱۰ نوع اعلان جدید).
+- **زیرسیستم تصویر/فایل مشترک:** `IFileStorage`/`LocalFileStorage` (ذخیره خارج از wwwroot، نام تصادفی، path-traversal مسدود) + `IImageService`/ImageSharp (نوع واقعی با magic bytes، Thumbnail، حذف Metadata، محدودیت حجم/ابعاد) + `ISecretProtector` (DataProtection برای اسرار BBB). رفع قفل فایل در `SaveAsync` (هش افزایشی حین نوشتن).
+- **Student 360:** `/Students/Profile/{id}` — درصد تکمیل پرونده (`ProfileCompleteness`)، والدین، سوابق ثبت‌نام، نمرات، حضور، مدارک، لینک‌های PDF.
+- **ماژول تکالیف:** چرخهٔ کامل Draft→Published→Closed→Archived با گارد `HomeworkRules`؛ تصحیح سریع؛ انتشار نتایج (نمره پیش‌نویس تا انتشار)؛ درخواست اصلاح؛ تحویل دانش‌آموز (پیش‌نویس/پیوست/ارسال مجدد/دیرهنگات)؛ اعلان‌های خودکار.
+- **کلاس مجازی:** `IVirtualClassProvider` + `BigBlueButtonProvider` (مطابق مستندات API — **اتصال واقعی آزمون نشده**) + `MockVirtualClassProvider` (توسعه)؛ چرخهٔ ورود کنترل‌شده: ورود دانش‌آموز فقط پس از تأیید حضور واقعی معلم (`WaitingForTeacher`→`Live`)؛ idempotency در ایجاد Meeting؛ ثبت حضور (کلیک≠حضور)؛ Polling سبک.
+- **تقویم شمسی:** `/SchoolCalendar` (ماهانه ۶×۷ از شنبه، روزانه، فهرست)؛ منعکس‌سازی خودکار مهلت تکالیف و جلسات مجازی (`ICalendarSyncService`)؛ تکرار (`CalendarRules`)؛ فیلتر مخاطب.
+- **چاپ/PDF فارسی:** QuestPDF (Community) + Vazirmatn TTF Embed — `IPdfReportService` با سربرگ/لوگو/تاریخ شمسی/شماره صفحه؛ پروندهٔ کامل، کارنامه، برنامهٔ هفتگی (افقی)، کارت دانش‌آموزی با QR (توکن تصادفی بدون اطلاعات شخصی). سند واقعی — نه تصویر صفحهٔ وب.
+- **پنل‌ها:** داشبورد دانش‌آموز (برنامهٔ امروز، کلاس فعلی/بعدی، تکالیف، اطلاعیه‌ها)؛ تکالیف/مجازی/تقویم/گزارش در پنل معلم؛ پنل والدین موجود (کنترل فرزند معتبر).
+- **منوی نقش‌محور:** گروه‌های «تکالیف و ارزشیابی»، «آموزش مجازی»، «تقویم و رویدادها»، «گزارش‌ها و چاپ» و گروه «مدیریت فنی» (Benchmark/خطاها فقط برای مجاز).
+- **۹ مجوز جدید** + به‌روزرسانی نگاشت نقش→مجوز.
+- **تست‌ها:** ۱۲ سناریوی E2E واقعی (`artifacts/phase3_smoke.md` — همه سبز)؛ ۱۴ تست unit جدید (قواعد تکلیف/تقویم/مدارک/تکمیل پرونده/تصویر/PDF)؛ **۱۹۶ تست سبک سبز در ۷۵۰ms**؛ تست‌های سنگین موتور با `Category=Engine` از اجرای عادی خارج شدند (قید منابع).
+- **مستندات:** `Documentation/ProductMaturity/` (۱۴ سند).
+
 ## [0.5.0] — 1405-09-26
 ### فاز ۲.۱ — پایدارسازی، اعتبارسنجی و آزمون فشار (بازخورد ارزیاب مستقل)
 - **رفع 404 جزئیات عملیات بازبرنامه‌ریزی:** لینک‌های تاریخچهٔ `/Emergency` به‌صورت مسیر (`/Emergency/RunDetails/{id}`) بودند ولی اکشن فقط `runId` کوئری را bind می‌کرد → الگوی دوگانهٔ `[HttpGet("Emergency/RunDetails")]` + `[HttpGet("Emergency/RunDetails/{runId:guid}")]`. همهٔ لینک‌های تاریخچه با E2E بررسی شد (path-form: 200).

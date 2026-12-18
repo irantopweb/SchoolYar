@@ -393,4 +393,75 @@ public class StudentsController(
         StudentStatus.Withdrawn => "انصراف‌کرده",
         _ => status.ToString(),
     };
+    // ===================== Phase 3: پروندهٔ جامع دانش‌آموز (Student 360) =====================
+
+    [HttpGet]
+    [HasPermission(Permissions.StudentView)]
+    public async Task<IActionResult> Profile(Guid id)
+    {
+        var student = await db.Students.IgnoreQueryFilters().AsNoTracking()
+            .Include(s => s.Classroom).Include(s => s.AcademicYear)
+            .FirstOrDefaultAsync(s => s.Id == id && !s.IsDeleted);
+        if (student is null || (SchoolId is Guid sid && student.SchoolId != sid)) return NotFound();
+
+        var guardians = await (from l in db.StudentGuardians.IgnoreQueryFilters().AsNoTracking()
+                               join g in db.Guardians.IgnoreQueryFilters().AsNoTracking() on l.GuardianId equals g.Id
+                               where l.StudentId == id && !l.IsDeleted
+                               orderby l.ContactPriority
+                               select new GuardianRow { Name = g.FirstName + " " + g.LastName, Relationship = l.Relationship.ToString(), IsPrimary = l.IsPrimary, CanPickup = l.CanPickup, Mobile = g.Mobile }).ToListAsync();
+
+        var enrollments = await db.StudentEnrollments.IgnoreQueryFilters().AsNoTracking()
+            .Where(e => e.StudentId == id)
+            .Include(e => e.AcademicYear).Include(e => e.Classroom)
+            .OrderByDescending(e => e.EnrollmentDate).ToListAsync();
+
+        var scoreRows = await (from sc in db.Scores.AsNoTracking()
+                               join e in db.Exams.AsNoTracking() on sc.ExamId equals e.Id
+                               where sc.StudentId == id
+                               select new ScoreRow { Subject = e.Subject, Exam = e.Title, Score = sc.ScoreValue, Max = e.MaxScore }).ToListAsync();
+
+        var att = await db.AttendanceRecords.AsNoTracking().Where(a => a.StudentId == id)
+            .GroupBy(a => a.Status).Select(g => new { g.Key, C = g.Count() }).ToListAsync();
+
+        var primaryGuardian = guardians.FirstOrDefault(g => g.IsPrimary) ?? guardians.FirstOrDefault();
+        var completion = ProfileCompleteness.ComputePercent(
+            student.FirstName, student.LastName, student.FileNumber,
+            student.NationalId, student.BirthDate, (int)student.Gender,
+            student.FatherName, student.BirthCertificateNumber,
+            student.Address, student.HomePhone ?? student.Mobile,
+            primaryGuardian?.Name, student.Province, student.City,
+            enrollments.Count > 0 ? "" : null,
+            !string.IsNullOrEmpty(student.PhotoPath), enrollments.Count > 0);
+
+        ViewData["Guardians"] = guardians;
+        ViewData["Enrollments"] = enrollments;
+        ViewData["Scores"] = scoreRows;
+        ViewData["Average"] = PortalRules.AverageFrom20(scoreRows.Select(s => (s.Score, s.Max)));
+        ViewData["PresentCount"] = att.Where(x => x.Key == AttendanceStatus.Present).Sum(x => x.C);
+        ViewData["LateCount"] = att.Where(x => x.Key == AttendanceStatus.Late).Sum(x => x.C);
+        ViewData["AbsentCount"] = att.Where(x => x.Key == AttendanceStatus.Absent).Sum(x => x.C);
+        ViewData["ExcusedCount"] = att.Where(x => x.Key == AttendanceStatus.Excused).Sum(x => x.C);
+        ViewData["Completion"] = completion;
+        ViewData["Docs"] = await db.Documents.IgnoreQueryFilters().AsNoTracking()
+            .Where(d => d.OwnerType == DocumentOwnerType.Student && d.OwnerId == id && !d.IsDeleted)
+            .OrderByDescending(d => d.UploadedAt).Select(d => new { d.Id, d.Title, d.UploadedAt, Status = d.ValidationStatus.ToString() }).ToListAsync();
+        return View(student);
+    }
+
+    public sealed class GuardianRow
+    {
+        public string Name { get; set; } = string.Empty;
+        public string Relationship { get; set; } = string.Empty;
+        public bool IsPrimary { get; set; }
+        public bool CanPickup { get; set; }
+        public string Mobile { get; set; } = string.Empty;
+    }
+
+    public sealed class ScoreRow
+    {
+        public string Subject { get; set; } = string.Empty;
+        public string Exam { get; set; } = string.Empty;
+        public decimal Score { get; set; }
+        public decimal Max { get; set; }
+    }
 }

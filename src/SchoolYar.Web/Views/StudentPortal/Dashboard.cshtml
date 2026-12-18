@@ -1,0 +1,87 @@
+@{
+    var student = ViewData["Student"] as SchoolYar.Domain.Entities.Student;
+    var todaySlots = ViewData["TodaySlots"] as List<SchoolYar.Web.Controllers.StudentPortalController.SlotRow> ?? [];
+    var current = ViewData["CurrentSlot"] as SchoolYar.Web.Controllers.StudentPortalController.SlotRow;
+    var upcoming = ViewData["UpcomingSlot"] as SchoolYar.Web.Controllers.StudentPortalController.SlotRow;
+    var homeworks = ViewData["Homeworks"] as List<SchoolYar.Web.Controllers.StudentPortalController.HomeworkRow> ?? [];
+    var announcements = ViewData["Announcements"] as List<SchoolYar.Web.Controllers.StudentPortalController.AnnouncementRow> ?? [];
+    ViewData["Title"] = "داشبورد من";
+}
+
+<div class="row g-3">
+    <div class="col-12">
+        <div class="card-sy p-3 d-flex flex-wrap gap-3 align-items-center">
+            <img src="/Files/Photo?ownerType=Student&ownerId=@student!.Id&thumb=true" class="rounded-circle" style="width:56px;height:56px;object-fit:cover" onerror="this.style.display='none'" />
+            <div>
+                <div class="fs-5"><strong>@(student.FirstName + " " + student.LastName)</strong></div>
+                <div class="text-muted small">@student.FileNumber — @ViewData["TodayFa"]</div>
+            </div>
+            <div class="ms-auto d-flex gap-2">
+                <a href="/StudentPortal/Homework" class="btn btn-outline-primary btn-sm">تکالیف من</a>
+                <a href="/VirtualClass/Sessions" class="btn btn-outline-success btn-sm">کلاس مجازی</a>
+                <a href="/SchoolCalendar" class="btn btn-outline-secondary btn-sm">تقویم</a>
+            </div>
+        </div>
+    </div>
+
+    <div class="col-md-6">
+        <div class="card-sy p-3 h-100">
+            <h6 class="mb-3"><i class="bi bi-calendar-day"></i> برنامهٔ امروز</h6>
+            @if (current is not null)
+            {
+                <div class="alert alert-success py-2 small">
+                    <strong>در حال برگزاری:</strong> زنگ @current.PeriodIndex — @current.Subject @if (current.Teacher is not null) { <span>(@current.Teacher)</span> }
+                </div>
+            }
+            @if (upcoming is not null)
+            {
+                <div class="alert alert-info py-2 small">
+                    <strong>کلاس بعدی:</strong> زنگ @upcoming.PeriodIndex — @upcoming.Subject
+                </div>
+            }
+            <ul class="list-unstyled mb-0 small">
+                @foreach (var s in todaySlots)
+                {
+                    <li class="py-1 border-bottom">
+                        <span class="text-muted">زنگ @s.PeriodIndex</span> — @s.Subject @if (s.Teacher is not null) { <span class="text-muted">(@s.Teacher)</span> }
+                    </li>
+                }
+            </ul>
+            @if (todaySlots.Count == 0)
+            { <p class="text-muted small mb-0">امروز زنگی در برنامهٔ شما نیست.</p> }
+        </div>
+    </div>
+
+    <div class="col-md-6">
+        <div class="card-sy p-3 h-100">
+            <h6 class="mb-3"><i class="bi bi-journal-text"></i> تکالیف نزدیک</h6>
+            @foreach (var h in homeworks.Take(5))
+            {
+                <div class="d-flex justify-content-between border-bottom py-2 small">
+                    <div>
+                        <a href="/StudentPortal/Homework/@h.Id" class="text-decoration-none">@h.Title</a>
+                        <div class="text-muted">@h.Subject — @(h.DueAtUtc?.ToString("MM/dd") ?? "—")</div>
+                    </div>
+                    <span class="badge @SchoolYar.Domain.Entities.HomeworkRules.BadgeClass(h.Status) align-self-center">@h.StatusFa</span>
+                </div>
+            }
+            @if (homeworks.Count == 0) { <p class="text-muted small mb-0">تکلیفی در انتظار شما نیست.</p> }
+        </div>
+    </div>
+
+    <div class="col-12">
+        <div class="card-sy p-3">
+            <h6 class="mb-3"><i class="bi bi-megaphone"></i> اطلاعیه‌های مدرسه</h6>
+            @foreach (var a in announcements)
+            {
+                <div class="border-bottom py-2 small">
+                    <strong>@a.Title</strong> <span class="text-muted">(@a.TypeFa)</span>
+                    <div>@a.Body</div>
+                    @if (!string.IsNullOrEmpty(a.LinkUrl))
+                    { <a href="@a.LinkUrl" class="text-decoration-none small">مشاهده ←</a> }
+                </div>
+            }
+            @if (announcements.Count == 0) { <p class="text-muted small mb-0">اطلاعیه‌ای نیست.</p> }
+        </div>
+    </div>
+</div>

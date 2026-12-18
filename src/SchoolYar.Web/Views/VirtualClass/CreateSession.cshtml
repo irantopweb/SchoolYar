@@ -1,0 +1,58 @@
+@model SchoolYar.Web.Controllers.VirtualClassController.SessionForm
+@{
+    ViewData["Title"] = "جلسهٔ مجازی جدید";
+    var classrooms = ViewData["Classrooms"] as List<dynamic> ?? [];
+    var subjects = ViewData["Subjects"] as List<dynamic> ?? [];
+    var teachers = ViewData["Teachers"] as List<dynamic> ?? [];
+    var servers = ViewData["Servers"] as List<dynamic> ?? [];
+}
+
+<form method="post" action="/VirtualClass/CreateSession">
+    @Html.AntiForgeryToken()
+    <div class="card-sy p-3" style="max-width:720px">
+        <div class="row g-3">
+            <div class="col-12"><label class="form-label">عنوان جلسه</label><input type="text" name="Title" class="form-control" value="@Model.Title" /></div>
+            <div class="col-md-6">
+                <label class="form-label">کلاس <span class="text-danger">*</span></label>
+                <select name="ClassroomId" class="form-select" required>
+                    <option value="">— انتخاب کلاس —</option>
+                    @foreach (dynamic c in classrooms) { <option value="@c.Id">@c.Name</option> }
+                </select>
+            </div>
+            <div class="col-md-6">
+                <label class="form-label">درس</label>
+                <select name="SubjectId" class="form-select">
+                    <option value="">—</option>
+                    @foreach (dynamic s in subjects) { <option value="@s.Id">@s.Name</option> }
+                </select>
+            </div>
+            <div class="col-md-6">
+                <label class="form-label">معلم</label>
+                <select name="TeacherStaffId" class="form-select">
+                    <option value="">—</option>
+                    @foreach (dynamic t in teachers) { <option value="@t.Id">@t.Name</option> }
+                </select>
+            </div>
+            <div class="col-md-6">
+                <label class="form-label">سرور</label>
+                <select name="ServerId" class="form-select">
+                    <option value="">پیش‌فرض (شبیه‌ساز توسعه)</option>
+                    @foreach (dynamic v in servers) { <option value="@v.Id">@v.Title (@v.ProviderFa)</option> }
+                </select>
+            </div>
+            <div class="col-md-6">
+                <label class="form-label">شروع (محلی)</label>
+                <input type="datetime-local" name="StartLocal" class="form-control" required />
+            </div>
+            <div class="col-md-6">
+                <label class="form-label">پایان (اختیاری)</label>
+                <input type="datetime-local" name="EndLocal" class="form-control" />
+            </div>
+        </div>
+        <div class="mt-3">
+            <button class="btn btn-primary btn-sm"><i class="bi bi-check-lg"></i> ثبت جلسه</button>
+            <a href="/VirtualClass/Sessions" class="btn btn-outline-secondary btn-sm">انصراف</a>
+            <div class="text-muted small mt-2">جلسه در وضعیت «زمان‌بندی‌شده» ثبت می‌شود؛ با «شروع کلاس» توسط معلم، جلسه در سرویس ایجاد و پس از تأیید حضور معلم، ورود دانش‌آموزان فعال می‌شود.</div>
+        </div>
+    </div>
+</form>

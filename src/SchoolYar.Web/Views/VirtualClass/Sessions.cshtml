@@ -1,0 +1,57 @@
+@model List<SchoolYar.Web.Controllers.VirtualClassController.SessionRow>
+@{
+    ViewData["Title"] = "کلاس‌های مجازی";
+    var canManage = ViewData["CanManage"] is bool m && m;
+}
+
+<div class="card-sy p-3 mb-3 d-flex gap-2 align-items-center">
+    <span class="text-muted small"><i class="bi bi-info-circle"></i> ورود دانش‌آموزان فقط پس از ورود معلم فعال می‌شود. Provider فعلی: BigBlueButton (اتصال واقعی آزمون نشده) یا شبیه‌ساز توسعه.</span>
+    @if (canManage)
+    {
+        <a href="/VirtualClass/CreateSession" class="btn btn-success btn-sm ms-auto text-nowrap"><i class="bi bi-plus-lg"></i> جلسه جدید</a>
+    }
+</div>
+
+<div class="card-sy">
+    <div class="table-responsive">
+        <table class="table table-hover align-middle mb-0">
+            <thead>
+                <tr><th>عنوان</th><th>کلاس</th><th>درس</th><th>معلم</th><th>زمان</th><th>وضعیت</th><th>عملیات</th></tr>
+            </thead>
+            <tbody>
+                @foreach (var s in Model)
+                {
+                    <tr>
+                        <td>@s.Title</td>
+                        <td>@s.ClassName</td>
+                        <td>@(s.SubjectName ?? "—")</td>
+                        <td>@(s.TeacherName ?? "—")</td>
+                        <td class="small">@s.ScheduledStartUtc.ToString("yyyy/MM/dd HH:mm")</td>
+                        <td><span class="badge @s.Badge">@s.StatusFa</span><br /><span class="text-muted small">@s.ProviderFa</span></td>
+                        <td class="text-nowrap">
+                            <a href="/VirtualClass/Join/@s.Id" class="btn btn-sm @(s.Status == SchoolYar.Domain.Entities.VirtualSessionStatus.Live ? "btn-success" : "btn-outline-primary")">
+                                @(s.TeacherJoined ? "ورود" : "ورود / وضعیت")
+                            </a>
+                            @if (canManage && s.Status is SchoolYar.Domain.Entities.VirtualSessionStatus.Scheduled or SchoolYar.Domain.Entities.VirtualSessionStatus.WaitingForTeacher)
+                            {
+                                <form method="post" action="/VirtualClass/StartSession/@s.Id" class="d-inline">
+                                    @Html.AntiForgeryToken()
+                                    <button class="btn btn-sm btn-outline-success">شروع کلاس</button>
+                                </form>
+                            }
+                            @if (canManage && s.Status == SchoolYar.Domain.Entities.VirtualSessionStatus.Live)
+                            {
+                                <form method="post" action="/VirtualClass/EndSession/@s.Id" class="d-inline">
+                                    @Html.AntiForgeryToken()
+                                    <button class="btn btn-sm btn-outline-danger">پایان جلسه</button>
+                                </form>
+                            }
+                        </td>
+                    </tr>
+                }
+                @if (Model.Count == 0)
+                { <tr><td colspan="7" class="text-center text-muted py-4">جلسه‌ای ثبت نشده است.</td></tr> }
+            </tbody>
+        </table>
+    </div>
+</div>

@@ -41,4 +41,18 @@ public class StudentGuardian : AuditableEntity, ISchoolScoped
     public GuardianRelationship Relationship { get; set; }
     /// <summary>آیا سرپرست اصلی (اولویت تماس) است؟</summary>
     public bool IsPrimary { get; set; }
+
+    // ---------- Phase 3: مجوزها و تنظیمات ارتباطی والدین ----------
+    /// <summary>اولویت تماس (عدد کمتر = اولویت بالاتر).</summary>
+    public int ContactPriority { get; set; } = 0;
+    /// <summary>دریافت اعلان‌ها (پیش‌فرض: فعال).</summary>
+    public bool IsNotificationEnabled { get; set; } = true;
+    /// <summary>دسترسی به اطلاعات آموزشی فرزند.</summary>
+    public bool CanViewEducation { get; set; } = true;
+    /// <summary>دسترسی به اطلاعات مالی فرزند.</summary>
+    public bool CanViewFinance { get; set; }
+    /// <summary>مجوز تحویل گرفتن دانش‌آموز.</summary>
+    public bool CanPickup { get; set; }
+    /// <summary>توضیح مجوز تحویل (مثلاً «فقط با کارت»).</summary>
+    public string? PickupNote { get; set; }
 }

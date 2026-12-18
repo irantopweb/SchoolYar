@@ -28,3 +28,5 @@ tests/e2e/playwright-report/
 tests/e2e/.auth/
 tests/e2e/_smoke_*
 tests/e2e/_verify_*
+# Phase 3: uploads + DataProtection keyring + runtime data (never commit)
+src/SchoolYar.Web/App_Data/

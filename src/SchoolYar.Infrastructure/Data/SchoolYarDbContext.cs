@@ -56,6 +56,20 @@ public class SchoolYarDbContext(
     public DbSet<SchoolTimetablePolicy> SchoolTimetablePolicies => Set<SchoolTimetablePolicy>();
     public DbSet<PhysicalSpace> PhysicalSpaces => Set<PhysicalSpace>();
 
+    // Phase 3: بلوغ محصول — مدارک، تکالیف، محتوا، کلاس مجازی، تقویم، سوابق و کارت
+    public DbSet<DocumentType> DocumentTypes => Set<DocumentType>();
+    public DbSet<Document> Documents => Set<Document>();
+    public DbSet<Homework> Homeworks => Set<Homework>();
+    public DbSet<HomeworkSubmission> HomeworkSubmissions => Set<HomeworkSubmission>();
+    public DbSet<HomeworkSubmissionLog> HomeworkSubmissionLogs => Set<HomeworkSubmissionLog>();
+    public DbSet<LearningContent> LearningContents => Set<LearningContent>();
+    public DbSet<VirtualClassServer> VirtualClassServers => Set<VirtualClassServer>();
+    public DbSet<VirtualClassSession> VirtualClassSessions => Set<VirtualClassSession>();
+    public DbSet<VirtualClassAttendance> VirtualClassAttendances => Set<VirtualClassAttendance>();
+    public DbSet<SchoolCalendarEvent> SchoolCalendarEvents => Set<SchoolCalendarEvent>();
+    public DbSet<StudentCardToken> StudentCardTokens => Set<StudentCardToken>();
+    public DbSet<StudentEnrollment> StudentEnrollments => Set<StudentEnrollment>();
+
     protected override void OnModelCreating(ModelBuilder builder)
     {
         base.OnModelCreating(builder);

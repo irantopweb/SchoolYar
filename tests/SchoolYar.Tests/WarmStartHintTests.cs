@@ -1,4 +1,4 @@
-using SchoolYar.TimetableEngine;
+﻿using SchoolYar.TimetableEngine;
 using SchoolYar.TimetableEngine.Model;
 using Xunit;
 using Xunit.Abstractions;
@@ -12,7 +12,7 @@ namespace SchoolYar.Tests;
 /// باگ به‌طور تجربی با OR-Tools 9.15 راستی‌آزمایی شد: hintهای z متناقض →
 /// ModelInvalid با صفر متغیر دودویی؛ AddHints اکنون hintهای مبهم را حذف می‌کند.
 /// </summary>
-public class WarmStartHintTests(ITestOutputHelper output)
+[Trait("Category", "Engine")]public class WarmStartHintTests(ITestOutputHelper output)
 {
     private static Guid G(int n) => Guid.Parse($"00000000-0000-0000-0000-{n:D12}");
 

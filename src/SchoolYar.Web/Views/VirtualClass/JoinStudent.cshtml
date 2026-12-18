@@ -1,0 +1,20 @@
+@model SchoolYar.Domain.Entities.VirtualClassSession
+@{
+    var joinUrl = ViewData["JoinUrl"] as string;
+    ViewData["Title"] = "ورود به کلاس مجازی";
+}
+<div class="card-sy p-4" style="max-width:640px;margin:auto">
+    <h4><i class="bi bi-camera-video"></i> @(Model.Title ?? Model.Classroom?.Name)</h4>
+    <p class="text-muted small">کلاس: @Model.Classroom?.Name — وضعیت: <span class="badge status-active">@SchoolYar.Domain.Entities.VirtualClassServer.ToFa(Model.Status)</span></p>
+    @if (!string.IsNullOrEmpty(joinUrl))
+    {
+        <div class="alert alert-success small">ورود شما توسط سرور تأیید و ثبت شد (حضور شما ثبت گردید).</div>
+        <a href="@joinUrl" target="_blank" class="btn btn-success"><i class="bi bi-box-arrow-up-right"></i> ورود به کلاس</a>
+        <div class="text-muted small mt-2">لینک ورود فقط برای شما معتبر است و بدون احراز هویت سمت سرور در اختیار کسی قرار نمی‌گیرد.</div>
+    }
+    else
+    {
+        <div class="alert alert-warning small">لینک ورود در حال آماده‌سازی است؛ کمی بعد دوباره تلاش کنید.</div>
+    }
+    <a href="/VirtualClass/Sessions" class="btn btn-outline-secondary btn-sm mt-3">بازگشت</a>
+</div>

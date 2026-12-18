@@ -1,4 +1,4 @@
-using SchoolYar.TimetableEngine;
+﻿using SchoolYar.TimetableEngine;
 using SchoolYar.TimetableEngine.Model;
 using Xunit;
 
@@ -262,7 +262,7 @@ internal static class TestDatasets
 /// آزمون‌های چالشی پذیرش موتور زمان‌بندی (بند ۱۴ مأموریت).
 /// هر ادعای موفقیت با اجرای واقعی و Validator مستقل راستی‌آزمایی می‌شود.
 /// </summary>
-public class TimetableEngineTests(Xunit.Abstractions.ITestOutputHelper output)
+[Trait("Category", "Engine")]public class TimetableEngineTests(Xunit.Abstractions.ITestOutputHelper output)
 {
     private static string ViolationReport(IReadOnlyList<Violation> violations) =>
         string.Join("\n", violations.Select(v => $"{v.Code}: {v.MessageFa} ({v.Details})"));

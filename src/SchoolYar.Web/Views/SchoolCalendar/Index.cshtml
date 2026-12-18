@@ -1,0 +1,99 @@
+@model List<SchoolYar.Web.Controllers.SchoolCalendarController.CalendarDay>
+@{
+    var year = ViewData["JalaliYear"];
+    var month = ViewData["JalaliMonth"];
+    var monthName = ViewData["MonthNameFa"];
+    ViewData["Title"] = "تقویم مدرسه";
+    var canManage = User.IsInRole("SchoolAdmin") || User.IsInRole("Principal") || User.IsInRole("DeputyEducation");
+    var prevJy = (int)month == 1 ? (int)year - 1 : (int)year;
+    var prevJm = (int)month == 1 ? 12 : (int)month - 1;
+    var nextJy = (int)month == 12 ? (int)year + 1 : (int)year;
+    var nextJm = (int)month == 12 ? 1 : (int)month + 1;
+}
+
+<div class="card-sy p-3 mb-3">
+    <div class="d-flex flex-wrap gap-2 align-items-center">
+        <a href="/SchoolCalendar?jy=@prevJy&jm=@prevJm" class="btn btn-outline-secondary btn-sm"><i class="bi bi-chevron-right"></i></a>
+        <strong class="fs-5">@monthName @year</strong>
+        <a href="/SchoolCalendar?jy=@nextJy&jm=@nextJm" class="btn btn-outline-secondary btn-sm"><i class="bi bi-chevron-left"></i></a>
+        <div class="ms-auto d-flex gap-2">
+            <a href="/SchoolCalendar/List" class="btn btn-outline-primary btn-sm">فهرست رویدادها</a>
+            @if (canManage)
+            {
+                <button class="btn btn-success btn-sm" data-bs-toggle="modal" data-bs-target="#eventModal"><i class="bi bi-plus-lg"></i> رویداد جدید</button>
+            }
+        </div>
+    </div>
+</div>
+
+<div class="card-sy">
+    <div class="calendar-grid">
+        @foreach (var header in new[] { "شنبه", "یکشنبه", "دوشنبه", "سه‌شنبه", "چهارشنبه", "پنجشنبه", "جمعه" })
+        {
+            <div class="calendar-header">@header</div>
+        }
+        @foreach (var day in Model)
+        {
+            <div class="calendar-cell @(day.IsCurrentMonth ? "" : "calendar-cell-muted") @(day.IsToday ? "calendar-cell-today" : "") @(day.IsFriday ? "calendar-cell-friday" : "")">
+                <div class="calendar-daynum">@day.DayOfMonth</div>
+                @foreach (var e in day.Events.Take(3))
+                {
+                    <a href="/SchoolCalendar/Day?date=@day.JalaliDate" class="calendar-event text-decoration-none" style="background:@e.Color" title="@e.Title @e.Location">
+                        <span class="calendar-event-time">@e.TimeFa</span> @e.Title @if (e.IsAuto) { <i class="bi bi-arrow-repeat" title="رویداد خودکار"></i> }
+                    </a>
+                }
+                @if (day.Events.Count > 3)
+                {
+                    <a href="/SchoolCalendar/Day?date=@day.JalaliDate" class="text-muted small text-decoration-none">+@(day.Events.Count - 3)</a>
+                }
+            </div>
+        }
+    </div>
+</div>
+
+@if (canManage)
+{
+    <div class="modal fade" id="eventModal" tabindex="-1">
+        <div class="modal-dialog">
+            <form method="post" action="/SchoolCalendar/CreateEvent" class="modal-content">
+                @Html.AntiForgeryToken()
+                <div class="modal-header"><h5 class="modal-title">رویداد جدید تقویم</h5><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
+                <div class="modal-body">
+                    <div class="mb-2"><label class="form-label">عنوان</label><input type="text" name="Title" class="form-control" required /></div>
+                    <div class="mb-2"><label class="form-label">دسته‌بندی</label>
+                        <select name="Category" class="form-select">
+                            @foreach (SchoolYar.Domain.Entities.CalendarEventCategory cat in Enum.GetValues<SchoolYar.Domain.Entities.CalendarEventCategory>())
+                            { <option value="@cat">@SchoolYar.Domain.Entities.CalendarRules.ToFa(cat)</option> }
+                        </select>
+                    </div>
+                    <div class="row">
+                        <div class="col-6 mb-2"><label class="form-label">تاریخ شروع (شمسی)</label><input type="text" name="StartJalali" class="form-control" placeholder="1405/09/25" required /></div>
+                        <div class="col-6 mb-2"><label class="form-label">ساعت</label><input type="time" name="StartTime" class="form-control" /></div>
+                    </div>
+                    <div class="mb-2"><label class="form-label">محل</label><input type="text" name="Location" class="form-control" /></div>
+                    <div class="mb-2"><label class="form-label">مخاطبان</label>
+                        <select name="Audience" class="form-select">
+                            <option value="All">همه</option><option value="Student">دانش‌آموزان</option>
+                            <option value="Parent">والدین</option><option value="Teacher">معلمان</option>
+                        </select>
+                    </div>
+                </div>
+                <div class="modal-footer"><button class="btn btn-primary btn-sm">ثبت رویداد</button></div>
+            </form>
+        </div>
+    </div>
+}
+
+@section Styles {
+    <style>
+        .calendar-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 2px; }
+        .calendar-header { background: #0f4c81; color: #fff; text-align: center; padding: 6px 2px; font-size: .8rem; border-radius: 4px; }
+        .calendar-cell { min-height: 92px; background: #fff; border: 1px solid #eef2f6; border-radius: 4px; padding: 4px; }
+        .calendar-cell-muted { background: #f8f9fa; color: #adb5bd; }
+        .calendar-cell-today { outline: 2px solid #0f4c81; }
+        .calendar-cell-friday { background: #fff5f5; }
+        .calendar-daynum { font-size: .8rem; color: #52606d; margin-bottom: 2px; }
+        .calendar-event { display: block; color: #fff; font-size: .68rem; border-radius: 3px; padding: 2px 4px; margin-bottom: 2px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        .calendar-event-time { opacity: .85; }
+    </style>
+}

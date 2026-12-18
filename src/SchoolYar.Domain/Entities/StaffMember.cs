@@ -35,4 +35,21 @@ public class StaffMember : AuditableEntity, ISchoolScoped
     /// (مقدار پیش‌فرض در لایهٔ موتور زمان‌بندی اعمال می‌شود) استفاده گردد.
     /// </summary>
     public int? MaxTeachingPeriods { get; set; }
+
+    // ---------- Phase 3: پرونده جامع کارکنان ----------
+    /// <summary>تصویر پرسنلی.</summary>
+    public string? PhotoPath { get; set; }
+    public string? PhotoThumbnailPath { get; set; }
+    /// <summary>شماره پرسنلی.</summary>
+    public string? PersonnelNumber { get; set; }
+    /// <summary>مدرک تحصیلی.</summary>
+    public string? EducationDegree { get; set; }
+    /// <summary>رشته تحصیلی.</summary>
+    public string? EducationField { get; set; }
+    /// <summary>تخصص‌ها (متن آزاد).</summary>
+    public string? Specialties { get; set; }
+    public DateTime? BirthDate { get; set; }
+    public string? Email { get; set; }
+    /// <summary>سوابق همکاری/توضیحات حرفه‌ای.</summary>
+    public string? WorkHistoryNotes { get; set; }
 }

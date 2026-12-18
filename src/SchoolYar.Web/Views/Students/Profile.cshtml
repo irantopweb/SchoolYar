@@ -1,0 +1,118 @@
+@model SchoolYar.Domain.Entities.Student
+@using SchoolYar.Domain.Entities
+@using SchoolYar.Domain.Services
+@using SchoolYar.Web.Controllers
+@{
+    var guardians = ViewData["Guardians"] as List<StudentsController.GuardianRow> ?? [];
+    var enrollments = ViewData["Enrollments"] as List<StudentEnrollment> ?? [];
+    var completion = ViewData["Completion"] is int c ? c : 0;
+    ViewData["Title"] = "پروندهٔ " + Model.FirstName + " " + Model.LastName;
+    static string RelFa(string r) => r switch { "Father" => "پدر", "Mother" => "مادر", "Grandfather" => "پدربزرگ", "Grandmother" => "مادربزرگ", _ => "سایر" };
+}
+
+<div class="card-sy p-3 mb-3">
+    <div class="d-flex flex-wrap gap-3 align-items-center">
+        <img src="/Files/Photo?ownerType=Student&ownerId=@Model.Id" class="rounded" style="width:84px;height:84px;object-fit:cover" onerror="this.style.display='none'" />
+        <div class="flex-grow-1">
+            <h5 class="mb-1">@Model.FirstName @Model.LastName</h5>
+            <div class="text-muted small">پروندهٔ @Model.FileNumber — @(Model.Classroom?.Name ?? "بدون کلاس") — @(Model.AcademicYear?.Title ?? "")</div>
+            <div class="mt-1 d-flex gap-2 align-items-center">
+                <span class="badge status-active">@Model.Status</span>
+                <div class="progress" style="width:140px;height:8px" title="درصد تکمیل پرونده">
+                    <div class="progress-bar" style="width:@completion%"></div>
+                </div>
+                <span class="small text-muted">تکمیل پرونده @completion٪</span>
+            </div>
+        </div>
+        <div class="d-flex flex-column gap-1">
+            <a href="/Reports/StudentProfilePdf/@Model.Id" target="_blank" class="btn btn-outline-primary btn-sm"><i class="bi bi-file-pdf"></i> پروندهٔ کامل (PDF)</a>
+            <a href="/Reports/ReportCardPdf/@Model.Id" target="_blank" class="btn btn-outline-primary btn-sm"><i class="bi bi-award"></i> کارنامه (PDF)</a>
+            <a href="/Reports/StudentCardPdf/@Model.Id" target="_blank" class="btn btn-outline-primary btn-sm"><i class="bi bi-qr-code"></i> کارت دانش‌آموزی</a>
+            <a href="/Students/Edit/@Model.Id" class="btn btn-outline-secondary btn-sm"><i class="bi bi-pencil"></i> ویرایش پرونده</a>
+        </div>
+    </div>
+</div>
+
+<div class="row g-3">
+    <div class="col-md-6">
+        <div class="card-sy p-3 h-100">
+            <h6><i class="bi bi-person-badge"></i> اطلاعات فردی</h6>
+            <dl class="row small mb-0">
+                <dt class="col-5">نام پدر</dt><dd class="col-7">@(Model.FatherName ?? "—")</dd>
+                <dt class="col-5">کد ملی</dt><dd class="col-7">@(Model.NationalId ?? "—")</dd>
+                <dt class="col-5">تاریخ تولد</dt><dd class="col-7">@PersianDateHelper.ToJalaliString(Model.BirthDate)</dd>
+                <dt class="col-5">شناسنامه</dt><dd class="col-7">@(Model.BirthCertificateNumber ?? "—")</dd>
+                <dt class="col-5">تابعیت</dt><dd class="col-7">@Model.Citizenship</dd>
+                <dt class="col-5">تلفن منزل/همراه</dt><dd class="col-7">@(Model.HomePhone ?? "—") / @(Model.Mobile ?? "—")</dd>
+                <dt class="col-5">آدرس</dt><dd class="col-7">@(Model.Address ?? "—")</dd>
+                <dt class="col-5">تماس اضطراری</dt><dd class="col-7">@(Model.EmergencyContactName ?? "—") @(Model.EmergencyContactPhone ?? "")</dd>
+            </dl>
+        </div>
+    </div>
+    <div class="col-md-6">
+        <div class="card-sy p-3 h-100">
+            <h6><i class="bi bi-people"></i> والدین و سرپرستان</h6>
+            @foreach (var g in guardians)
+            {
+                <div class="border-bottom py-1 small">
+                    <strong>@g.Name</strong> (@RelFa(g.Relationship))
+                    @if (g.IsPrimary) { <span class="badge status-info">اصلی</span> }
+                    @if (g.CanPickup) { <span class="badge status-active">مجوز تحویل</span> }
+                    <div class="text-muted">@g.Mobile</div>
+                </div>
+            }
+            @if (guardians.Count == 0) { <p class="text-muted small mb-0">والدی ثبت نشده است.</p> }
+            <h6 class="mt-3"><i class="bi bi-clock-history"></i> سوابق ثبت‌نام</h6>
+            @foreach (var e in enrollments)
+            {
+                <div class="border-bottom py-1 small">
+                    @e.AcademicYear?.Title — @(e.Classroom?.Name ?? "—")
+                    <span class="badge @StudentEnrollment.BadgeClass(e.Status)">@StudentEnrollment.ToFa(e.Status)</span>
+                </div>
+            }
+            @if (enrollments.Count == 0) { <p class="text-muted small mb-0">رکورد سوابقی موجود نیست.</p> }
+        </div>
+    </div>
+</div>
+<div class="row g-3 mt-1">
+    <div class="col-md-6">
+        <div class="card-sy p-3 h-100">
+            <h6><i class="bi bi-graph-up"></i> نمرات (معدل: @ViewData["Average"] از ۲۰)</h6>
+            @{ var scores = ViewData["Scores"] as List<StudentsController.ScoreRow> ?? []; }
+            <table class="table table-sm small mb-0">
+                @foreach (var s in scores.Take(8))
+                {
+                    <tr><td>@s.Subject</td><td>@s.Exam</td><td>@s.Score / @s.Max</td><td>@GradingRules.Percentage(s.Score, s.Max)٪</td></tr>
+                }
+            </table>
+            @if (scores.Count == 0) { <p class="text-muted small mb-0">نمره‌ای ثبت نشده است.</p> }
+            <h6 class="mt-3"><i class="bi bi-calendar-check"></i> حضور و غیاب</h6>
+            <div class="small">
+                حاضر: @ViewData["PresentCount"] — تأخیر: @ViewData["LateCount"] — غایب: @ViewData["AbsentCount"] — مرخصی: @ViewData["ExcusedCount"]
+            </div>
+        </div>
+    </div>
+    <div class="col-md-6">
+        <div class="card-sy p-3 h-100">
+            <h6><i class="bi bi-folder"></i> مدارک</h6>
+            @{ var docs = ViewData["Docs"] as List<dynamic> ?? []; }
+            @foreach (var d in docs)
+            {
+                <div class="border-bottom py-1 small d-flex justify-content-between">
+                    <a href="/Files/Download/@d.Id">@d.Title</a>
+                    <span class="text-muted">@d.Status</span>
+                </div>
+            }
+            @if (docs.Count == 0) { <p class="text-muted small mb-0">مدرکی بارگذاری نشده است.</p> }
+            <form method="post" action="/Files/UploadDocuments" enctype="multipart/form-data" class="mt-2">
+                @Html.AntiForgeryToken()
+                <input type="hidden" name="ownerType" value="Student" />
+                <input type="hidden" name="ownerId" value="@Model.Id" />
+                <div class="input-group input-group-sm">
+                    <input type="file" name="files" class="form-control" multiple />
+                    <button class="btn btn-outline-primary">بارگذاری</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>

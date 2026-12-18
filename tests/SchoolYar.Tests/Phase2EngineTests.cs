@@ -1,4 +1,4 @@
-using SchoolYar.TimetableEngine;
+﻿using SchoolYar.TimetableEngine;
 using SchoolYar.TimetableEngine.Model;
 using Xunit;
 
@@ -9,7 +9,7 @@ namespace SchoolYar.Tests;
 /// ممیزی مستقل تابع هدف، حالت بدون‌پوشش اضطراری و KPI مشترک.
 /// هر ادعای موفقیت با Validator مستقل راستی‌آزمایی می‌شود.
 /// </summary>
-public class Phase2EngineTests(Xunit.Abstractions.ITestOutputHelper output)
+[Trait("Category", "Engine")]public class Phase2EngineTests(Xunit.Abstractions.ITestOutputHelper output)
 {
     private static string ViolationReport(IReadOnlyList<Violation> violations) =>
         string.Join("\n", violations.Select(v => $"{v.Code}: {v.MessageFa} ({v.Details})"));

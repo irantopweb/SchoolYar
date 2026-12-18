@@ -1,0 +1,33 @@
+@model SchoolYar.Domain.Entities.VirtualClassSession
+@{
+    var joinUrl = ViewData["JoinUrl"] as string;
+    ViewData["Title"] = "ورود معلم به کلاس مجازی";
+}
+<div class="card-sy p-4" style="max-width:640px;margin:auto">
+    <h4><i class="bi bi-camera-video"></i> @(Model.Title ?? Model.Classroom?.Name) <span class="badge status-active">@SchoolYar.Domain.Entities.VirtualClassServer.ToFa(Model.Status)</span></h4>
+    <p class="text-muted small">کلاس: @Model.Classroom?.Name — معلم: @(Model.TeacherStaff == null ? "—" : Model.TeacherStaff.FirstName + " " + Model.TeacherStaff.LastName)</p>
+    @if (Model.TeacherJoinedAtUtc is null)
+    {
+        <form method="post" action="/VirtualClass/TeacherJoin/@Model.Id" class="mb-2">
+            @Html.AntiForgeryToken()
+            <button class="btn btn-primary btn-sm"><i class="bi bi-box-arrow-in-right"></i> تأیید ورود معلم و شروع کلاس</button>
+        </form>
+        <div class="text-muted small">پس از تأیید ورود، وضعیت به «جریان زنده» تغییر کرده و ورود دانش‌آموزان فعال می‌شود + اعلان برای آن‌ها ارسال می‌گردد.</div>
+    }
+    else
+    {
+        <div class="alert alert-success small">ورود شما در @Model.TeacherJoinedAtUtc?.ToString("HH:mm") تأیید شده — دانش‌آموزان می‌توانند وارد شوند.</div>
+        @if (!string.IsNullOrEmpty(joinUrl))
+        {
+            <a href="@joinUrl" target="_blank" class="btn btn-success btn-sm"><i class="bi bi-box-arrow-up-right"></i> ورود به جلسه (لینک مدر)</a>
+        }
+        <form method="post" action="/VirtualClass/EndSession/@Model.Id" class="mt-2 d-inline">
+            @Html.AntiForgeryToken()
+            <button class="btn btn-outline-danger btn-sm" onclick="return confirm('پایان جلسه برای همهٔ شرکت‌کنندگان؟')">پایان جلسه</button>
+        </form>
+    }
+    <div class="mt-2">
+        <a href="/VirtualClass/Recordings/@Model.Id" target="_blank" class="btn btn-outline-secondary btn-sm">ضبط جلسات</a>
+        <a href="/VirtualClass/Sessions" class="btn btn-outline-secondary btn-sm">بازگشت</a>
+    </div>
+</div>

@@ -1,0 +1,63 @@
+@model List<SchoolYar.Web.Controllers.HomeworkController.HomeworkRow>
+@using SchoolYar.Domain.Entities
+@{
+    ViewData["Title"] = "تکالیف";
+    ViewData["PageDescription"] = "تعریف، انتشار و پیگیری تکالیف درسی";
+}
+
+<div class="card-sy p-3 mb-3">
+    <form method="get" class="row g-2 align-items-end">
+        <div class="col-auto">
+            <label class="form-label small mb-1">جستجو</label>
+            <input type="text" name="search" class="form-control form-control-sm" value="@Context.Request.Query["search"]" />
+        </div>
+        <div class="col-auto">
+            <label class="form-label small mb-1">وضعیت</label>
+            <select name="status" class="form-select form-select-sm">
+                <option value="">همه</option>
+                @foreach (HomeworkStatus s in Enum.GetValues<HomeworkStatus>())
+                {
+                    <option value="@s" selected="@(Context.Request.Query["status"] == s.ToString())">@HomeworkRules.ToFa(s)</option>
+                }
+            </select>
+        </div>
+        <div class="col-auto">
+            <button class="btn btn-primary btn-sm">اعمال</button>
+        </div>
+        <div class="col-auto ms-auto">
+            <a href="/Homework/Create" class="btn btn-success btn-sm"><i class="bi bi-plus-lg"></i> تکلیف جدید</a>
+        </div>
+    </form>
+</div>
+
+<div class="card-sy">
+    <div class="table-responsive">
+        <table class="table table-hover align-middle mb-0">
+            <thead>
+                <tr>
+                    <th>عنوان</th><th>درس</th><th>کلاس‌ها</th><th>مهلت</th><th>نمره کامل</th><th>وضعیت</th><th>عملیات</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var row in Model)
+                {
+                    <tr>
+                        <td>@row.Title</td>
+                        <td>@row.SubjectName</td>
+                        <td>@row.ClassroomCount</td>
+                        <td>@(row.DueAtUtc?.ToString("yyyy/MM/dd HH:mm") ?? "—")</td>
+                        <td>@row.MaxScore</td>
+                        <td><span class="badge @HomeworkRules.BadgeClass(row.Status)">@row.StatusFa</span></td>
+                        <td>
+                            <a href="/Homework/Details/@row.Id" class="btn btn-sm btn-outline-primary">جزئیات و تصحیح</a>
+                        </td>
+                    </tr>
+                }
+                @if (Model.Count == 0)
+                {
+                    <tr><td colspan="7" class="text-center text-muted py-4">هنوز تکلیفی ثبت نشده است.</td></tr>
+                }
+            </tbody>
+        </table>
+    </div>
+</div>

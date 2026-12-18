@@ -1,0 +1,195 @@
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Metadata.Builders;
+using SchoolYar.Domain.Entities;
+
+namespace SchoolYar.Infrastructure.Data;
+
+// ===================== Phase 3: پیکربندی موجودیت‌های بلوغ محصول =====================
+
+public class DocumentTypeConfiguration : IEntityTypeConfiguration<DocumentType>
+{
+    public void Configure(EntityTypeBuilder<DocumentType> b)
+    {
+        b.ToTable("DocumentTypes");
+        b.Property(x => x.Name).HasMaxLength(150).IsRequired();
+        b.Property(x => x.Code).HasMaxLength(50);
+        b.Property(x => x.Description).HasMaxLength(500);
+        b.Property(x => x.AllowedExtensionsCsv).HasMaxLength(300);
+        b.HasIndex(x => new { x.SchoolId, x.Name }).IsUnique();
+        b.Property(x => x.RowVersion).IsRowVersion();
+    }
+}
+
+public class DocumentConfiguration : IEntityTypeConfiguration<Document>
+{
+    public void Configure(EntityTypeBuilder<Document> b)
+    {
+        b.ToTable("Documents");
+        b.Property(x => x.Title).HasMaxLength(250).IsRequired();
+        b.Property(x => x.StoredFileName).HasMaxLength(120).IsRequired();
+        b.Property(x => x.OriginalFileName).HasMaxLength(250).IsRequired();
+        b.Property(x => x.ContentType).HasMaxLength(120);
+        b.Property(x => x.Sha256).HasMaxLength(64);
+        b.Property(x => x.Description).HasMaxLength(1000);
+        b.Property(x => x.RejectedReason).HasMaxLength(500);
+        b.HasIndex(x => x.StoredFileName).IsUnique();
+        b.HasIndex(x => new { x.OwnerType, x.OwnerId });
+        b.HasOne(x => x.DocumentType).WithMany().HasForeignKey(x => x.DocumentTypeId).OnDelete(DeleteBehavior.SetNull);
+        b.Property(x => x.RowVersion).IsRowVersion();
+    }
+}
+
+public class HomeworkConfiguration : IEntityTypeConfiguration<Homework>
+{
+    public void Configure(EntityTypeBuilder<Homework> b)
+    {
+        b.ToTable("Homeworks");
+        b.Property(x => x.Title).HasMaxLength(250).IsRequired();
+        b.Property(x => x.Description).HasMaxLength(4000);
+        b.Property(x => x.ClassroomIdsCsv).HasMaxLength(1000).IsRequired();
+        b.Property(x => x.SelectedStudentIdsCsv).HasMaxLength(2000);
+        b.Property(x => x.Rubric).HasMaxLength(2000);
+        b.Property(x => x.ResourceLinksCsv).HasMaxLength(2000);
+        b.Property(x => x.PublicFeedback).HasMaxLength(2000);
+        b.HasOne(x => x.Subject).WithMany().HasForeignKey(x => x.SubjectId).OnDelete(DeleteBehavior.Restrict);
+        b.HasIndex(x => new { x.SchoolId, x.Status });
+        b.Property(x => x.RowVersion).IsRowVersion();
+    }
+}
+
+public class HomeworkSubmissionConfiguration : IEntityTypeConfiguration<HomeworkSubmission>
+{
+    public void Configure(EntityTypeBuilder<HomeworkSubmission> b)
+    {
+        b.ToTable("HomeworkSubmissions");
+        b.Property(x => x.TextAnswer).HasMaxLength(8000);
+        b.Property(x => x.DraftAnswer).HasMaxLength(8000);
+        b.Property(x => x.FeedbackPrivate).HasMaxLength(2000);
+        b.Property(x => x.RevisionRequestReason).HasMaxLength(1000);
+        b.HasOne(x => x.Homework).WithMany(x => x.Submissions).HasForeignKey(x => x.HomeworkId).OnDelete(DeleteBehavior.Cascade);
+        b.HasOne(x => x.Student).WithMany().HasForeignKey(x => x.StudentId).OnDelete(DeleteBehavior.Restrict);
+        // یکتایی: به‌ازای هر تکلیف حداکثر یک ارسال به‌ازای هر دانش‌آموز
+        b.HasIndex(x => new { x.HomeworkId, x.StudentId }).IsUnique();
+        b.Property(x => x.RowVersion).IsRowVersion();
+    }
+}
+
+public class HomeworkSubmissionLogConfiguration : IEntityTypeConfiguration<HomeworkSubmissionLog>
+{
+    public void Configure(EntityTypeBuilder<HomeworkSubmissionLog> b)
+    {
+        b.ToTable("HomeworkSubmissionLogs");
+        b.Property(x => x.Action).HasMaxLength(50).IsRequired();
+        b.Property(x => x.FromStatus).HasMaxLength(40);
+        b.Property(x => x.ToStatus).HasMaxLength(40);
+        b.Property(x => x.Note).HasMaxLength(2000);
+        b.HasIndex(x => new { x.HomeworkId, x.StudentId });
+    }
+}
+
+public class LearningContentConfiguration : IEntityTypeConfiguration<LearningContent>
+{
+    public void Configure(EntityTypeBuilder<LearningContent> b)
+    {
+        b.ToTable("LearningContents");
+        b.Property(x => x.Title).HasMaxLength(250).IsRequired();
+        b.Property(x => x.Description).HasMaxLength(4000);
+        b.Property(x => x.Chapter).HasMaxLength(150);
+        b.Property(x => x.ClassroomIdsCsv).HasMaxLength(1000);
+        b.Property(x => x.MaterialLinksCsv).HasMaxLength(2000);
+        b.HasOne(x => x.Subject).WithMany().HasForeignKey(x => x.SubjectId).OnDelete(DeleteBehavior.Restrict);
+        b.HasIndex(x => new { x.SchoolId, x.Status });
+        b.Property(x => x.RowVersion).IsRowVersion();
+    }
+}
+public class VirtualClassServerConfiguration : IEntityTypeConfiguration<VirtualClassServer>
+{
+    public void Configure(EntityTypeBuilder<VirtualClassServer> b)
+    {
+        b.ToTable("VirtualClassServers");
+        b.Property(x => x.Title).HasMaxLength(150).IsRequired();
+        b.Property(x => x.ServerUrl).HasMaxLength(300).IsRequired();
+        b.Property(x => x.ApiEndpoint).HasMaxLength(300);
+        // Secret رمزنگاری‌شده (DataProtection) — طول آوانت‌آرین بر پایه خروجی رمزنگاری
+        b.Property(x => x.SharedSecretProtected).HasMaxLength(2000);
+        b.Property(x => x.LastTestMessage).HasMaxLength(500);
+        b.HasIndex(x => new { x.SchoolId, x.IsActive });
+        b.Property(x => x.RowVersion).IsRowVersion();
+    }
+}
+
+public class VirtualClassSessionConfiguration : IEntityTypeConfiguration<VirtualClassSession>
+{
+    public void Configure(EntityTypeBuilder<VirtualClassSession> b)
+    {
+        b.ToTable("VirtualClassSessions");
+        b.Property(x => x.Title).HasMaxLength(250);
+        b.Property(x => x.ProviderMeetingId).HasMaxLength(120);
+        b.Property(x => x.ModeratorUrl).HasMaxLength(600);
+        b.Property(x => x.CancelledReason).HasMaxLength(500);
+        b.Property(x => x.FailureReason).HasMaxLength(500);
+        b.HasOne(x => x.Server).WithMany().HasForeignKey(x => x.ServerId).OnDelete(DeleteBehavior.SetNull);
+        b.HasOne(x => x.Classroom).WithMany().HasForeignKey(x => x.ClassroomId).OnDelete(DeleteBehavior.Restrict);
+        b.HasOne(x => x.TeacherStaff).WithMany().HasForeignKey(x => x.TeacherStaffId).OnDelete(DeleteBehavior.SetNull);
+        b.HasIndex(x => new { x.ClassroomId, x.ScheduledStartUtc });
+        b.HasIndex(x => x.Status);
+        b.Property(x => x.RowVersion).IsRowVersion();
+    }
+}
+
+public class VirtualClassAttendanceConfiguration : IEntityTypeConfiguration<VirtualClassAttendance>
+{
+    public void Configure(EntityTypeBuilder<VirtualClassAttendance> b)
+    {
+        b.ToTable("VirtualClassAttendances");
+        b.Property(x => x.Source).HasMaxLength(40);
+        b.HasIndex(x => new { x.SessionId, x.UserId });
+    }
+}
+
+public class SchoolCalendarEventConfiguration : IEntityTypeConfiguration<SchoolCalendarEvent>
+{
+    public void Configure(EntityTypeBuilder<SchoolCalendarEvent> b)
+    {
+        b.ToTable("SchoolCalendarEvents");
+        b.Property(x => x.Title).HasMaxLength(250).IsRequired();
+        b.Property(x => x.Description).HasMaxLength(2000);
+        b.Property(x => x.Location).HasMaxLength(200);
+        b.Property(x => x.Organizer).HasMaxLength(200);
+        b.Property(x => x.AudienceCsv).HasMaxLength(300);
+        b.Property(x => x.ColorHex).HasMaxLength(9);
+        // همگام‌سازی خودکار: هر منبع حداکثر یک رویداد (جلوگیری از تولید تکراری)
+        b.HasIndex(x => new { x.Source, x.SourceId }).IsUnique()
+            .HasFilter("[Source] <> 0 AND [SourceId] IS NOT NULL");
+        b.HasIndex(x => new { x.SchoolId, x.StartUtc });
+        b.Property(x => x.RowVersion).IsRowVersion();
+    }
+}
+
+public class StudentCardTokenConfiguration : IEntityTypeConfiguration<StudentCardToken>
+{
+    public void Configure(EntityTypeBuilder<StudentCardToken> b)
+    {
+        b.ToTable("StudentCardTokens");
+        b.Property(x => x.Token).HasMaxLength(64).IsRequired();
+        b.HasIndex(x => x.Token).IsUnique();
+        b.HasOne(x => x.Student).WithMany().HasForeignKey(x => x.StudentId).OnDelete(DeleteBehavior.Cascade);
+        b.Property(x => x.RowVersion).IsRowVersion();
+    }
+}
+
+public class StudentEnrollmentConfiguration : IEntityTypeConfiguration<StudentEnrollment>
+{
+    public void Configure(EntityTypeBuilder<StudentEnrollment> b)
+    {
+        b.ToTable("StudentEnrollments");
+        b.Property(x => x.ReasonFa).HasMaxLength(500);
+        b.Property(x => x.PreviousSchoolName).HasMaxLength(200);
+        b.Property(x => x.Notes).HasMaxLength(1000);
+        b.HasOne(x => x.Student).WithMany().HasForeignKey(x => x.StudentId).OnDelete(DeleteBehavior.Cascade);
+        b.HasOne(x => x.AcademicYear).WithMany().HasForeignKey(x => x.AcademicYearId).OnDelete(DeleteBehavior.Restrict);
+        b.HasOne(x => x.Classroom).WithMany().HasForeignKey(x => x.ClassroomId).OnDelete(DeleteBehavior.SetNull);
+        b.HasIndex(x => new { x.StudentId, x.AcademicYearId });
+        b.Property(x => x.RowVersion).IsRowVersion();
+    }
+}
