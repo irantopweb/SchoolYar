@@ -111,6 +111,10 @@ public class FilesController(
             DocumentOwnerType.Staff => thumb
                 ? (await db.StaffMembers.IgnoreQueryFilters().FirstOrDefaultAsync(x => x.Id == ownerId && x.SchoolId == SchoolId && !x.IsDeleted))?.PhotoThumbnailPath
                 : (await db.StaffMembers.IgnoreQueryFilters().FirstOrDefaultAsync(x => x.Id == ownerId && x.SchoolId == SchoolId && !x.IsDeleted))?.PhotoPath,
+            // Phase 7.1.2 — تصویر متقاضی پذیرش (تا ثبت‌نام نهایی به درخواست تعلق دارد)
+            DocumentOwnerType.AdmissionRequest => thumb
+                ? (await db.AdmissionRequests.IgnoreQueryFilters().FirstOrDefaultAsync(x => x.Id == ownerId && x.SchoolId == SchoolId && !x.IsDeleted))?.PhotoThumbnailPath
+                : (await db.AdmissionRequests.IgnoreQueryFilters().FirstOrDefaultAsync(x => x.Id == ownerId && x.SchoolId == SchoolId && !x.IsDeleted))?.PhotoPath,
             _ => null,
         };
         if (string.IsNullOrEmpty(path)) return NotFound();
@@ -120,7 +124,7 @@ public class FilesController(
         {
             AppRoles.Student => await db.Students.IgnoreQueryFilters().AnyAsync(s => s.Id == ownerId && s.UserId == UserId && !s.IsDeleted),
             AppRoles.Parent => await IsParentOfAsync(ownerId),
-            _ => Can(perms, Permissions.StudentView) || Can(perms, Permissions.StaffView) || Can(perms, Permissions.DocumentView),
+            _ => Can(perms, Permissions.StudentView) || Can(perms, Permissions.StaffView) || Can(perms, Permissions.DocumentView) || Can(perms, Permissions.AdmissionView),
         };
         if (!allowed) return Forbid();
 
@@ -148,6 +152,10 @@ public class FilesController(
     {
         var perms = await PermsAsync();
         if (!Can(perms, Permissions.DocumentManage) && ownerType is DocumentOwnerType.Student or DocumentOwnerType.Staff)
+            return Forbid();
+        // Phase 7.1.2 — آپلود مدرک پذیرش با مجوز پذیرش یا مدیریت مدارک
+        if (ownerType == DocumentOwnerType.AdmissionRequest
+            && !Can(perms, Permissions.AdmissionCreate) && !Can(perms, Permissions.AdmissionProcess) && !Can(perms, Permissions.DocumentManage))
             return Forbid();
         if (files is null || files.Count == 0) { TempData["Error"] = "فایلی انتخاب نشده است."; return Back(); }
 
@@ -273,6 +281,8 @@ public class FilesController(
             DocumentOwnerType.LearningContent => true,
             DocumentOwnerType.VirtualSession => await IsSessionParticipantAsync(doc.OwnerId!.Value),
             DocumentOwnerType.School => Can(perms, Permissions.StudentView) || Can(perms, Permissions.StaffView),
+            // Phase 7.1.2 — مدارک متعلق به درخواست پذیرش
+            DocumentOwnerType.AdmissionRequest => Can(perms, Permissions.AdmissionView) || Can(perms, Permissions.AdmissionProcess),
             _ => false,
         };
     }

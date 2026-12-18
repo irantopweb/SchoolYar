@@ -113,6 +113,10 @@
                         <td class="small">@item.CreatedAtJalali</td>
                         <td><span class="next-action-chip">@item.NextActionFa</span></td>
                         <td class="actions-cell">
+                            @if (item.IsDraft)
+                            {
+                                <a asp-action="Edit" asp-route-id="@item.Id" class="btn btn-sm btn-outline-secondary" title="ادامهٔ پیش‌نویس"><i class="bi bi-pencil-square"></i> ادامه</a>
+                            }
                             <a asp-action="Details" asp-route-id="@item.Id" class="btn btn-sm btn-outline-primary" title="مشاهده و مدیریت">
                                 <i class="bi bi-eye"></i>
                             </a>

@@ -1,7 +1,7 @@
-@using SchoolYar.Domain.Entities
+﻿@using SchoolYar.Domain.Entities
 @model AdmissionFormViewModel
 @{
-    ViewData["Title"] = "درخواست پذیرش جدید";
+    ViewData["Title"] = Model.IsNew ? "درخواست پذیرش جدید" : "ویرایش درخواست پذیرش";
     var steps = new[] { "نوع درخواست", "اطلاعات دانش‌آموز", "والدین و سرپرستان", "مدارک", "اطلاعات تکمیلی", "بازبینی و ثبت" };
     var gradeNames = new[] { "اول", "دوم", "سوم", "چهارم", "پنجم", "ششم", "هفتم", "هشتم", "نهم", "دهم", "یازدهم", "دوازدهم" };
     var relationships = new (string Value, string Text)[]
@@ -9,6 +9,16 @@
         ("Father", "پدر"), ("Mother", "مادر"), ("Grandfather", "پدربزرگ"), ("Grandmother", "مادربزرگ"),
         ("LegalGuardian", "قیم قانونی"), ("Custodian", "سرپرست"), ("Other", "سایر"),
     };
+    // ===== Phase 7.1.2 — متغیرهای ویزارد تکمیل‌شده =====
+    var isEdit = !Model.IsNew;
+    var formAction = isEdit ? Url.Action("Edit", new { id = Model.Id })! : Url.Action("Create")!;
+    var currentPhotoUrl = isEdit && Model.HasPhoto
+        ? Url.Action("Photo", "Files", new { ownerType = DocumentOwnerType.AdmissionRequest, ownerId = Model.Id, thumb = false })
+        : null;
+    var gradeOptions = Model.AvailableGrades.Count > 0 ? Model.AvailableGrades : Enumerable.Range(1, 12).ToList();
+    var appType = Model.ApplicationType;
+    var existingStudent = Model.ExistingStudentId is not null;
+    var startStep = Math.Clamp(Model.StartStep, 1, 6);
 }
 <div class="mb-3">
     <div class="d-flex flex-wrap justify-content-between align-items-center gap-2">
@@ -38,8 +48,15 @@
     </div>
 </div>
 
-<form method="post" asp-action="Create" id="admissionWizard" data-dirty-guard>
+<form method="post" action="@formAction" id="admissionWizard" data-dirty-guard data-start-step="@startStep">
     @Html.AntiForgeryToken()
+    @* فیلدهای پنهان Phase 7.1.2 — شناسه، مرحلهٔ جاری، خروج، اتصال ثبت‌نام مجدد و تصویر *@
+    <input type="hidden" name="Id" value="@Model.Id" />
+    <input type="hidden" name="wizardStep" id="wizardStepField" value="@startStep" />
+    <input type="hidden" name="saveAndExit" id="saveAndExitField" value="false" />
+    <input type="hidden" name="ExistingStudentId" id="existingStudentField" value="@Model.ExistingStudentId" />
+    <input type="hidden" name="PhotoDataUrl" id="PhotoDataUrl" value="" />
+    <input type="hidden" name="RemovePhoto" id="RemovePhoto" value="" />
     <div asp-validation-summary="ModelOnly" class="alert alert-danger small py-2"></div>
 
     @* ===== مرحلهٔ ۱ — نوع درخواست ===== *@
@@ -71,6 +88,27 @@
                 </label>
             </div>
         </div>
+        @* Phase 7.1.2 — ثبت‌نام مجدد: جست‌وجو و انتخاب دانش‌آموز موجود (الزامی) *@
+        <div id="reenrollPanel" class="@(appType == AdmissionApplicationType.ReEnrollment ? "" : "d-none")">
+            <div class="card-sy p-3 mb-3" style="border:1px dashed #009688;">
+                <h6 class="section-title mb-2"><i class="bi bi-search"></i> جست‌وجوی دانش‌آموز موجود در سامانه</h6>
+                <div class="d-flex gap-2 mb-2">
+                    <input type="text" id="studentSearchTerm" class="form-control" placeholder="نام، نام خانوادگی، شماره پرونده، کد ملی یا نام پدر" />
+                    <button type="button" class="btn btn-primary text-nowrap" id="studentSearchBtn"><i class="bi bi-search"></i> جست‌وجو</button>
+                </div>
+                <div id="studentSearchResults" class="small"></div>
+                <div id="selectedStudentInfo" class="@(existingStudent ? "" : "d-none") mt-2">
+                    @if (existingStudent)
+                    {
+                        <div class="alert alert-success py-2 mb-0">
+                            <strong>@Model.ExistingStudentName</strong> — پروندهٔ @Model.ExistingStudentFileNumber
+                            @if (Model.SuggestedGrade is int sg0) { <div class="mt-1">پایهٔ پیشنهادی سال جدید: پایه @gradeNames[sg0 - 1]</div> }
+                        </div>
+                    }
+                </div>
+                <div class="form-text">برای ثبت‌نام مجدد، انتخاب دانش‌آموز موجود الزامی است؛ اطلاعات هویتی از پروندهٔ او خوانده می‌شود و پروندهٔ تکراری ساخته نمی‌شود.</div>
+            </div>
+        </div>
         <div class="row g-3">
             <div class="col-md-6">
                 <label asp-for="AcademicYearId" class="form-label">سال تحصیلی</label>
@@ -79,17 +117,20 @@
             </div>
             <div class="col-md-6">
                 <label asp-for="DesiredGrade" class="form-label">پایهٔ درخواستی<span class="required-star">*</span></label>
-                <select asp-for="DesiredGrade" class="form-select">
-                    @for (var g = 1; g <= 12; g++)
+                <select asp-for="DesiredGrade" class="form-select" id="gradeSelect">
+                    @foreach (var g in gradeOptions)
                     {
                         <option value="@g" selected="@(Model.DesiredGrade == g)">پایه @gradeNames[g - 1]</option>
                     }
                 </select>
+                <div class="form-text" id="gradeHint">@if (gradeOptions.Count < 12) { <text>فقط پایه‌های دارای کلاس فعال در این سال تحصیلی نمایش داده می‌شوند.</text> }</div>
                 <span asp-validation-for="DesiredGrade" class="text-danger small"></span>
             </div>
         </div>
-        <div class="wizard-nav mt-4">
+        <div class="wizard-nav mt-4 d-flex gap-2">
             <button type="button" class="btn btn-primary" data-next="2">مرحلهٔ بعد <i class="bi bi-arrow-left"></i></button>
+            <button type="button" class="btn btn-outline-secondary js-save-draft"><i class="bi bi-save"></i> ذخیرهٔ پیش‌نویس</button>
+            <button type="button" class="btn btn-link js-save-exit">ذخیره و خروج</button>
         </div>
     </section>
     @* ===== مرحلهٔ ۲ — اطلاعات دانش‌آموز ===== *@
@@ -124,15 +165,41 @@
                     <option value="1" selected="@(Model.Gender == Gender.Female)">دختر</option>
                 </select>
             </div>
-            <div class="col-md-6">
+            <div class="col-md-6" id="previousSchoolCol">
                 <label asp-for="PreviousSchoolName" class="form-label">مدرسهٔ قبلی</label>
                 <input asp-for="PreviousSchoolName" class="form-control" maxlength="200" />
                 <span asp-validation-for="PreviousSchoolName" class="text-danger small"></span>
+            </div>
+            @* Phase 7.1.2 — فیلدهای اختصاصی دانش‌آموز انتقالی *@
+            <div class="col-md-6 transfer-field @(appType == AdmissionApplicationType.Transfer ? "" : "d-none")">
+                <label class="form-label">استان قبلی</label>
+                <input name="PreviousProvince" value="@Model.PreviousProvince" class="form-control" maxlength="100" />
+            </div>
+            <div class="col-md-6 transfer-field @(appType == AdmissionApplicationType.Transfer ? "" : "d-none")">
+                <label class="form-label">شهر قبلی</label>
+                <input name="PreviousCity" value="@Model.PreviousCity" class="form-control" maxlength="100" />
+            </div>
+            <div class="col-md-4 transfer-field @(appType == AdmissionApplicationType.Transfer ? "" : "d-none")">
+                <label class="form-label">آخرین پایه</label>
+                <input name="PreviousGrade" value="@Model.PreviousGrade" type="number" min="1" max="12" class="form-control" />
+            </div>
+            <div class="col-md-4 transfer-field @(appType == AdmissionApplicationType.Transfer ? "" : "d-none")">
+                <label class="form-label">سال تحصیلی قبلی</label>
+                <input name="PreviousAcademicYear" value="@Model.PreviousAcademicYear" class="form-control" maxlength="50" placeholder="مثلاً 1403-1404" />
+            </div>
+            <div class="col-12 transfer-field @(appType == AdmissionApplicationType.Transfer ? "" : "d-none")">
+                <label class="form-label">علت انتقال</label>
+                <textarea name="TransferReason" class="form-control" rows="2" maxlength="500">@Model.TransferReason</textarea>
+            </div>
+            <div class="col-12 transfer-field @(appType == AdmissionApplicationType.Transfer ? "" : "d-none")">
+                <div class="form-text">مدارک انتقالی (مانند گواهی عدم انصراف) در بخش مدارک همین درخواست بارگذاری و بررسی می‌شوند.</div>
             </div>
         </div>
         <div class="wizard-nav mt-4 d-flex gap-2">
             <button type="button" class="btn btn-outline-secondary" data-prev="1"><i class="bi bi-arrow-right"></i> مرحلهٔ قبل</button>
             <button type="button" class="btn btn-primary" data-next="3">مرحلهٔ بعد <i class="bi bi-arrow-left"></i></button>
+            <button type="button" class="btn btn-outline-secondary js-save-draft"><i class="bi bi-save"></i> ذخیرهٔ پیش‌نویس</button>
+            <button type="button" class="btn btn-link js-save-exit">ذخیره و خروج</button>
         </div>
     </section>
 
@@ -160,10 +227,148 @@
                 <span asp-validation-for="GuardianMobile" class="text-danger small"></span>
             </div>
         </div>
-        <div class="alert alert-light border small mt-3 mb-0"><i class="bi bi-info-circle"></i> ثبت چند سرپرست و اتصال سرپرست به پروندهٔ موجود، در مرحلهٔ بررسی درخواست توسط کارشناس پذیرش انجام می‌شود.</div>
+        @* Phase 7.1.2 — سرپرستان اضافی: افزودن/ویرایش/حذف، اتصال سرپرست موجود، اولویت تماس و تماس اضطراری *@
+        <div class="mt-3">
+            <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-2">
+                <h6 class="section-title mb-0"><i class="bi bi-people"></i> سرپرستان اضافی</h6>
+                <div class="d-flex gap-2">
+                    <button type="button" class="btn btn-sm btn-outline-primary" id="addGuardianBtn"><i class="bi bi-plus-lg"></i> افزودن سرپرست</button>
+                    <button type="button" class="btn btn-sm btn-outline-secondary" data-bs-toggle="modal" data-bs-target="#guardianSearchModal"><i class="bi bi-search"></i> سرپرست موجود</button>
+                </div>
+            </div>
+            <div class="form-text mb-2">سرپرست اصلی همان فیلدهای بالا است (اولویت تماس نخست). سرپرستان اضافی با نسبت، اولویت تماس و امکان «تماس اضطراری» ثبت می‌شوند؛ سرپرست تکراری (موبایل یکسان) پذیرفته نمی‌شود.</div>
+            <div id="guardianRows">
+                @for (var i = 0; i < Model.Guardians.Count; i++)
+                {
+                    var g = Model.Guardians[i];
+                    <div class="guardian-row row g-2 align-items-end mb-2 border rounded p-2" data-guardian-row>
+                        <input type="hidden" name="Guardians[@i].GuardianId" value="@g.GuardianId" />
+                        <div class="col-md-3">
+                            <label class="form-label small mb-1">نام و نام خانوادگی</label>
+                            <input name="Guardians[@i].FullName" value="@g.FullName" class="form-control form-control-sm" maxlength="200" />
+                        </div>
+                        <div class="col-md-2">
+                            <label class="form-label small mb-1">موبایل</label>
+                            <input name="Guardians[@i].Mobile" value="@g.Mobile" class="form-control form-control-sm bdi-ltr" maxlength="11" />
+                        </div>
+                        <div class="col-md-2">
+                            <label class="form-label small mb-1">نسبت</label>
+                            <select name="Guardians[@i].Relationship" class="form-select form-select-sm">
+                                @foreach (var r in relationships)
+                                {
+                                    <option value="@r.Value" selected="@(g.Relationship.ToString() == r.Value)">@r.Text</option>
+                                }
+                            </select>
+                        </div>
+                        <div class="col-md-1">
+                            <label class="form-label small mb-1">اولویت</label>
+                            <input name="Guardians[@i].ContactPriority" value="@g.ContactPriority" type="number" min="0" class="form-control form-control-sm" />
+                        </div>
+                        <div class="col-md-2">
+                            <label class="form-label small mb-1">یادداشت</label>
+                            <input name="Guardians[@i].Notes" value="@g.Notes" class="form-control form-control-sm" maxlength="200" />
+                        </div>
+                        <div class="col-md-1">
+                            <div class="form-check">
+                                <input class="form-check-input" type="checkbox" name="Guardians[@i].IsEmergency" value="true" checked="@(g.IsEmergency ? "checked" : null)" id="gEmergency[@i]" />
+                                <label class="form-check-label small" for="gEmergency[@i]">اضطراری</label>
+                            </div>
+                        </div>
+                        <div class="col-md-1">
+                            <button type="button" class="btn btn-sm btn-outline-danger" data-remove-guardian title="حذف از درخواست"><i class="bi bi-trash"></i></button>
+                        </div>
+                    </div>
+                }
+            </div>
+        </div>
+        @* مودال جست‌وجوی سرپرست موجود *@
+        <div class="modal fade" id="guardianSearchModal" tabindex="-1" aria-hidden="true">
+            <div class="modal-dialog">
+                <div class="modal-content">
+                    <div class="modal-header py-2">
+                        <h6 class="modal-title">جست‌وجوی سرپرست موجود</h6>
+                        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="بستن"></button>
+                    </div>
+                    <div class="modal-body">
+                        <div class="d-flex gap-2 mb-2">
+                            <input type="text" id="guardianSearchTerm" class="form-control" placeholder="نام یا موبایل سرپرست" />
+                            <button type="button" class="btn btn-primary" id="guardianSearchBtn">جست‌وجو</button>
+                        </div>
+                        <div id="guardianSearchResults" class="list-group list-group-flush small"></div>
+                    </div>
+                </div>
+            </div>
+        </div>
+        @* Phase 7.1.2 — تصویر متقاضی (ویجت مشترک: پیش‌نمایش/برش/چرخش/جایگزینی/حذف) و سوابق دانش‌آموز موجود *@
+        <div class="row g-3 mt-1">
+            <div class="col-md-4">
+                <label class="form-label">تصویر متقاضی</label>
+                <div id="photoWidget" class="photo-widget">
+                    <div class="pw-dropzone" data-pw-drop>
+                        <i class="bi bi-cloud-arrow-up"></i>
+                        <div>تصویر را بکشید و رها کنید یا کلیک کنید</div>
+                        <div class="form-hint">JPEG / PNG / WebP — حداکثر ۴ مگابایت</div>
+                    </div>
+                    <input type="file" data-pw-file accept=".jpg,.jpeg,.png,.webp" class="d-none" />
+                    <div class="pw-preview @(currentPhotoUrl is null ? "d-none" : "")" data-pw-preview>
+                        <img data-pw-img src="@(currentPhotoUrl ?? "/images/default-avatar.svg")" alt="پیش‌نمایش تصویر متقاضی" />
+                        <div class="pw-controls d-flex gap-1 flex-wrap mt-2">
+                            <button type="button" class="btn btn-outline-secondary btn-sm" data-pw-rotl title="چرخش ساعت‌گرد مخالف"><i class="bi bi-arrow-counterclockwise"></i></button>
+                            <button type="button" class="btn btn-outline-secondary btn-sm" data-pw-rotr title="چرخش ساعتگرد"><i class="bi bi-arrow-clockwise"></i></button>
+                            <select class="form-select form-select-sm w-auto" data-pw-aspect>
+                                <option value="1:1">مربع (۱:۱)</option>
+                                <option value="3:4">پرتره (۳:۴)</option>
+                                <option value="4:3">افقی (۴:۳)</option>
+                            </select>
+                            <button type="button" class="btn btn-outline-primary btn-sm" data-pw-apply><i class="bi bi-crop"></i> اعمال برش</button>
+                            <button type="button" class="btn btn-outline-danger btn-sm @(currentPhotoUrl is null ? "d-none" : "")" data-pw-remove><i class="bi bi-trash"></i> حذف تصویر</button>
+                        </div>
+                        <div data-pw-status class="small pw-status text-muted"></div>
+                    </div>
+                </div>
+                <div class="form-text">تصویر متعلق به درخواست پذیرش است و در ثبت‌نام نهایی به پروندهٔ دانش‌آموز منتقل می‌شود.</div>
+            </div>
+            <div class="col-md-8">
+                <div id="studentRecordPanel" class="@(existingStudent ? "" : "d-none")">
+                    <h6 class="section-title"><i class="bi bi-journal-text"></i> سوابق دانش‌آموز موجود</h6>
+                    <div id="studentRecordContent" class="small">
+                        @if (existingStudent)
+                        {
+                            <div class="alert alert-light border py-2">
+                                <div><strong>@Model.ExistingStudentName</strong> — پروندهٔ @Model.ExistingStudentFileNumber</div>
+                                @if (!string.IsNullOrWhiteSpace(Model.ExistingStudentNationalIdMasked)) { <div>کد ملی: <span class="bdi-ltr">@Model.ExistingStudentNationalIdMasked</span></div> }
+                                @if (!string.IsNullOrWhiteSpace(Model.ExistingStudentBirthDateJalali)) { <div>تاریخ تولد: @Model.ExistingStudentBirthDateJalali</div> }
+                                @if (!string.IsNullOrWhiteSpace(Model.ExistingStudentClassName))
+                                {
+                                    <div>آخرین کلاس: @Model.ExistingStudentClassName @if (Model.ExistingStudentGrade is int eg) { <text>(پایه @gradeNames[eg - 1])</text> } @if (!string.IsNullOrWhiteSpace(Model.ExistingStudentYearTitle)) { <text>— @Model.ExistingStudentYearTitle</text> }</div>
+                                }
+                                @if (Model.EnrollmentHistory.Count > 0)
+                                {
+                                    <table class="table table-sm mt-2 mb-0">
+                                        <thead><tr><th>سال تحصیلی</th><th>کلاس</th><th>وضعیت</th></tr></thead>
+                                        <tbody>
+                                        @foreach (var h in Model.EnrollmentHistory)
+                                        {
+                                            <tr><td>@h.YearTitle</td><td>@(h.ClassName ?? "—")</td><td>@h.StatusFa</td></tr>
+                                        }
+                                        </tbody>
+                                    </table>
+                                }
+                                @if (Model.SuggestedGrade is int sug)
+                                {
+                                    <div class="alert alert-info py-1 mt-2 mb-0">پایهٔ پیشنهادی برای سال جدید: پایه @gradeNames[sug - 1]</div>
+                                }
+                            </div>
+                        }
+                    </div>
+                </div>
+            </div>
+        </div>
         <div class="wizard-nav mt-4 d-flex gap-2">
             <button type="button" class="btn btn-outline-secondary" data-prev="2"><i class="bi bi-arrow-right"></i> مرحلهٔ قبل</button>
             <button type="button" class="btn btn-primary" data-next="4">مرحلهٔ بعد <i class="bi bi-arrow-left"></i></button>
+            <button type="button" class="btn btn-outline-secondary js-save-draft"><i class="bi bi-save"></i> ذخیرهٔ پیش‌نویس</button>
+            <button type="button" class="btn btn-link js-save-exit">ذخیره و خروج</button>
         </div>
     </section>
     @* ===== مرحلهٔ ۴ — مدارک ===== *@
@@ -208,6 +413,8 @@
         <div class="wizard-nav mt-4 d-flex gap-2">
             <button type="button" class="btn btn-outline-secondary" data-prev="3"><i class="bi bi-arrow-right"></i> مرحلهٔ قبل</button>
             <button type="button" class="btn btn-primary" data-next="5">مرحلهٔ بعد <i class="bi bi-arrow-left"></i></button>
+            <button type="button" class="btn btn-outline-secondary js-save-draft"><i class="bi bi-save"></i> ذخیرهٔ پیش‌نویس</button>
+            <button type="button" class="btn btn-link js-save-exit">ذخیره و خروج</button>
         </div>
     </section>
 
@@ -233,6 +440,8 @@
         <div class="wizard-nav mt-4 d-flex gap-2">
             <button type="button" class="btn btn-outline-secondary" data-prev="4"><i class="bi bi-arrow-right"></i> مرحلهٔ قبل</button>
             <button type="button" class="btn btn-primary" data-next="6">مرحلهٔ بعد <i class="bi bi-arrow-left"></i></button>
+            <button type="button" class="btn btn-outline-secondary js-save-draft"><i class="bi bi-save"></i> ذخیرهٔ پیش‌نویس</button>
+            <button type="button" class="btn btn-link js-save-exit">ذخیره و خروج</button>
         </div>
     </section>
 
@@ -246,6 +455,8 @@
         </div>
         <div class="wizard-nav mt-4 d-flex gap-2">
             <button type="button" class="btn btn-outline-secondary" data-prev="5"><i class="bi bi-arrow-right"></i> مرحلهٔ قبل</button>
+            <button type="button" class="btn btn-outline-secondary js-save-draft"><i class="bi bi-save"></i> ذخیرهٔ پیش‌نویس</button>
+<button type="button" class="btn btn-link js-save-exit">ذخیره و خروج</button>
             <button type="submit" class="btn btn-success" id="wizardSubmit"><i class="bi bi-check2-circle"></i> ثبت درخواست</button>
         </div>
     </section>
@@ -355,6 +566,9 @@
             ['نحوهٔ آشنایی با مدرسه', val('HowHeardAboutSchool')],
             ['توضیحات درخواست', val('Notes')],
             ['یادداشت داخلی کارشناس', val('InternalNote')],
+            ['استان قبلی', val('PreviousProvince')],
+            ['شهر قبلی', val('PreviousCity')],
+            ['علت انتقال', val('TransferReason')],
         ];
         const html = rows.filter(function (r) { return r[1]; }).map(function (r) {
             return '<div class="summary-row"><span class="summary-label">' + r[0] + ':</span><span>' + esc(r[1]) + '</span></div>';
@@ -409,5 +623,239 @@
         }
     }
     stepBtns.forEach(function (b) { if (Number(b.dataset.goto) === current) b.classList.add('active'); });
+})();
+</script>
+
+<script src="~/js/photo-widget.js" asp-append-version="true"></script>
+<script>
+// ===== Phase 7.1.2 — ویزارد (۱): نوع درخواست، پایه‌های واقعی، پیش‌نویس =====
+(function () {
+    'use strict';
+    var form = document.getElementById('admissionWizard');
+    if (!form) return;
+    var stepField = document.getElementById('wizardStepField');
+    var exitField = document.getElementById('saveAndExitField');
+    var gradeNamesFa = ["اول", "دوم", "سوم", "چهارم", "پنجم", "ششم", "هفتم", "هشتم", "نهم", "دهم", "یازدهم", "دوازدهم"];
+    function applyTypeVisibility() {
+        var checked = form.querySelector('input[name="ApplicationType"]:checked');
+        var type = checked ? checked.value : 'NewStudent';
+        var reenroll = document.getElementById('reenrollPanel');
+        if (reenroll) reenroll.classList.toggle('d-none', type !== 'ReEnrollment');
+        form.querySelectorAll('.transfer-field').forEach(function (el) { el.classList.toggle('d-none', type !== 'Transfer'); });
+        var prevSchool = document.getElementById('previousSchoolCol');
+        if (prevSchool) prevSchool.classList.toggle('d-none', type === 'ReEnrollment');
+    }
+    form.querySelectorAll('input[name="ApplicationType"]').forEach(function (r) { r.addEventListener('change', applyTypeVisibility); });
+    applyTypeVisibility();
+    var yearSel = form.querySelector('[name="AcademicYearId"]');
+    var gradeSel = document.getElementById('gradeSelect');
+    function refreshGrades() {
+        if (!yearSel || !gradeSel) return;
+        fetch('@Url.Action("GradeLevels")?yearId=' + encodeURIComponent(yearSel.value))
+            .then(function (r) { return r.ok ? r.json() : []; })
+            .then(function (grades) {
+                var current = gradeSel.value;
+                var list = (grades && grades.length) ? grades : [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12];
+                gradeSel.innerHTML = '';
+                list.forEach(function (g) {
+                    var opt = document.createElement('option');
+                    opt.value = g; opt.textContent = 'پایه ' + gradeNamesFa[g - 1];
+                    gradeSel.appendChild(opt);
+                });
+                if (list.map(String).indexOf(current) >= 0) gradeSel.value = current;
+                var hint = document.getElementById('gradeHint');
+                if (hint) hint.textContent = list.length < 12 ? 'فقط پایه‌های دارای کلاس فعال در این سال تحصیلی نمایش داده می‌شوند.' : '';
+            })
+            .catch(function () { });
+    }
+    if (yearSel) yearSel.addEventListener('change', refreshGrades);
+    function currentStep() {
+        var visible = form.querySelector('.wizard-panel:not(.d-none)');
+        return visible ? Number(visible.dataset.panel) : 1;
+    }
+    var startStep = Number(form.dataset.startStep || '1');
+    if (startStep > 1) {
+        var startBtn = document.querySelector('.wizard-step[data-goto="' + startStep + '"]');
+        if (startBtn) startBtn.click();
+    }
+    function submitDraft(saveAndExit) {
+        if (stepField) stepField.value = String(currentStep());
+        if (exitField) exitField.value = saveAndExit ? 'true' : 'false';
+        form.setAttribute('novalidate', '');
+        form.action = '@Url.Action("SaveDraft")';
+        var btn = form.querySelector(saveAndExit ? '.js-save-exit' : '.js-save-draft');
+        if (btn) { btn.disabled = true; btn.innerHTML = '<span class="spinner-border spinner-border-sm"></span> در حال ذخیره…'; }
+        form.requestSubmit();
+    }
+    form.addEventListener('click', function (e) {
+        if (e.target.closest('.js-save-draft')) { submitDraft(false); return; }
+        if (e.target.closest('.js-save-exit')) { submitDraft(true); }
+    });
+})();
+// ===== Phase 7.1.2 — پایان بخش ۱ =====
+</script>
+<script>
+// ===== Phase 7.1.2 — ویزارد (۲): ثبت‌نام مجدد — جست‌وجو، انتخاب و پیش‌پر کردن =====
+(function () {
+    'use strict';
+    var form = document.getElementById('admissionWizard');
+    if (!form) return;
+    var existingField = document.getElementById('existingStudentField');
+    var gradeNames = ["اول", "دوم", "سوم", "چهارم", "پنجم", "ششم", "هفتم", "هشتم", "نهم", "دهم", "یازدهم", "دوازدهم"];
+    function esc(s) {
+        return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
+            return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+        });
+    }
+    var searchBtn = document.getElementById('studentSearchBtn');
+    var termInput = document.getElementById('studentSearchTerm');
+    var resultsBox = document.getElementById('studentSearchResults');
+    var infoBox = document.getElementById('selectedStudentInfo');
+    var recordPanel = document.getElementById('studentRecordPanel');
+    var recordContent = document.getElementById('studentRecordContent');
+    var gradeSel = document.getElementById('gradeSelect');
+    function setField(name, value) {
+        var el = form.querySelector('[name="' + name + '"]');
+        if (el) el.value = value == null ? '' : value;
+    }
+    function lockIdentityFields() {
+        ['ApplicantFirstName', 'ApplicantLastName', 'NationalId', 'BirthDateJalali', 'Gender'].forEach(function (n) {
+            var el = form.querySelector('[name="' + n + '"]');
+            if (el) { el.readOnly = true; el.classList.add('bg-light'); }
+        });
+    }
+    function doSearchStudents() {
+        var term = termInput ? termInput.value.trim() : '';
+        if (!resultsBox) return;
+        if (term.length < 2) { resultsBox.innerHTML = '<div class="text-muted py-1">حداقل ۲ حرف وارد کنید.</div>'; return; }
+        resultsBox.innerHTML = '<div class="text-muted py-1">در حال جست‌وجو…</div>';
+        fetch('@Url.Action("FindStudents")?term=' + encodeURIComponent(term))
+            .then(function (r) { return r.ok ? r.json() : []; })
+            .then(function (items) {
+                if (!items.length) { resultsBox.innerHTML = '<div class="text-muted py-1">دانش‌آموزی یافت نشد.</div>'; return; }
+                resultsBox.innerHTML = '<div class="list-group mt-1">' + items.map(function (s) {
+                    return '<button type="button" class="list-group-item list-group-item-action student-pick" data-id="' + esc(s.id) + '" data-name="' + esc(s.name) + '" data-file="' + esc(s.fileNumber) + '" data-nid="' + esc(s.nationalId || '') + '" data-birth="' + esc(s.birthDateJalali || '') + '" data-gender="' + s.gender + '" data-suggested="' + (s.suggestedGrade || '') + '">'
+                        + '<strong>' + esc(s.name) + '</strong> — پروندهٔ ' + esc(s.fileNumber)
+                        + (s.className ? ' — کلاس ' + esc(s.className) : '')
+                        + (s.nationalId ? ' — کد ملی: ' + esc(s.nationalId) : '') + '</button>';
+                }).join('') + '</div>';
+                resultsBox.querySelectorAll('.student-pick').forEach(function (b) { b.addEventListener('click', function () { selectStudent(b); }); });
+            })
+            .catch(function () { if (resultsBox) resultsBox.innerHTML = '<div class="text-danger py-1">خطا در جست‌وجو.</div>'; });
+    }
+    function selectStudent(btn) {
+        if (existingField) existingField.value = btn.dataset.id;
+        var parts = (btn.dataset.name || '').split(' ');
+        setField('ApplicantFirstName', parts[0]);
+        setField('ApplicantLastName', parts.slice(1).join(' '));
+        setField('NationalId', btn.dataset.nid);
+        setField('BirthDateJalali', btn.dataset.birth);
+        if (btn.dataset.gender !== '') setField('Gender', btn.dataset.gender);
+        lockIdentityFields();
+        if (infoBox) {
+            infoBox.innerHTML = '<div class="alert alert-success py-2 mb-0"><strong>' + esc(btn.dataset.name) + '</strong> — پروندهٔ ' + esc(btn.dataset.file) + ' انتخاب شد.'
+                + (btn.dataset.suggested ? '<div class="mt-1">پایهٔ پیشنهادی: پایه ' + gradeNames[Number(btn.dataset.suggested) - 1] + '</div>' : '') + '</div>';
+            infoBox.classList.remove('d-none');
+        }
+        if (recordPanel) recordPanel.classList.remove('d-none');
+        if (recordContent) recordContent.innerHTML = '<div class="text-muted">در حال بارگذاری سوابق…</div>';
+        fetch('@Url.Action("StudentHistory")?id=' + encodeURIComponent(btn.dataset.id))
+            .then(function (r) { return r.ok ? r.json() : []; })
+            .then(function (items) {
+                if (!recordContent) return;
+                if (!items.length) { recordContent.innerHTML = '<div class="alert alert-light border py-2">سابقهٔ ثبت‌نامی یافت نشد.</div>'; return; }
+                recordContent.innerHTML = '<div class="alert alert-light border py-2"><table class="table table-sm mb-0"><thead><tr><th>سال تحصیلی</th><th>کلاس</th><th>وضعیت</th><th>تاریخ</th></tr></thead><tbody>'
+                    + items.map(function (e) { return '<tr><td>' + esc(e.yearTitle) + '</td><td>' + esc(e.className || '—') + '</td><td>' + esc(e.statusFa) + '</td><td>' + esc(e.dateJalali) + '</td></tr>'; }).join('')
+                    + '</tbody></table></div>';
+            })
+            .catch(function () { });
+        if (btn.dataset.suggested && gradeSel) {
+            var sg = Number(btn.dataset.suggested);
+            var opt = Array.from(gradeSel.options).find(function (o) { return Number(o.value) === sg; });
+            if (opt) gradeSel.value = String(sg);
+        }
+    }
+    if (searchBtn) searchBtn.addEventListener('click', doSearchStudents);
+    if (termInput) termInput.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); doSearchStudents(); } });
+    if (existingField && existingField.value) lockIdentityFields();
+})();
+// ===== Phase 7.1.2 — پایان بخش ۲ =====
+</script>
+<script>
+// ===== Phase 7.1.2 — ویزارد (۳): سرپرستان اضافی و تصویر متقاضی =====
+(function () {
+    'use strict';
+    var form = document.getElementById('admissionWizard');
+    if (!form) return;
+    function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+    var rowsBox = document.getElementById('guardianRows');
+    var rowIndex = rowsBox ? rowsBox.children.length : 0;
+    var relOptions = [['Father', 'پدر'], ['Mother', 'مادر'], ['Grandfather', 'پدربزرگ'], ['Grandmother', 'مادربزرگ'], ['LegalGuardian', 'قیم قانونی'], ['Custodian', 'سرپرست'], ['Other', 'سایر']];
+    function addGuardianRow(data) {
+        data = data || {};
+        var i = rowIndex++;
+        var row = document.createElement('div');
+        row.className = 'guardian-row row g-2 align-items-end mb-2 border rounded p-2';
+        row.setAttribute('data-guardian-row', '');
+        row.innerHTML = '<input type="hidden" name="Guardians[' + i + '].GuardianId" value="' + esc(data.guardianId || '') + '" />'
+            + '<div class="col-md-3"><label class="form-label small mb-1">نام و نام خانوادگی</label><input name="Guardians[' + i + '].FullName" value="' + esc(data.fullName || '') + '" class="form-control form-control-sm" maxlength="200" /></div>'
+            + '<div class="col-md-2"><label class="form-label small mb-1">موبایل</label><input name="Guardians[' + i + '].Mobile" value="' + esc(data.mobile || '') + '" class="form-control form-control-sm bdi-ltr" maxlength="11" /></div>'
+            + '<div class="col-md-2"><label class="form-label small mb-1">نسبت</label><select name="Guardians[' + i + '].Relationship" class="form-select form-select-sm">'
+            + relOptions.map(function (r) { return '<option value="' + r[0] + '"' + (data.relationship === r[0] ? ' selected' : '') + '>' + r[1] + '</option>'; }).join('') + '</select></div>'
+            + '<div class="col-md-1"><label class="form-label small mb-1">اولویت</label><input name="Guardians[' + i + '].ContactPriority" value="' + (data.contactPriority || 0) + '" type="number" min="0" class="form-control form-control-sm" /></div>'
+            + '<div class="col-md-2"><label class="form-label small mb-1">یادداشت</label><input name="Guardians[' + i + '].Notes" value="' + esc(data.notes || '') + '" class="form-control form-control-sm" maxlength="200" /></div>'
+            + '<div class="col-md-1"><div class="form-check"><input class="form-check-input" type="checkbox" name="Guardians[' + i + '].IsEmergency" value="true"' + (data.isEmergency ? ' checked' : '') + ' /><label class="form-check-label small">اضطراری</label></div></div>'
+            + '<div class="col-md-1"><button type="button" class="btn btn-sm btn-outline-danger" data-remove-guardian title="حذف از درخواست"><i class="bi bi-trash"></i></button></div>';
+        if (rowsBox) rowsBox.appendChild(row);
+    }
+    function renumber() {
+        if (!rowsBox) return;
+        Array.from(rowsBox.children).forEach(function (row, idx) {
+            row.querySelectorAll('[name]').forEach(function (el) {
+                el.name = el.name.replace(/Guardians\[\d+\]/, 'Guardians[' + idx + ']');
+            });
+        });
+        rowIndex = rowsBox.children.length;
+    }
+    var addBtn = document.getElementById('addGuardianBtn');
+    if (addBtn) addBtn.addEventListener('click', function () { addGuardianRow(null); });
+    form.addEventListener('click', function (e) {
+        var rm = e.target.closest('[data-remove-guardian]');
+        if (rm) { var rowEl = rm.closest('[data-guardian-row]'); if (rowEl) { rowEl.remove(); renumber(); } }
+    });
+    var gSearchBtn = document.getElementById('guardianSearchBtn');
+    var gTerm = document.getElementById('guardianSearchTerm');
+    var gResults = document.getElementById('guardianSearchResults');
+    function doGuardianSearch() {
+        var term = gTerm ? gTerm.value.trim() : '';
+        if (!gResults) return;
+        if (term.length < 2) { gResults.innerHTML = '<div class="text-muted py-2">حداقل ۲ حرف وارد کنید.</div>'; return; }
+        gResults.innerHTML = '<div class="text-muted py-2">در حال جست‌وجو…</div>';
+        fetch('@Url.Action("FindGuardians")?term=' + encodeURIComponent(term))
+            .then(function (r) { return r.ok ? r.json() : []; })
+            .then(function (items) {
+                if (!items.length) { gResults.innerHTML = '<div class="text-muted py-2">سرپرستی یافت نشد.</div>'; return; }
+                gResults.innerHTML = items.map(function (g) {
+                    return '<button type="button" class="list-group-item list-group-item-action guardian-pick" data-id="' + esc(g.id) + '" data-name="' + esc(g.fullName) + '" data-mobile="' + esc(g.mobile) + '">' + esc(g.fullName) + ' — <span class="bdi-ltr">' + esc(g.mobile) + '</span></button>';
+                }).join('');
+                gResults.querySelectorAll('.guardian-pick').forEach(function (b) {
+                    b.addEventListener('click', function () {
+                        addGuardianRow({ guardianId: b.dataset.id, fullName: b.dataset.name, mobile: b.dataset.mobile });
+                        var modalEl = document.getElementById('guardianSearchModal');
+                        if (modalEl && window.bootstrap) { var m = bootstrap.Modal.getOrCreateInstance(modalEl); m.hide(); }
+                    });
+                });
+            })
+            .catch(function () { if (gResults) gResults.innerHTML = '<div class="text-danger py-2">خطا در جست‌وجو.</div>'; });
+    }
+    if (gSearchBtn) gSearchBtn.addEventListener('click', doGuardianSearch);
+    if (window.SchoolYarPhotoWidget) {
+        SchoolYarPhotoWidget.init({
+            containerId: 'photoWidget',
+            hiddenInputId: 'PhotoDataUrl',
+            removeInputId: 'RemovePhoto',
+            currentPhotoUrl: '@(currentPhotoUrl ?? "")'
+        });
+    }
 })();
 </script>

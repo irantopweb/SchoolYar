@@ -4,7 +4,7 @@
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <UserSecretsId>SchoolYar-Web-Dev</UserSecretsId>
-    <Version>0.12.1</Version>
+    <Version>0.12.2</Version>
   </PropertyGroup>
 
   <!-- Phase 2.1 (بند ۹): مدیریت واقعی و خودکار نسخه — Git commit، شماره Build

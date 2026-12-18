@@ -3,53 +3,413 @@
 @using SchoolYar.Domain.Services
 @{
     var a = Model.Request;
-    ViewData["Title"] = $"درخواست پذیرش: {a.ApplicantFirstName} {a.ApplicantLastName}";
-    ViewData["PageDescription"] = "مدیریت گردش کار درخواست و مشاهده تاریخچه";
+    ViewData["Title"] = "پروندهٔ پذیرش: " + a.ApplicantFirstName + " " + a.ApplicantLastName;
+    ViewData["PageDescription"] = "میز کار کارشناس پذیرش — بررسی مدارک، ارزیابی و گردش کار درخواست";
+    var statusClass = a.Status switch
+    {
+        AdmissionStatus.Enrolled or AdmissionStatus.Approved or AdmissionStatus.ReadyForEnrollment => "status-active",
+        AdmissionStatus.Rejected or AdmissionStatus.DocumentsIncomplete or AdmissionStatus.Withdrawn => "status-danger",
+        AdmissionStatus.Draft => "status-info",
+        _ => "status-pending",
+    };
+    var initialTab = ViewData["InitialTab"] as string;
+    if (string.IsNullOrEmpty(initialTab)) initialTab = "overview";
+    Func<string, string> tabActive = t => initialTab == t ? "active" : "";
+    Func<string, string> tabShow = t => initialTab == t ? "show active" : "fade";
 }
-<div class="row g-3">
-    <div class="col-lg-4">
-        <div class="card-sy p-4">
-            <div class="d-flex justify-content-between align-items-center mb-3">
-                <h5 class="mb-0">@a.ApplicantFirstName @a.ApplicantLastName</h5>
-                <span class="status-badge @(a.Status switch {
-                    AdmissionStatus.Enrolled => "status-active",
-                    AdmissionStatus.Rejected => "status-danger",
-                    AdmissionStatus.Draft => "status-info",
-                    _ => "status-pending" })">@AdmissionWorkflow.ToFa(a.Status)</span>
+@* ===== Phase 7.1.2 — پروفایل ۳۶۰ متقاضی پذیرش ===== *@
+<div class="card-sy p-4 mb-3">
+    <div class="d-flex flex-wrap gap-3 align-items-start">
+        <div class="applicant-avatar @(Model.PhotoUrl is null ? "avatar-initials" : "")">
+            @if (Model.PhotoUrl is not null)
+            {
+                <img src="@Model.PhotoUrl" alt="تصویر متقاضی" />
+            }
+            else
+            {
+                <span>@Model.Initials</span>
+            }
+        </div>
+        <div class="flex-grow-1" style="min-width:230px;">
+            <div class="d-flex flex-wrap gap-2 align-items-center">
+                <h5 class="mb-0 fw-bold">@a.ApplicantFirstName @a.ApplicantLastName</h5>
+                <span class="status-badge @statusClass">@AdmissionWorkflow.ToFa(a.Status)</span>
+                <span class="badge status-info">@Model.ApplicationTypeFa</span>
             </div>
-            <dl class="row small mb-0">
-                <dt class="col-5 text-muted">کد ملی</dt><dd class="col-7"><span class="bdi-ltr">@(a.NationalId ?? "—")</span></dd>
-                <dt class="col-5 text-muted">تاریخ تولد</dt><dd class="col-7">@PersianDateHelper.ToJalaliString(a.BirthDate)</dd>
-                <dt class="col-5 text-muted">جنسیت</dt><dd class="col-7">@(a.Gender == Gender.Male ? "پسر" : "دختر")</dd>
-                <dt class="col-5 text-muted">پایه درخواستی</dt><dd class="col-7">@a.DesiredGrade</dd>
-                <dt class="col-5 text-muted">سال تحصیلی</dt><dd class="col-7">@a.AcademicYear?.Title</dd>
-                <dt class="col-5 text-muted">سرپرست</dt><dd class="col-7">@a.GuardianFullName</dd>
-                <dt class="col-5 text-muted">موبایل</dt><dd class="col-7"><span class="bdi-ltr">@a.GuardianMobile</span></dd>
-                @if (!string.IsNullOrWhiteSpace(a.Notes))
-                {
-                    <dt class="col-5 text-muted">یادداشت</dt><dd class="col-7">@a.Notes</dd>
-                }
-                @if (!string.IsNullOrWhiteSpace(a.RejectionReason))
-                {
-                    <dt class="col-5 text-muted">دلیل رد</dt><dd class="col-7 text-danger">@a.RejectionReason</dd>
-                }
-                @if (a.AssignedClassroom is not null)
-                {
-                    <dt class="col-5 text-muted">کلاس تعیین‌شده</dt><dd class="col-7">@a.AssignedClassroom.Name</dd>
-                }
-            </dl>
-            <hr />
-            <a asp-action="Index" class="btn btn-sm btn-link"><i class="bi bi-arrow-right"></i> بازگشت به فهرست</a>
+            <div class="text-muted small mt-1">
+                کد رهگیری: <strong class="bdi-ltr">@Model.TrackingCode</strong> — @Model.GradeFa — @Model.YearTitle —
+                ثبت: @PersianDateHelper.ToJalaliDateTimeString(a.CreatedAt) — مسئول بررسی: @Model.ReviewerName
+            </div>
+            <div class="d-flex flex-wrap gap-3 mt-2">
+                <div class="flex-fill" style="min-width:190px;">
+                    <div class="d-flex justify-content-between small"><span>تکمیل اطلاعات</span><span>@Model.InfoCompletionPercent٪</span></div>
+                    <div class="progress thin"><div class="progress-bar bg-primary" style="width:@(Model.InfoCompletionPercent)%"></div></div>
+                </div>
+                <div class="flex-fill" style="min-width:190px;">
+                    <div class="d-flex justify-content-between small"><span>مدارک الزامی (@Model.ApprovedRequiredDocCount از @Model.RequiredDocCount)</span><span>@Model.DocCompletionPercent٪</span></div>
+                    <div class="progress thin"><div class="progress-bar bg-success" style="width:@(Model.DocCompletionPercent)%"></div></div>
+                </div>
+            </div>
+        </div>
+        <div class="d-flex flex-column gap-2 admission-actions">
+            @if (Model.CanEdit)
+            {
+                <a asp-action="Edit" asp-route-id="@a.Id" class="btn btn-sm btn-outline-primary"><i class="bi bi-pencil-square"></i> ویرایش</a>
+            }
+            <button type="button" class="btn btn-sm btn-outline-secondary admission-print"><i class="bi bi-printer"></i> چاپ</button>
+            <div class="dropdown">
+                <button class="btn btn-sm btn-outline-secondary dropdown-toggle" data-bs-toggle="dropdown" type="button"><i class="bi bi-three-dots"></i></button>
+                <ul class="dropdown-menu dropdown-menu-end">
+                    @if (a.Status != AdmissionStatus.Enrolled && Model.AllowedTransitions.Count > 0)
+                    {
+                        <li><button type="button" class="dropdown-item" data-bs-toggle="modal" data-bs-target="#transitionModal"><i class="bi bi-signpost-split"></i> گردش کار / تغییر وضعیت</button></li>
+                    }
+                    @if (Model.CanReviewDocs && a.Status != AdmissionStatus.Draft)
+                    {
+                        <li>
+                            <form method="post" asp-action="AssignReviewer" asp-route-id="@a.Id" class="px-3 py-1">
+                                @Html.AntiForgeryToken()
+                                <button type="submit" class="btn btn-sm btn-link p-0 text-start"><i class="bi bi-person-check"></i> من مسئول بررسی هستم</button>
+                            </form>
+                        </li>
+                    }
+                    <li><a class="dropdown-item" href="@Url.Action("Index")"><i class="bi bi-arrow-right"></i> بازگشت به فهرست</a></li>
+                </ul>
+            </div>
         </div>
     </div>
-    <div class="col-lg-8">
-        @if (Model.AllowedTransitions.Count > 0)
+    @if (Model.StudentLink is not null)
+    {
+        <div class="alert alert-success py-2 mt-3 mb-0 d-flex justify-content-between align-items-center flex-wrap gap-2" id="student">
+            <span><i class="bi bi-check2-circle"></i> ثبت‌نام نهایی انجام شده — پروندهٔ دانش‌آموز @Model.StudentFileNumber</span>
+            <a asp-controller="Students" asp-action="Details" asp-route-id="@Model.StudentLink" class="btn btn-sm btn-success"><i class="bi bi-person-lines-fill"></i> مشاهده پرونده دانش‌آموز</a>
+        </div>
+    }
+</div>
+<div class="card-sy p-3 mb-3 admission-actions">
+    <div class="admission-stepper">
+        @for (var i = 0; i < Model.Stages.Count; i++)
         {
-            <div class="card-sy p-4 mb-3">
-                <h6 class="mb-3"><i class="bi bi-signpost-split"></i> اقدام بعدی گردش کار</h6>
-                <form method="post" asp-action="Transition" asp-route-id="@a.Id" class="row g-2 align-items-end">
+            var st = Model.Stages[i];
+            <div class="stage-item @st.StateClass" title="@st.StateFa">
+                <span class="stage-dot"><i class="bi @st.Icon"></i></span>
+                <span class="stage-name">@st.Name</span>
+                <span class="stage-state">@st.StateFa</span>
+            </div>
+            if (i < Model.Stages.Count - 1) { <span class="stage-line"></span> }
+        }
+    </div>
+</div>
+<ul class="nav nav-tabs admission-tabs admission-actions" id="admissionTabs" role="tablist">
+    <li class="nav-item" role="presentation"><button class="nav-link @tabActive("overview")" data-bs-toggle="tab" data-bs-target="#tab-overview" type="button"><i class="bi bi-speedometer2"></i> نمای کلی</button></li>
+    <li class="nav-item" role="presentation"><button class="nav-link @tabActive("info")" data-bs-toggle="tab" data-bs-target="#tab-info" type="button"><i class="bi bi-person-badge"></i> مشخصات</button></li>
+    <li class="nav-item" role="presentation"><button class="nav-link @tabActive("guardians")" data-bs-toggle="tab" data-bs-target="#tab-guardians" type="button"><i class="bi bi-people"></i> سرپرستان</button></li>
+    <li class="nav-item" role="presentation"><button class="nav-link @tabActive("documents")" data-bs-toggle="tab" data-bs-target="#tab-documents" type="button"><i class="bi bi-file-earmark-check"></i> مدارک</button></li>
+    <li class="nav-item" role="presentation"><button class="nav-link @tabActive("notes")" data-bs-toggle="tab" data-bs-target="#tab-notes" type="button"><i class="bi bi-sticky-note"></i> یادداشت‌ها</button></li>
+    <li class="nav-item" role="presentation"><button class="nav-link @tabActive("history")" data-bs-toggle="tab" data-bs-target="#tab-history" type="button"><i class="bi bi-clock-history"></i> تاریخچه</button></li>
+</ul>
+<div class="tab-content card-sy p-4 admission-tab-content">
+    @* ===== نمای کلی ===== *@
+    <div class="tab-pane @tabShow("overview")" id="tab-overview" role="tabpanel">
+        <div class="row g-4">
+            <div class="col-lg-7">
+                <h6 class="section-title"><i class="bi bi-person-lines-fill"></i> خلاصه درخواست</h6>
+                <dl class="row small mb-3">
+                    <dt class="col-5 text-muted">نام متقاضی</dt><dd class="col-7">@a.ApplicantFirstName @a.ApplicantLastName</dd>
+                    <dt class="col-5 text-muted">نوع درخواست</dt><dd class="col-7">@Model.ApplicationTypeFa</dd>
+                    <dt class="col-5 text-muted">پایهٔ درخواستی</dt><dd class="col-7">@Model.GradeFa</dd>
+                    <dt class="col-5 text-muted">سال تحصیلی</dt><dd class="col-7">@Model.YearTitle</dd>
+                    <dt class="col-5 text-muted">کد ملی</dt><dd class="col-7 bdi-ltr">@(a.NationalId ?? "—")</dd>
+                    <dt class="col-5 text-muted">تاریخ تولد</dt><dd class="col-7">@(a.BirthDate != default ? PersianDateHelper.ToJalaliString(a.BirthDate) : "—")</dd>
+                    <dt class="col-5 text-muted">جنسیت</dt><dd class="col-7">@(a.Gender == Gender.Male ? "پسر" : "دختر")</dd>
+                    @if (a.ApplicationType == AdmissionApplicationType.Transfer)
+                    {
+                        <dt class="col-5 text-muted">مدرسهٔ قبلی</dt><dd class="col-7">@(a.PreviousSchoolName ?? "—")</dd>
+                        <dt class="col-5 text-muted">استان/شهر قبلی</dt><dd class="col-7">@(a.PreviousProvince ?? "—") / @(a.PreviousCity ?? "—")</dd>
+                    }
+                </dl>
+                <h6 class="section-title"><i class="bi bi-telephone"></i> تماس سرپرست</h6>
+                <p class="small mb-3">@Model.PrimaryGuardianDisplay</p>
+                <h6 class="section-title"><i class="bi bi-exclamation-triangle"></i> نواقص درخواست</h6>
+                @if (Model.Deficiencies.Count == 0)
+                {
+                    <p class="text-success small mb-3"><i class="bi bi-check-circle"></i> نقصی ثبت نشده است.</p>
+                }
+                else
+                {
+                    <ul class="small text-danger mb-3">@foreach (var d in Model.Deficiencies) { <li>@d</li> }</ul>
+                }
+                <h6 class="section-title"><i class="bi bi-activity"></i> آخرین فعالیت‌ها</h6>
+                @if (Model.RecentActivity.Count == 0)
+                {
+                    <p class="text-muted small">فعالیتی ثبت نشده است.</p>
+                }
+                else
+                {
+                    <ul class="small text-muted mb-0">@foreach (var r in Model.RecentActivity) { <li>@r</li> }</ul>
+                }
+            </div>
+            <div class="col-lg-5">
+                <div class="alert alert-info py-2">
+                    <strong><i class="bi bi-signpost-split"></i> اقدام بعدی:</strong> @Model.NextActionFa
+                    @if (!string.IsNullOrEmpty(Model.NextActionUrl) && Model.NextActionUrl.StartsWith("#"))
+                    {
+                        <button type="button" class="btn btn-link btn-sm p-0 ms-1 js-goto-tab" data-tab="@Model.NextActionUrl.TrimStart('#')">— رفتن به بخش</button>
+                    }
+                </div>
+                <dl class="row small mb-3">
+                    <dt class="col-6 text-muted">مسئول بررسی</dt><dd class="col-6">@Model.ReviewerName</dd>
+                    <dt class="col-6 text-muted">تاریخ ثبت</dt><dd class="col-6">@PersianDateHelper.ToJalaliDateTimeString(a.CreatedAt)</dd>
+                    <dt class="col-6 text-muted">مدت انتظار</dt><dd class="col-6">@Model.WaitingFa</dd>
+                    <dt class="col-6 text-muted">وضعیت</dt><dd class="col-6"><span class="status-badge @statusClass">@AdmissionWorkflow.ToFa(a.Status)</span></dd>
+                    @if (a.AssignedClassroom is not null)
+                    {
+                        <dt class="col-6 text-muted">کلاس</dt><dd class="col-6">@a.AssignedClassroom.Name</dd>
+                    }
+                </dl>
+                @if (Model.Alerts.Count > 0)
+                {
+                    <div class="alert alert-warning py-2 small">
+                        <strong><i class="bi bi-bell"></i> هشدارها</strong>
+                        <ul class="mb-0 mt-1">@foreach (var al in Model.Alerts) { <li>@al</li> }</ul>
+                    </div>
+                }
+                <h6 class="section-title"><i class="bi bi-lightning"></i> میانبرها</h6>
+                <div class="d-flex flex-wrap gap-2">
+                    <button type="button" class="btn btn-sm btn-outline-secondary js-goto-tab" data-tab="documents"><i class="bi bi-file-earmark-check"></i> مدارک</button>
+                    <button type="button" class="btn btn-sm btn-outline-secondary js-goto-tab" data-tab="notes"><i class="bi bi-sticky-note"></i> یادداشت‌ها</button>
+                    <button type="button" class="btn btn-sm btn-outline-secondary js-goto-tab" data-tab="history"><i class="bi bi-clock-history"></i> تاریخچه</button>
+                </div>
+            </div>
+        </div>
+    </div>
+    @* ===== مشخصات متقاضی ===== *@
+    <div class="tab-pane @tabShow("info")" id="tab-info" role="tabpanel">
+        <dl class="row small mb-0">
+            <dt class="col-md-3 text-muted">نام و نام خانوادگی</dt><dd class="col-md-9">@a.ApplicantFirstName @a.ApplicantLastName</dd>
+            <dt class="col-md-3 text-muted">کد ملی</dt><dd class="col-md-9 bdi-ltr">@(a.NationalId ?? "—")</dd>
+            <dt class="col-md-3 text-muted">تاریخ تولد</dt><dd class="col-md-9">@(a.BirthDate != default ? PersianDateHelper.ToJalaliString(a.BirthDate) : "—")</dd>
+            <dt class="col-md-3 text-muted">جنسیت</dt><dd class="col-md-9">@(a.Gender == Gender.Male ? "پسر" : "دختر")</dd>
+            <dt class="col-md-3 text-muted">نوع درخواست</dt><dd class="col-md-9">@Model.ApplicationTypeFa</dd>
+            <dt class="col-md-3 text-muted">پایهٔ درخواستی</dt><dd class="col-md-9">@Model.GradeFa</dd>
+            <dt class="col-md-3 text-muted">سال تحصیلی</dt><dd class="col-md-9">@Model.YearTitle</dd>
+            <dt class="col-md-3 text-muted">مدرسهٔ قبلی</dt><dd class="col-md-9">@(a.PreviousSchoolName ?? "—")</dd>
+            <dt class="col-md-3 text-muted">استان/شهر قبلی</dt><dd class="col-md-9">@(a.PreviousProvince ?? "—") / @(a.PreviousCity ?? "—")</dd>
+            <dt class="col-md-3 text-muted">آخرین پایه / سال قبلی</dt><dd class="col-md-9">@(a.PreviousGrade?.ToString() ?? "—") / @(a.PreviousAcademicYear ?? "—")</dd>
+            <dt class="col-md-3 text-muted">علت انتقال</dt><dd class="col-md-9">@(a.TransferReason ?? "—")</dd>
+            <dt class="col-md-3 text-muted">نحوهٔ آشنایی</dt><dd class="col-md-9">@(a.HowHeardAboutSchool ?? "—")</dd>
+            <dt class="col-md-3 text-muted">توضیحات</dt><dd class="col-md-9">@(a.Notes ?? "—")</dd>
+            <dt class="col-md-3 text-muted">یادداشت داخلی</dt><dd class="col-md-9">@(a.InternalNote ?? "—") <span class="badge status-danger">داخلی</span></dd>
+            <dt class="col-md-3 text-muted">کد رهگیری</dt><dd class="col-md-9 bdi-ltr">@Model.TrackingCode</dd>
+        </dl>
+    </div>
+    @* ===== والدین و سرپرستان ===== *@
+    <div class="tab-pane @tabShow("guardians")" id="tab-guardians" role="tabpanel">
+        <h6 class="section-title"><i class="bi bi-person-check"></i> سرپرست اصلی</h6>
+        <p class="small">@Model.PrimaryGuardianDisplay</p>
+        <h6 class="section-title"><i class="bi bi-people"></i> سرپرستان اضافی درخواست</h6>
+        @if (Model.GuardianRows.Count == 0)
+        {
+            <p class="text-muted small">سرپرست اضافی ثبت نشده است.</p>
+        }
+        else
+        {
+            <div class="table-responsive">
+                <table class="table-sy">
+                    <thead><tr><th>نام</th><th>نسبت</th><th>موبایل</th><th>اولویت</th><th>تماس اضطراری</th><th>منبع</th></tr></thead>
+                    <tbody>
+                    @foreach (var g in Model.GuardianRows)
+                    {
+                        <tr>
+                            <td>@g.Name</td>
+                            <td>@g.RelationshipFa</td>
+                            <td class="bdi-ltr">@g.Mobile</td>
+                            <td>@g.ContactPriority</td>
+                            <td>@(g.IsEmergency ? "بله" : "—")</td>
+                            <td class="small">@g.SourceFa</td>
+                        </tr>
+                    }
+                    </tbody>
+                </table>
+            </div>
+        }
+    </div>
+    @* ===== مدارک ===== *@
+    <div class="tab-pane @tabShow("documents")" id="tab-documents" role="tabpanel">
+        @if (!Model.HasDocTypes)
+        {
+            <div class="alert alert-light border small mb-0">
+                <i class="bi bi-info-circle"></i> برای این مدرسه نوع مدرکی تعریف نشده است؛ چک‌لیست خالی است.
+                @if (Model.CanManageDocTypes)
+                {
+                    <a href="@Url.Action("Index", "DocumentTypes")" class="ms-1">مدیریت انواع مدرک</a>
+                }
+            </div>
+        }
+        else
+        {
+            @if (Model.CanReviewDocs)
+            {
+                <form method="post" asp-controller="Files" asp-action="UploadDocuments" class="row g-2 align-items-end mb-3" enctype="multipart/form-data">
                     @Html.AntiForgeryToken()
-                    <div class="col-md-4">
+                    <input type="hidden" name="ownerType" value="@DocumentOwnerType.AdmissionRequest" />
+                    <input type="hidden" name="ownerId" value="@a.Id" />
+                    <div class="col-md-5">
+                        <label class="form-label small">نوع مدرک</label>
+                        <select name="documentTypeId" class="form-select form-select-sm" id="docTypeSelect">
+                            <option value="">— انتخاب نوع مدرک —</option>
+                            @foreach (var row in Model.DocRows.Where(r => r.DocumentTypeId is not null))
+                            {
+                                <option value="@row.DocumentTypeId">@row.Name @(row.IsRequired ? "(الزامی)" : "")</option>
+                            }
+                        </select>
+                    </div>
+                    <div class="col-md-5">
+                        <label class="form-label small">فایل‌ها</label>
+                        <input type="file" name="files" class="form-control form-control-sm" multiple id="docFilesInput" />
+                    </div>
+                    <div class="col-md-2">
+                        <button type="submit" class="btn btn-sm btn-primary w-100"><i class="bi bi-upload"></i> بارگذاری</button>
+                    </div>
+                </form>
+            }
+            <div class="table-responsive">
+                <table class="table-sy">
+                    <thead>
+                        <tr><th>نام مدرک</th><th>دسته</th><th>الزام</th><th>وضعیت</th><th>دریافت</th><th>بررسی‌کننده</th><th>توضیح/دلیل</th><th>عملیات</th></tr>
+                    </thead>
+                    <tbody>
+                    @foreach (var row in Model.DocRows)
+                    {
+                        <tr>
+                            <td>@row.Name</td>
+                            <td class="small">@row.CategoryFa</td>
+                            <td>@if (row.IsRequired) { <span class="badge status-danger">الزامی</span> } else { <span class="badge status-info">اختیاری</span> }</td>
+                            <td><span class="status-badge @row.StatusClass">@row.StatusFa</span></td>
+                            <td class="small">@(row.ReceivedJalali ?? "—")</td>
+                            <td class="small">@(row.ReviewerName ?? "—")</td>
+                            <td class="small">@(row.Reason ?? "—")</td>
+                            <td class="text-nowrap">
+                                @if (row.DocumentId is not null)
+                                {
+                                    <a href="@Url.Action("Download", "Files", new { id = row.DocumentId })" class="btn btn-sm btn-outline-secondary" title="دانلود/مشاهده" target="_blank"><i class="bi bi-download"></i></a>
+                                    @if (Model.CanReviewDocs)
+                                    {
+                                        <button type="button" class="btn btn-sm btn-outline-primary js-review-doc" data-doc-id="@row.DocumentId" data-doc-name="@row.Name" title="بررسی مدرک"><i class="bi bi-check2-square"></i></button>
+                                    }
+                                }
+                                else if (Model.CanReviewDocs && row.DocumentTypeId is not null)
+                                {
+                                    <button type="button" class="btn btn-sm btn-outline-secondary js-pick-doc-type" data-doc-type="@row.DocumentTypeId" title="بارگذاری"><i class="bi bi-upload"></i></button>
+                                }
+                            </td>
+                        </tr>
+                    }
+                    </tbody>
+                </table>
+            </div>
+            <p class="text-muted small mt-2 mb-0">درصد تکمیل از مدارک الزامیِ قابلِ اعمال و تأییدشده محاسبه می‌شود (معاف‌ها از مخرج حذف می‌شوند).</p>
+        }
+    </div>
+    @* ===== یادداشت‌های کارشناس ===== *@
+    <div class="tab-pane @tabShow("notes")" id="tab-notes" role="tabpanel">
+        <form method="post" asp-action="SaveNote" asp-route-id="@a.Id" class="row g-2 align-items-end mb-3">
+            @Html.AntiForgeryToken()
+            <div class="col-12">
+                <label class="form-label small">متن یادداشت<span class="required-star">*</span></label>
+                <textarea name="text" class="form-control form-control-sm" rows="2" maxlength="2000" required></textarea>
+            </div>
+            <div class="col-md-3">
+                <label class="form-label small">نوع یادداشت</label>
+                <select name="noteType" class="form-select form-select-sm">
+                    <option value="Internal">داخلی (غیرقابل ارائه به خانواده)</option>
+                    <option value="PhoneCall">تماس تلفنی</option>
+                    <option value="Visit">مراجعه حضوری</option>
+                    <option value="DocumentFollowUp">پیگیری مدارک</option>
+                    <option value="FamilyExplanation">توضیح قابل ارائه به خانواده</option>
+                </select>
+            </div>
+            <div class="col-md-3">
+                <label class="form-label small">اولویت</label>
+                <select name="priority" class="form-select form-select-sm">
+                    <option value="Normal">عادی</option>
+                    <option value="High">با اولویت</option>
+                    <option value="Urgent">فوری</option>
+                </select>
+            </div>
+            <div class="col-md-3">
+                <label class="form-label small">وضعیت پیگیری</label>
+                <select name="followUpStatus" class="form-select form-select-sm">
+                    <option value="None">بدون پیگیری</option>
+                    <option value="Planned">نیازمند پیگیری</option>
+                    <option value="Completed">پیگیری شد</option>
+                </select>
+            </div>
+            <div class="col-md-3">
+                <label class="form-label small">پیگیری بعدی (شمسی)</label>
+                <input name="nextFollowUpJalali" class="form-control form-control-sm bdi-ltr" placeholder="1404-06-15" />
+            </div>
+            <div class="col-12">
+                <button type="submit" class="btn btn-sm btn-primary"><i class="bi bi-plus-lg"></i> ثبت یادداشت</button>
+                <span class="form-hint ms-2">یادداشت داخلی در اسناد قابل ارائه به خانواده و پرتال عمومی نمایش داده نمی‌شود.</span>
+            </div>
+        </form>
+        @if (Model.NoteRows.Count == 0)
+        {
+            <div class="empty-state"><i class="bi bi-sticky-note"></i>یادداشتی ثبت نشده است.</div>
+        }
+        else
+        {
+            <div class="note-list">
+                @foreach (var n in Model.NoteRows)
+                {
+                    <div class="note-item border rounded p-2 mb-2">
+                        <div class="d-flex flex-wrap gap-2 align-items-center small">
+                            <span class="badge @(n.IsInternal ? "status-danger" : "status-info")">@n.TypeFa</span>
+                            @if (n.IsInternal) { <span class="badge status-danger">داخلی</span> }
+                            <span class="badge status-pending">اولویت: @n.PriorityFa</span>
+                            <span class="text-muted">@n.FollowUpFa @(n.NextFollowUpJalali is not null ? "— " + n.NextFollowUpJalali : "")</span>
+                            <span class="ms-auto text-muted">@n.AuthorName — @n.CreatedJalali</span>
+                        </div>
+                        <div class="small mt-1">@n.Text</div>
+                    </div>
+                }
+            </div>
+        }
+    </div>
+    @* ===== تاریخچه ===== *@
+    <div class="tab-pane @tabShow("history")" id="tab-history" role="tabpanel">
+        @if (Model.Timeline.Count == 0)
+        {
+            <div class="empty-state"><i class="bi bi-clock-history"></i>رویدادی ثبت نشده است.</div>
+        }
+        else
+        {
+            <ul class="timeline">
+                @foreach (var t in Model.Timeline)
+                {
+                    <li class="timeline-item">
+                        <div class="timeline-time"><i class="bi @t.Icon"></i> @t.TimeJalali — @t.UserName</div>
+                        <div>@t.TitleFa</div>
+                    </li>
+                }
+            </ul>
+        }
+    </div>
+</div>
+@if (Model.AllowedTransitions.Count > 0)
+{
+    <div class="modal fade" id="transitionModal" tabindex="-1" aria-hidden="true">
+        <div class="modal-dialog">
+            <form method="post" asp-action="Transition" asp-route-id="@a.Id" class="modal-content">
+                @Html.AntiForgeryToken()
+                <div class="modal-header py-2">
+                    <h6 class="modal-title"><i class="bi bi-signpost-split"></i> گردش کار / تغییر وضعیت</h6>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="بستن"></button>
+                </div>
+                <div class="modal-body">
+                    <p class="small text-muted">فقط عملیات مجاز متناسب با وضعیت فعلی («@AdmissionWorkflow.ToFa(a.Status)») نمایش داده می‌شوند.</p>
+                    <div class="mb-2">
                         <label class="form-label small">گذار به وضعیت</label>
                         <select name="to" class="form-select form-select-sm" id="transitionSelect">
                             @foreach (var t in Model.AllowedTransitions)
@@ -58,7 +418,7 @@
                             }
                         </select>
                     </div>
-                    <div class="col-md-4 @(a.Status == AdmissionStatus.Approved ? "" : "d-none")" id="classroomField">
+                    <div class="mb-2 d-none" id="classroomField">
                         <label class="form-label small">تعیین کلاس (برای ثبت‌نام نهایی)</label>
                         <select name="classroomId" class="form-select form-select-sm">
                             <option value="">— انتخاب کنید —</option>
@@ -68,51 +428,117 @@
                             }
                         </select>
                     </div>
-                    <div class="col-md-4 @(a.Status == AdmissionStatus.DocumentsVerified || a.Status == AdmissionStatus.Submitted || a.Status == AdmissionStatus.Draft || a.Status == AdmissionStatus.UnderReview ? "" : "d-none")" id="reasonField">
-                        <label class="form-label small">دلیل رد (فقط در صورت رد)</label>
+                    <div class="mb-2">
+                        <label class="form-label small">دلیل / توضیح <span class="text-muted">(برای رد الزامی است)</span></label>
                         <input type="text" name="rejectionReason" class="form-control form-control-sm" />
                     </div>
-                    <div class="col-12 mt-2">
-                        <button type="submit" class="btn btn-primary btn-sm"><i class="bi bi-check2"></i> اعمال تغییر وضعیت</button>
-                        <span class="form-hint ms-2">با هر گذار، رویداد در تاریخچه ثبت و به مدیر مدرسه اعلان ارسال می‌شود.</span>
-                    </div>
-                </form>
-            </div>
-        }
-        <div class="card-sy p-4">
-            <h6 class="mb-3"><i class="bi bi-clock-history"></i> تاریخچه گردش کار</h6>
-            @if (Model.AuditHistory.Count == 0)
-            {
-                <div class="empty-state"><i class="bi bi-clock-history"></i>رویدادی ثبت نشده است.</div>
-            }
-            else
-            {
-                <ul class="timeline">
-                    @foreach (var h in Model.AuditHistory)
-                    {
-                        <li class="timeline-item">
-                            <div class="timeline-time">@PersianDateHelper.ToJalaliDateTimeString(h.OccurredAt) — @h.UserName</div>
-                            <div>@(h.SummaryFa ?? h.Action.ToString())</div>
-                        </li>
-                    }
-                </ul>
-            }
+                </div>
+                <div class="modal-footer py-2">
+                    <button type="button" class="btn btn-sm btn-outline-secondary" data-bs-dismiss="modal">انصراف</button>
+                    <button type="submit" class="btn btn-sm btn-primary"><i class="bi bi-check2"></i> اعمال تغییر وضعیت</button>
+                </div>
+            </form>
         </div>
     </div>
-</div>
-@section Scripts {
-    <script>
-        (function () {
-            const sel = document.getElementById('transitionSelect');
-            if (!sel) return;
-            const sync = () => {
-                const v = sel.value;
-                document.getElementById('classroomField')?.classList.toggle('d-none', v !== 'Enrolled');
-                const showReason = ['Draft','Submitted','UnderReview','DocumentsVerified'].includes(v);
-                document.getElementById('reasonField')?.classList.toggle('d-none', !showReason);
-            };
-            sel.addEventListener('change', sync);
-            sync();
-        })();
-    </script>
 }
+@if (Model.CanReviewDocs)
+{
+    <div class="modal fade" id="reviewDocModal" tabindex="-1" aria-hidden="true">
+        <div class="modal-dialog">
+            <form method="post" asp-action="ReviewDocument" asp-route-id="@a.Id" class="modal-content">
+                @Html.AntiForgeryToken()
+                <input type="hidden" name="documentId" id="reviewDocId" />
+                <div class="modal-header py-2">
+                    <h6 class="modal-title"><i class="bi bi-file-earmark-check"></i> بررسی مدرک: <span id="reviewDocName"></span></h6>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="بستن"></button>
+                </div>
+                <div class="modal-body">
+                    <div class="mb-2">
+                        <label class="form-label small">نتیجه بررسی</label>
+                        <select name="result" class="form-select form-select-sm">
+                            <option value="approve">تأیید مدرک</option>
+                            <option value="reject">رد همراه با اعلام نقص</option>
+                            <option value="needsCorrection">نیازمند اصلاح</option>
+                            <option value="exempt">معاف از ارائه</option>
+                        </select>
+                    </div>
+                    <div class="mb-2">
+                        <label class="form-label small">دلیل / توضیح <span class="text-muted">(برای رد، نیازمند اصلاح و معافیت الزامی)</span></label>
+                        <textarea name="reason" class="form-control form-control-sm" rows="2" maxlength="500"></textarea>
+                    </div>
+                </div>
+                <div class="modal-footer py-2">
+                    <button type="button" class="btn btn-sm btn-outline-secondary" data-bs-dismiss="modal">انصراف</button>
+                    <button type="submit" class="btn btn-sm btn-primary"><i class="bi bi-check2"></i> ثبت نتیجه</button>
+                </div>
+            </form>
+        </div>
+    </div>
+}
+<style>
+    .applicant-avatar { width: 72px; height: 72px; border-radius: 50%; overflow: hidden; flex-shrink: 0; display: flex; align-items: center; justify-content: center; }
+    .applicant-avatar img { width: 100%; height: 100%; object-fit: cover; }
+    .applicant-avatar.avatar-initials { font-size: 1.6rem; font-weight: 700; color: #fff; background: linear-gradient(135deg, #10213D, #009688); }
+    .progress.thin { height: 6px; border-radius: 999px; }
+    .admission-stepper { display: flex; align-items: flex-start; gap: .2rem; flex-wrap: wrap; }
+    .stage-item { display: flex; flex-direction: column; align-items: center; gap: .2rem; min-width: 74px; text-align: center; }
+    .stage-dot { width: 2rem; height: 2rem; border-radius: 50%; display: flex; align-items: center; justify-content: center; border: 1px solid var(--bs-border-color); background: var(--bs-secondary-bg); }
+    .stage-name { font-size: .74rem; font-weight: 600; }
+    .stage-state { font-size: .66rem; color: var(--bs-secondary-color); }
+    .stage-line { flex: 1; min-width: 8px; height: 2px; background: var(--bs-border-color); margin-top: 1rem; }
+    .stage-done .stage-dot { background: rgba(0,150,136,.18); color: #009688; border-color: rgba(0,150,136,.45); }
+    .stage-current .stage-dot { background: #009688; color: #fff; }
+    .stage-current .stage-name { color: #009688; }
+    .stage-fix .stage-dot { background: rgba(220,53,69,.12); color: #dc3545; border-color: rgba(220,53,69,.4); }
+    .stage-rejected .stage-dot { background: rgba(220,53,69,.15); color: #dc3545; }
+    .stage-skipped { opacity: .55; }
+    .admission-tabs .nav-link { cursor: pointer; }
+    .note-item { background: var(--bs-body-bg); }
+    @@media print {
+        .admission-actions, .admission-tabs, .dropdown, .modal, .btn, nav, footer { display: none !important; }
+        .admission-tab-content .tab-pane { display: block !important; opacity: 1 !important; }
+        .card-sy { border: 1px solid #ccc !important; box-shadow: none !important; }
+    }
+</style>
+<script>
+(function () {
+    'use strict';
+    function activateTab(name) {
+        var btn = document.querySelector('.admission-tabs [data-bs-target="#tab-' + name + '"]');
+        if (btn && window.bootstrap) { bootstrap.Tab.getOrCreateInstance(btn).show(); }
+    }
+    document.querySelectorAll('.js-goto-tab').forEach(function (b) {
+        b.addEventListener('click', function () { activateTab(b.dataset.tab); });
+    });
+    var hash = (location.hash || '').replace('#', '');
+    if (hash && document.getElementById('tab-' + hash)) activateTab(hash);
+    var printBtn = document.querySelector('.admission-print');
+    if (printBtn) printBtn.addEventListener('click', function () { window.print(); });
+    document.querySelectorAll('.js-review-doc').forEach(function (b) {
+        b.addEventListener('click', function () {
+            var idEl = document.getElementById('reviewDocId');
+            var nameEl = document.getElementById('reviewDocName');
+            if (idEl) idEl.value = b.dataset.docId;
+            if (nameEl) nameEl.textContent = b.dataset.docName;
+            if (window.bootstrap) bootstrap.Modal.getOrCreateInstance(document.getElementById('reviewDocModal')).show();
+        });
+    });
+    document.querySelectorAll('.js-pick-doc-type').forEach(function (b) {
+        b.addEventListener('click', function () {
+            var sel = document.getElementById('docTypeSelect');
+            var input = document.getElementById('docFilesInput');
+            if (sel) sel.value = b.dataset.docType;
+            if (input) input.click();
+        });
+    });
+    var tsel = document.getElementById('transitionSelect');
+    if (tsel) {
+        var sync = function () {
+            var cf = document.getElementById('classroomField');
+            if (cf) cf.classList.toggle('d-none', tsel.value !== 'Enrolled');
+        };
+        tsel.addEventListener('change', sync);
+        sync();
+    }
+})();
+</script>

@@ -67,6 +67,31 @@ public class AdmissionRequest : AuditableEntity, ISchoolScoped
 
     /// <summary>یادداشت داخلی کارشناس پذیرش — هرگز در اسناد قابل ارائه به خانواده نمایش داده نمی‌شود.</summary>
     public string? InternalNote { get; set; }
+
+    // ===== Phase 7.1.2 — پروفایل ۳۶۰ متقاضی و گردش کار درخواست =====
+
+    /// <summary>کد رهگیری یکتای درخواست (نمون: 1405-00007).</summary>
+    public string? TrackingCode { get; set; }
+    /// <summary>مسئول بررسی (شناسه کاربر) — هنگام ارسال یا با انتصاب صریح تعیین می‌شود.</summary>
+    public Guid? ReviewerId { get; set; }
+    /// <summary>برای ثبت‌نام مجدد: پروندهٔ دانش‌آموز موجود که به آن متصل است (بدون ایجاد پروندهٔ تکراری).</summary>
+    public Guid? ExistingStudentId { get; set; }
+    /// <summary>آخرین مرحلهٔ ذخیره‌شدهٔ ویزارد — برای ادامهٔ پیش‌نویس از فهرست پذیرش.</summary>
+    public int WizardStep { get; set; } = 1;
+    /// <summary>تصویر متقاضی — تا ثبت‌نام نهایی متعلق به درخواست است و سپس به پروندهٔ دانش‌آموز منتقل/کپی می‌شود.</summary>
+    public string? PhotoPath { get; set; }
+    /// <summary>بندانگشتی خودکار تصویر متقاضی.</summary>
+    public string? PhotoThumbnailPath { get; set; }
+    /// <summary>استان قبلی (انتقالی).</summary>
+    public string? PreviousProvince { get; set; }
+    /// <summary>شهر قبلی (انتقالی).</summary>
+    public string? PreviousCity { get; set; }
+    /// <summary>آخرین پایهٔ تحصیلی (انتقالی).</summary>
+    public int? PreviousGrade { get; set; }
+    /// <summary>سال تحصیلی قبلی (انتقالی).</summary>
+    public string? PreviousAcademicYear { get; set; }
+    /// <summary>علت انتقال (انتقالی).</summary>
+    public string? TransferReason { get; set; }
 }
 
 /// <summary>نوع درخواست پذیرش (Phase 7.1.1 §مرحلهٔ ۱).</summary>

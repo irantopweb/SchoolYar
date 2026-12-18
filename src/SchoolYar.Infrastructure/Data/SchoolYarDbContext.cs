@@ -23,6 +23,8 @@ public class SchoolYarDbContext(
     public DbSet<StudentGuardian> StudentGuardians => Set<StudentGuardian>();
     public DbSet<StaffMember> StaffMembers => Set<StaffMember>();
     public DbSet<AdmissionRequest> AdmissionRequests => Set<AdmissionRequest>();
+    public DbSet<AdmissionGuardian> AdmissionGuardians => Set<AdmissionGuardian>();
+    public DbSet<AdmissionNote> AdmissionNotes => Set<AdmissionNote>();
     public DbSet<AppMessage> Messages => Set<AppMessage>();
     public DbSet<AuditLog> AuditLogs => Set<AuditLog>();
     public DbSet<ErrorLog> ErrorLogs => Set<ErrorLog>();

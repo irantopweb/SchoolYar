@@ -111,6 +111,8 @@ public enum DocumentOwnerType
     Homework = 5,
     LearningContent = 6,
     VirtualSession = 7,
+    /// <summary>درخواست پذیرش (Phase 7.1.2) — مدارک تا ثبت‌نام نهایی به درخواست تعلق دارند.</summary>
+    AdmissionRequest = 8,
 }
 
 /// <summary>
