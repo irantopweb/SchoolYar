@@ -160,7 +160,14 @@ public sealed class AdmissionAssessmentService(SchoolYarDbContext db) : IAdmissi
             total += norm * w; wSum += w;
         }
         var percent = wSum > 0m ? total / wSum : 0m;
-        var rawScore = Math.Round(percent / 100m * stage.MaxScore, 2);
+        // امتیاز قطعی مرحله: از معیارها (وزنی) یا امتیاز کلی مرحله (فقط وقتی معیار وجود ندارد)
+        decimal rawScore;
+        if (wSum > 0m)
+            rawScore = Math.Round(percent / 100m * stage.MaxScore, 2);
+        else if (eval.OverallScore is decimal ov)
+            rawScore = Math.Round(Math.Clamp(ov, 0m, stage.MaxScore), 2);
+        else
+            return; // هیچ امتیاز معتبری ثبت نشده — ارزیابی پیش‌نویس می‌ماند (کنترل نهایی در کنترلر)
         await UpsertStageResultAsync(eval.SchoolId, eval.AdmissionRequestId, stageId, rawScore, "مصاحبه", actorUserId);
         eval.Status = AdmissionEvaluationStatus.Final;
         eval.FinalizedAtUtc = DateTime.UtcNow;

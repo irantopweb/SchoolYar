@@ -14,6 +14,7 @@ public class AdmissionAssessmentPolicyConfiguration : IEntityTypeConfiguration<A
     {
         b.ToTable("AdmissionAssessmentPolicies");
         b.Property(x => x.TitleFa).HasMaxLength(200).IsRequired();
+        b.Property(x => x.DescriptionFa).HasMaxLength(1000);
         b.HasIndex(x => new { x.SchoolId, x.AcademicYearId, x.IsActive });
         b.HasOne(x => x.AcademicYear).WithMany().HasForeignKey(x => x.AcademicYearId).OnDelete(DeleteBehavior.Restrict);
         b.Property(x => x.RowVersion).IsRowVersion();
@@ -57,6 +58,9 @@ public class AdmissionInterviewSessionConfiguration : IEntityTypeConfiguration<A
         b.Property(x => x.OnlineMeetingLink).HasMaxLength(500);
         b.Property(x => x.CancellationReasonFa).HasMaxLength(500);
         b.Property(x => x.NotesFa).HasMaxLength(1000);
+        b.Property(x => x.AbsenceReasonFa).HasMaxLength(500);
+        b.Property(x => x.StaffNotesFa).HasMaxLength(1000);
+        b.Property(x => x.FamilyNotesFa).HasMaxLength(1000);
         b.HasIndex(x => new { x.SchoolId, x.AdmissionRequestId, x.Status });
         b.HasIndex(x => new { x.InterviewerUserId, x.ScheduledAtUtc });
         b.HasOne(x => x.AdmissionRequest).WithMany().HasForeignKey(x => x.AdmissionRequestId).OnDelete(DeleteBehavior.Cascade);

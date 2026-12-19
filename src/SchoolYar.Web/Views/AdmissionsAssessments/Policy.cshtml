@@ -59,6 +59,14 @@
                             <option value="false" selected="@(!Model.IsActive)">غیرفعال</option>
                         </select>
                     </div>
+                    <div class="col-md-6">
+                        <label class="form-label small mb-1">حداقل امتیاز نهایی قبولی (۰ تا ۱۰۰)</label>
+                        <input name="MinFinalScore" type="number" step="0.01" min="0" max="100" value="@Model.MinFinalScore?.ToString("0.##")" class="form-control form-control-sm" placeholder="خالی = بدون حد نهایی" />
+                    </div>
+                    <div class="col-md-12">
+                        <label class="form-label small mb-1">توضیحات سیاست</label>
+                        <textarea name="DescriptionFa" rows="2" class="form-control form-control-sm">@Model.DescriptionFa</textarea>
+                    </div>
                 </div>
                 <div class="small text-muted mt-2"><i class="bi bi-lightbulb"></i> با ذخیرهٔ یک سیاست موجود، نسخهٔ جدید ایجاد می‌شود و نتایج تاریخی بازنویسی نمی‌شوند.</div>
             </div>
@@ -153,7 +161,7 @@
                     <tr><td>مجموع وزن مراحل مؤثر</td><td class="fw-bold text-end" id="sumWeight">0</td></tr>
                 </table>
                 <div id="weightAlert" class="small"></div>
-                <div class="small text-muted mt-2"><i class="bi bi-info-circle"></i> مجموع وزن مراحل فعال باید ۱۰۰ باشد (هم‌راستا با موتور امتیازدهی).</div>
+                <div class="small text-muted mt-2"><i class="bi bi-info-circle"></i> مجموع وزن مراحل فعال باید ۱۰۰ باشد.</div>
             </div>
         </div>
     </div>

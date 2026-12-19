@@ -108,6 +108,7 @@
     <li class="nav-item" role="presentation"><button class="nav-link @tabActive("notes")" data-bs-toggle="tab" data-bs-target="#tab-notes" type="button"><i class="bi bi-sticky-note"></i> یادداشت‌ها</button></li>
     <li class="nav-item" role="presentation"><button class="nav-link @tabActive("history")" data-bs-toggle="tab" data-bs-target="#tab-history" type="button"><i class="bi bi-clock-history"></i> تاریخچه</button></li>
     <li class="nav-item" role="presentation"><button class="nav-link @tabActive("enrollment")" data-bs-toggle="tab" data-bs-target="#tab-enrollment" type="button"><i class="bi bi-person-check"></i> ثبت‌نام نهایی</button></li>
+    <li class="nav-item" role="presentation"><button class="nav-link @tabActive("assessment")" data-bs-toggle="tab" data-bs-target="#tab-assessment" type="button"><i class="bi bi-clipboard2-check"></i> مصاحبه و ارزیابی</button></li>
 </ul>
 <div class="tab-content card-sy p-4 admission-tab-content">
     @* ===== نمای کلی ===== *@
@@ -395,6 +396,118 @@
                     </li>
                 }
             </ul>
+        }
+    </div>
+    @* ===== Phase 7.1.4.2 — تب مصاحبه و ارزیابی ===== *@
+    <div class="tab-pane @tabShow("assessment")" id="tab-assessment" role="tabpanel">
+        @{
+            var at = ViewData["AssessmentTab"] as AssessmentTabViewModel;
+            var reqId = Model.Request.Id;
+        }
+        @if (at is null)
+        {
+            <p class="text-muted">اطلاعات ارزیابی بارگذاری نشد.</p>
+        }
+        else
+        {
+            <div class="mb-3">
+                <strong><i class="bi bi-clipboard2-check"></i> سیاست ارزیابی:</strong>
+                @if (at.HasPolicy)
+                {
+                    <span>@(at.PolicyTitleFa ?? "—") <span class="badge bg-light text-dark border">نسخه @at.PolicyVersion</span></span>
+                }
+                else
+                {
+                    <span class="text-muted">سیاست ارزیابی الزامی تعریف نشده است.</span>
+                }
+            </div>
+            @if (at.Score is not null && at.Score.Stages.Count > 0)
+            {
+                <div class="table-responsive mb-3">
+                    <table class="table-sy small">
+                        <thead><tr><th>مرحله</th><th>وضعیت</th><th>امتیاز</th><th>وزن</th><th>الزامی</th></tr></thead>
+                        <tbody>
+                        @foreach (var s in at.Score.Stages)
+                        {
+                            <tr>
+                                <td>@s.TitleFa</td>
+                                <td><span class="status-badge @(s.HasResult || s.IsExempt ? "status-active" : "status-warning")">@s.StatusFa</span></td>
+                                <td>@(s.HasResult ? $"{s.NormalizedPercent:0.##}٪" : "—")</td>
+                                <td>@s.Weight.ToString("0.##")</td>
+                                <td>@(s.IsRequired ? "الزامی" : "اختیاری")</td>
+                            </tr>
+                        }
+                        </tbody>
+                    </table>
+                </div>
+                <div class="alert @(at.Score.IsComplete ? "alert-success" : "alert-warning") small mb-3">@at.Score.SummaryFa</div>
+            }
+            <h6 class="section-title"><i class="bi bi-calendar-heart"></i> مصاحبه‌ها</h6>
+            @if (at.Interviews.Count == 0)
+            {
+                <p class="text-muted small">مصاحبه‌ای ثبت نشده است.</p>
+            }
+            else
+            {
+                <div class="table-responsive mb-3">
+                    <table class="table-sy small">
+                        <thead><tr><th>تاریخ</th><th>نوع</th><th>مصاحبه‌کننده</th><th>محل</th><th>وضعیت</th><th>عملیات</th></tr></thead>
+                        <tbody>
+                        @foreach (var i in at.Interviews)
+                        {
+                            <tr>
+                                <td class="bdi-ltr">@(i.ScheduledJalali ?? "تعیین‌نشده")</td>
+                                <td>@i.TypeFa</td>
+                                <td>@(i.InterviewerName ?? "—")</td>
+                                <td>@(i.LocationFa ?? (i.OnlineLink is not null ? "آنلاین" : "—"))</td>
+                                <td><span class="status-badge @i.StatusClass">@i.StatusFa</span></td>
+                                <td>
+                                    <div class="d-flex gap-1 flex-wrap">
+                                        @if (at.CanSchedule && i.StatusFa != "لغو شده")
+                                        {
+                                            <a asp-action="Schedule" asp-controller="AdmissionsAssessments" asp-route-requestId="@reqId" asp-route-sessionId="@i.Id" class="btn btn-sm btn-outline-primary" title="تغییر/تجدید وقت"><i class="bi bi-clock-history"></i></a>
+                                        }
+                                        @if (at.CanConduct && (i.StatusFa == "زمان‌بندی شده" || i.StatusFa == "تأیید شده"))
+                                        {
+                                            <a asp-action="Attendance" asp-controller="AdmissionsAssessments" asp-route-requestId="@reqId" asp-route-sessionId="@i.Id" asp-route-preset="present" class="btn btn-sm btn-outline-success" title="ثبت حضور"><i class="bi bi-check2"></i></a>
+                                        }
+                                        @if (at.CanConduct && (i.StatusFa == "برگزار شده" || i.StatusFa == "نیازمند تجدید نوبت"))
+                                        {
+                                            <a asp-action="Evaluate" asp-controller="AdmissionsAssessments" asp-route-sessionId="@i.Id" class="btn btn-sm btn-outline-primary" title="ارزیابی"><i class="bi bi-clipboard-data"></i></a>
+                                        }
+                                    </div>
+                                </td>
+                            </tr>
+                        }
+                        </tbody>
+                    </table>
+                </div>
+            }
+            <h6 class="section-title"><i class="bi bi-clipboard2-data"></i> ارزیابی‌ها و نتایج</h6>
+            @if (at.Evaluations.Count == 0)
+            {
+                <p class="text-muted small">ارزیابی ثبت‌شده‌ای وجود ندارد.</p>
+            }
+            else
+            {
+                <div class="table-responsive">
+                    <table class="table-sy small">
+                        <thead><tr><th>ارزیاب</th><th>وضعیت</th><th>پیشنهاد</th><th>تاریخ نهایی</th><th></th></tr></thead>
+                        <tbody>
+                        @foreach (var e in at.Evaluations)
+                        {
+                            <tr>
+                                <td>@(e.EvaluatorName ?? "—")</td>
+                                <td><span class="status-badge @(e.StatusFa == "ثبت نهایی" ? "status-active" : "status-warning")">@e.StatusFa</span></td>
+                                <td>@(e.RecommendationFa ?? "—")</td>
+                                <td class="bdi-ltr">@(e.FinalizedJalali ?? "—")</td>
+                                <td>@if (e.SessionId is Guid esid) { <a asp-action="Evaluate" asp-controller="AdmissionsAssessments" asp-route-sessionId="@esid" class="btn btn-sm btn-outline-secondary" title="مشاهده"><i class="bi bi-eye"></i></a> }</td>
+                            </tr>
+                        }
+                        </tbody>
+                    </table>
+                </div>
+            }
         }
     </div>
     @* ===== Phase 7.1.3 — ثبت‌نام نهایی، ظرفیت و آمادگی ===== *@

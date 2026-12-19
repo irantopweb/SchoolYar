@@ -1,0 +1,193 @@
+@model InterviewEvaluationViewModel
+@{
+    ViewData["Title"] = "ارزیابی مصاحبه";
+    var correcting = Model.IsFinal && Model.CanCorrect;
+    var locked = Model.IsFinal && !Model.CanCorrect;
+}
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+    <div>
+        <h4 class="mb-1 fw-bold"><i class="bi bi-clipboard2-data"></i> ارزیابی مصاحبه</h4>
+        <div class="text-muted small">فرم از معیارهای واقعی سیاست ارزیابی ساخته می‌شود؛ محاسبهٔ نهایی امتیاز سمت سرور انجام می‌شود.</div>
+    </div>
+    <a asp-action="Interviews" class="btn btn-sm btn-outline-secondary"><i class="bi bi-arrow-right"></i> بازگشت به مدیریت مصاحبه</a>
+</div>
+
+<div class="card-sy p-3 mb-3">
+    <div class="d-flex align-items-center gap-3 flex-wrap">
+        @if (Model.PhotoUrl is not null) { <img src="@Model.PhotoUrl" alt="" class="rounded-circle" style="width:56px;height:56px;object-fit:cover;" /> }
+        else { <span class="d-inline-flex align-items-center justify-content-center rounded-circle text-white" style="width:56px;height:56px;background:#10213D;">@Model.Initials</span> }
+        <div class="flex-grow-1">
+            <div class="fw-bold">@Model.ApplicantName <span class="badge bg-light text-dark border">@Model.TypeFa</span></div>
+            <div class="small text-muted">پایه: @Model.GradeFa — کد رهگیری: <span class="bdi-ltr">@Model.TrackingCode</span> — ارزیاب: @(Model.EvaluatorName ?? "—")</div>
+            <div class="small text-muted">مرحله: @Model.StageTitleFa</div>
+        </div>
+        <span class="status-badge @(Model.IsFinal ? "status-active" : "status-warning")">@Model.StatusFa</span>
+    </div>
+</div>
+
+@if (Model.Error is not null)
+{
+    <div class="alert alert-danger"><i class="bi bi-exclamation-triangle"></i> @Model.Error</div>
+}
+
+@if (locked)
+{
+    <div class="card-sy p-3">
+        <div class="alert alert-secondary mb-3"><i class="bi bi-lock"></i> این ارزیابی نهایی و قفل شده است و فقط قابل مشاهده است.</div>
+        <h6 class="section-title">نتایج ثبت‌شده</h6>
+        <table class="table-sy small">
+            <tbody>
+            @foreach (var c in Model.Criteria)
+            { <tr><td>@c.TitleFa</td><td>@(c.Score?.ToString("0.##") ?? "ثبت‌نشده") از @c.MaxScore.ToString("0.##")</td></tr> }
+            @if (!Model.HasCriteria)
+            { <tr><td>امتیاز کلی مرحله</td><td>@(Model.OverallScore?.ToString("0.##") ?? "ثبت‌نشده") از @Model.StageMaxScore.ToString("0.##")</td></tr> }
+            </tbody>
+        </table>
+        @if (Model.StrengthsFa is not null) { <div class="small mt-2"><span class="text-muted">نقاط قوت:</span> @Model.StrengthsFa</div> }
+    </div>
+}
+else
+{
+    <form method="post" asp-action="SaveEvaluation" id="evalForm">
+        @Html.AntiForgeryToken()
+        <input type="hidden" name="requestId" value="@Model.RequestId" />
+        <input type="hidden" name="evaluationId" value="@Model.EvaluationId" />
+        <input type="hidden" name="sessionId" value="@Model.SessionId" />
+        <input type="hidden" name="policyStageId" value="@Model.PolicyStageId" />
+        <input type="hidden" name="correctFinal" value="@correcting" />
+        <div class="row g-3">
+            <div class="col-lg-8">
+                <div class="card-sy p-3 mb-3">
+                    <h6 class="section-title"><i class="bi bi-list-check"></i> معیارهای ارزیابی — @Model.StageTitleFa</h6>
+                    @if (Model.HasCriteria)
+                    {
+                        foreach (var c in Model.Criteria)
+                        {
+                            <div class="border rounded p-2 mb-2">
+                                <input type="hidden" name="criterionIds[]" value="@c.CriterionId" />
+                                <div class="d-flex justify-content-between align-items-start gap-2">
+                                    <strong class="small">@c.TitleFa @(c.IsRequired ? "(الزامی)" : "(اختیاری)")</strong>
+                                    <span class="badge bg-light text-dark border">حداکثر @c.MaxScore.ToString("0.##") — وزن @c.Weight.ToString("0.##")</span>
+                                </div>
+                                @if (c.GuidanceFa is not null) { <div class="small text-muted mt-1">@c.GuidanceFa</div> }
+                                <div class="row g-2 mt-1">
+                                    <div class="col-md-3">
+                                        <label class="form-label small mb-1">امتیاز (۰ تا @c.MaxScore.ToString("0.##"))</label>
+                                        <input type="number" name="scores[]" step="0.01" min="0" max="@c.MaxScore.ToString("0.####")" value="@(c.Score?.ToString("0.##"))" class="form-control form-control-sm score-input" data-max="@c.MaxScore.ToString("0.####")" data-weight="@c.Weight.ToString("0.####")" data-required="@c.IsRequired.ToString().ToLower()" oninput="updateEvalSummary()" />
+                                    </div>
+                                    <div class="col-md-9">
+                                        <label class="form-label small mb-1">توضیحات ارزیاب</label>
+                                        <input type="text" name="comments[]" value="@c.CommentFa" class="form-control form-control-sm" />
+                                    </div>
+                                </div>
+                            </div>
+                        }
+                    }
+                    else
+                    {
+                        <label class="form-label small mb-1">امتیاز کلی مرحله «@Model.StageTitleFa» (۰ تا @Model.StageMaxScore.ToString("0.##"))</label>
+                        <input type="number" name="overallScore" step="0.01" min="0" max="@Model.StageMaxScore.ToString("0.####")" value="@Model.OverallScore?.ToString("0.##")" class="form-control form-control-sm score-input" style="max-width:200px" oninput="updateEvalSummary()" />
+                        <div class="small text-muted mt-1">این مرحله معیار جزئی ندارد؛ امتیاز کلی مرحله ثبت می‌شود. امتیاز واردنشده با صفر متفاوت است.</div>
+                    }
+                </div>
+                <div class="card-sy p-3 mb-3">
+                    <h6 class="section-title"><i class="bi bi-chat-left-text"></i> توضیحات و پیشنهاد ارزیاب</h6>
+                    <div class="row g-2">
+                        <div class="col-md-6">
+                            <label class="form-label small mb-1">نقاط قوت</label>
+                            <textarea name="strengthsFa" rows="2" class="form-control form-control-sm">@Model.StrengthsFa</textarea>
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label small mb-1">زمینه‌های نیازمند توجه آموزشی</label>
+                            <textarea name="educationalNeedsFa" rows="2" class="form-control form-control-sm">@Model.EducationalNeedsFa</textarea>
+                        </div>
+                        @if (Model.ShowExpertNotes)
+                        {
+                            <div class="col-md-12">
+                                <label class="form-label small mb-1"><i class="bi bi-shield-lock"></i> یادداشت محرمانه کارشناسان (فقط برای افراد دارای مجوز)</label>
+                                <textarea name="expertNotesFa" rows="2" class="form-control form-control-sm">@Model.ExpertNotesFa</textarea>
+                                <div class="form-text small">از ثبت اطلاعات حساس غیرضروری خودداری کنید؛ این یادداشت هرگز در اسناد خانواده چاپ نمی‌شود.</div>
+                            </div>
+                        }
+                        <div class="col-md-6">
+                            <label class="form-label small mb-1">پیشنهاد ارزیاب (فقط برای پشتیبانی تصمیم)</label>
+                            <select name="recommendation" class="form-select form-select-sm">
+                                @foreach (var o in Model.RecommendationOptions)
+                                { <option value="@o.Value" selected="@(((int)Model.Recommendation).ToString() == o.Value)">@o.Text</option> }
+                            </select>
+                            <div class="form-text small">این پیشنهاد پذیرش یا رد خودکار ایجاد نمی‌کند.</div>
+                        </div>
+                        @if (correcting)
+                        {
+                            <div class="col-md-12">
+                                <label class="form-label small mb-1">دلیل اصلاح نتیجهٔ نهایی <span class="text-danger">*</span></label>
+                                <input name="correctionReason" class="form-control form-control-sm" required />
+                            </div>
+                        }
+                    </div>
+                </div>
+            </div>
+            <div class="col-lg-4">
+                <div class="card-sy p-3">
+                    <h6 class="section-title"><i class="bi bi-clipboard-data"></i> خلاصه ارزیابی</h6>
+                    <table class="table table-sm small">
+                        <tr><td>تعداد معیارها</td><td class="fw-bold text-end" id="sumTotal">0</td></tr>
+                        <tr><td>معیارهای تکمیل‌شده</td><td class="fw-bold text-end" id="sumDone">0</td></tr>
+                        <tr><td>مجموع امتیاز خام</td><td class="fw-bold text-end" id="sumRaw">0</td></tr>
+                        <tr><td>امتیاز وزنی (درصد)</td><td class="fw-bold text-end" id="sumPercent">0</td></tr>
+                        <tr><td>پیشرفت</td><td class="fw-bold text-end" id="sumProgress">0٪</td></tr>
+                        @if (Model.StageMinPassScore is not null)
+                        { <tr><td>حداقل امتیاز مورد نیاز مرحله</td><td class="fw-bold text-end">@Model.StageMinPassScore.Value.ToString("0.##")</td></tr> }
+                        @if (Model.PolicyMinFinalScore is not null)
+                        { <tr><td>حداقل امتیاز نهایی قبولی</td><td class="fw-bold text-end">@Model.PolicyMinFinalScore.Value.ToString("0.##")٪</td></tr> }
+                    </table>
+                    <div id="completeStatus" class="small"></div>
+                </div>
+            </div>
+        </div>
+        <div class="mt-3 d-flex gap-2 flex-wrap">
+            <button type="submit" name="exitAfterSave" value="false" class="btn btn-outline-primary"><i class="bi bi-save"></i> ذخیرهٔ پیش‌نویس</button>
+            <button type="submit" name="exitAfterSave" value="true" class="btn btn-outline-secondary"><i class="bi bi-box-arrow-right"></i> ذخیره و خروج</button>
+            <button type="submit" name="finalize" value="true" class="btn btn-primary" onclick="return confirmFinalize()"><i class="bi bi-check2-circle"></i> @(correcting ? "اصلاح و ثبت نهایی" : "ثبت نهایی ارزیابی")</button>
+        </div>
+    </form>
+}
+<script>
+    function setEl(id, val) { var e = document.getElementById(id); if (e) e.textContent = val; }
+    function updateEvalSummary() {
+        var critInputs = document.querySelectorAll('#evalForm input[name="scores[]"]');
+        var total = 0, done = 0, raw = 0, wSum = 0, weighted = 0, reqIncomplete = false;
+        if (critInputs.length > 0) {
+            critInputs.forEach(function (inp) {
+                total++;
+                var max = parseFloat(inp.dataset.max) || 0, w = parseFloat(inp.dataset.weight) || 1, req = inp.dataset.required === 'true';
+                var v = inp.value.trim();
+                if (v !== '') { done++; var num = parseFloat(v) || 0; raw += num; if (max > 0) { weighted += (num / max * 100) * w; wSum += w; } }
+                else if (req) reqIncomplete = true;
+            });
+        } else {
+            var ov = document.querySelector('#evalForm input[name="overallScore"]');
+            if (ov) { total = 1; var max2 = parseFloat(ov.max) || 0; var v2 = ov.value.trim(); if (v2 !== '') { done = 1; raw = parseFloat(v2) || 0; if (max2 > 0) { weighted = parseFloat(v2) / max2 * 100; wSum = 1; } } }
+        }
+        var percent = wSum > 0 ? weighted / wSum : 0;
+        var progress = total > 0 ? Math.round(done / total * 100) : 0;
+        setEl('sumTotal', total); setEl('sumDone', done); setEl('sumRaw', Math.round(raw * 100) / 100);
+        setEl('sumPercent', Math.round(percent * 100) / 100); setEl('sumProgress', progress + '٪');
+        var st = document.getElementById('completeStatus');
+        if (st) {
+            if (total === 0) st.innerHTML = '';
+            else if (reqIncomplete) st.innerHTML = '<div class="text-warning mt-1"><i class="bi bi-exclamation-triangle"></i> تمام معیارهای الزامی امتیاز نگرفته‌اند؛ ثبت نهایی مجاز نیست.</div>';
+            else if (done < total) st.innerHTML = '<div class="text-muted mt-1">برخی معیارها ثبت نشده‌اند.</div>';
+            else st.innerHTML = '<div class="text-success mt-1"><i class="bi bi-check2"></i> همهٔ معیارها تکمیل شده‌اند.</div>';
+        }
+    }
+    function confirmFinalize() {
+        var critInputs = document.querySelectorAll('#evalForm input[name="scores[]"]');
+        var reqIncomplete = false;
+        if (critInputs.length > 0) { critInputs.forEach(function (inp) { if (inp.dataset.required === 'true' && inp.value.trim() === '') reqIncomplete = true; }); }
+        else { var ov = document.querySelector('#evalForm input[name="overallScore"]'); if (ov && ov.value.trim() === '') reqIncomplete = true; }
+        if (reqIncomplete) { alert('ثبت نهایی فقط زمانی مجاز است که تمام معیارهای الزامی امتیاز گرفته باشند.'); return false; }
+        return confirm('ارزیابی نهایی و قفل شود؟ پس از ثبت نهایی، ارزیابی قفل می‌شود.');
+    }
+    document.addEventListener('DOMContentLoaded', updateEvalSummary);
+</script>

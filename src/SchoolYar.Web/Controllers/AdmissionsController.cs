@@ -26,7 +26,8 @@ public class AdmissionsController(
     IPermissionEvaluator permissionEvaluator,
     AdmissionCapacityService capacityService,
     FinalEnrollmentService enrollmentService,
-    IPdfReportService pdfReportService) : Controller
+    IPdfReportService pdfReportService,
+    IAdmissionAssessmentService assessmentService) : Controller
 {
     private Guid? SchoolId =>
         Guid.TryParse(User.FindFirst("school_id")?.Value, out var id) ? id : null;
@@ -378,7 +379,68 @@ public class AdmissionsController(
         var model = await Build360ModelAsync(id);
         if (model is null) return NotFound();
         ViewData["InitialTab"] = Request.Query["tab"].ToString();
+        ViewData["AssessmentTab"] = await BuildAssessmentTabAsync(id);
         return View(model);
+    }
+
+    /// <summary>مدل تب «مصاحبه و ارزیابی» در پروندهٔ ۳۶۰ متقاضی (Phase 7.1.4.2 §10) — سیاست، مراحل، مصاحبه‌ها، ارزیابی‌ها و مجوزها.</summary>
+    private async Task<AssessmentTabViewModel?> BuildAssessmentTabAsync(Guid requestId)
+    {
+        var sid = SchoolId;
+        if (sid is null) return null;
+        var req = await db.AdmissionRequests.IgnoreQueryFilters().AsNoTracking()
+            .FirstOrDefaultAsync(a => a.Id == requestId && a.SchoolId == sid && !a.IsDeleted);
+        if (req is null) return null;
+        var model = new AssessmentTabViewModel();
+        var score = await assessmentService.ComputeAssessmentAsync(req);
+        model.Score = score; model.HasPolicy = score.HasPolicy;
+        if (score.PolicyId is Guid pid)
+        {
+            var p = await db.AdmissionAssessmentPolicies.IgnoreQueryFilters().AsNoTracking().FirstOrDefaultAsync(x => x.Id == pid && !x.IsDeleted);
+            model.PolicyTitleFa = p?.TitleFa; model.PolicyVersion = p?.Version ?? 0;
+        }
+        var sessions = await db.AdmissionInterviewSessions.IgnoreQueryFilters().AsNoTracking()
+            .Where(s => s.AdmissionRequestId == requestId && !s.IsDeleted).OrderByDescending(s => s.ScheduledAtUtc).ToListAsync();
+        var stageIds = sessions.Select(s => s.PolicyStageId).Where(x => x.HasValue).Select(x => x!.Value).Distinct().ToList();
+        var stageTitles = stageIds.Count == 0 ? new Dictionary<Guid, string>() : await db.AdmissionAssessmentPolicyStages.IgnoreQueryFilters().AsNoTracking()
+            .Where(s => stageIds.Contains(s.Id)).ToDictionaryAsync(s => s.Id, s => s.TitleFa);
+        var ivIds = sessions.Select(s => s.InterviewerUserId).Where(i => i.HasValue).Select(i => i!.Value).Distinct().ToList();
+        var ivUserList = ivIds.Count == 0 ? [] : await userManager.Users.AsNoTracking()
+            .Where(u => ivIds.Contains(u.Id)).Select(u => new { u.Id, u.FirstName, u.LastName }).ToListAsync();
+        var ivNames = ivUserList.ToDictionary(u => u.Id, u => (u.FirstName + " " + u.LastName).Trim());
+        model.Interviews = sessions.Select(s => new InterviewSessionRow
+        {
+            Id = s.Id, TypeFa = AdmissionAssessmentRules.ToFa(s.InterviewType), ModeFa = AdmissionAssessmentRules.ToFa(s.Mode),
+            ScheduledJalali = s.ScheduledAtUtc is DateTime st ? PersianDateHelper.ToJalaliDateTimeString(st) : null,
+            DurationMinutes = s.DurationMinutes, LocationFa = s.LocationFa, OnlineLink = s.OnlineMeetingLink,
+            InterviewerName = s.InterviewerUserId is Guid iv && ivNames.TryGetValue(iv, out var nm) ? nm : null,
+            StatusFa = s.Status == AdmissionInterviewStatus.NoShow && s.IsJustifiedAbsence ? "غیبت موجه" : AdmissionAssessmentRules.ToFa(s.Status),
+            StatusClass = s.Status is AdmissionInterviewStatus.Scheduled or AdmissionInterviewStatus.Confirmed ? "status-active"
+                : s.Status == AdmissionInterviewStatus.Held ? "status-info" : s.Status == AdmissionInterviewStatus.NoShow ? "status-danger"
+                : s.Status is AdmissionInterviewStatus.NeedsReschedule or AdmissionInterviewStatus.PendingSchedule ? "status-warning" : "status-muted",
+            PolicyStageId = s.PolicyStageId, StageTitleFa = s.PolicyStageId is Guid ps && stageTitles.TryGetValue(ps, out var stt) ? stt : null,
+        }).ToList();
+        var evals = await db.AdmissionInterviewEvaluations.IgnoreQueryFilters().AsNoTracking()
+            .Where(e => e.AdmissionRequestId == requestId && !e.IsDeleted).OrderByDescending(e => e.FinalizedAtUtc).ToListAsync();
+        var evIds = evals.Select(e => e.EvaluatorUserId).Where(i => i.HasValue).Select(i => i!.Value).Distinct().ToList();
+        var evUserList = evIds.Count == 0 ? [] : await userManager.Users.AsNoTracking().Where(u => evIds.Contains(u.Id)).Select(u => new { u.Id, u.FirstName, u.LastName }).ToListAsync();
+        var evNames = evUserList.ToDictionary(u => u.Id, u => (u.FirstName + " " + u.LastName).Trim());
+        model.Evaluations = evals.Select(e => new EvaluationRow
+        {
+            Id = e.Id, EvaluatorName = e.EvaluatorUserId is Guid ei && evNames.TryGetValue(ei, out var en) ? en : null,
+            StatusFa = AdmissionAssessmentRules.ToFa(e.Status), RecommendationFa = AdmissionAssessmentRules.ToFa(e.Recommendation),
+            StrengthsFa = e.StrengthsFa, EducationalNeedsFa = e.EducationalNeedsFa, ExpertNotesFa = e.ExpertNotesFa,
+            FinalizedJalali = e.FinalizedAtUtc is DateTime fz ? PersianDateHelper.ToJalaliDateTimeString(fz) : null, SessionId = e.SessionId,
+        }).ToList();
+        var uid = Guid.TryParse(User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value, out var uidg) ? uidg : Guid.Empty;
+        var perms = await permissionEvaluator.GetEffectivePermissionsAsync(uid, User.FindFirst("active_role")?.Value ?? "");
+        model.CanSchedule = perms.Contains("*") || perms.Contains(Permissions.AdmissionInterviewSchedule);
+        model.CanConduct = perms.Contains("*") || perms.Contains(Permissions.AdmissionInterviewConduct);
+        model.CanDecide = perms.Contains("*") || perms.Contains(Permissions.AdmissionDecisionMake);
+        model.CanExempt = model.CanConduct;
+        model.CanSeeExpertNotes = model.CanConduct || model.CanDecide;
+        model.CanPolicy = perms.Contains("*") || perms.Contains(Permissions.AdmissionAssessmentPolicyManage);
+        return model;
     }
 
     /// <summary>

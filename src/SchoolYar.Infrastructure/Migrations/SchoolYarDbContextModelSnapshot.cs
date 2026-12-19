@@ -304,6 +304,10 @@ namespace SchoolYar.Infrastructure.Migrations
                     b.Property<Guid?>("DeletedBy")
                         .HasColumnType("uniqueidentifier");
 
+                    b.Property<string>("DescriptionFa")
+                        .HasMaxLength(1000)
+                        .HasColumnType("nvarchar(1000)");
+
                     b.Property<int?>("GradeLevel")
                         .HasColumnType("int");
 
@@ -312,6 +316,9 @@ namespace SchoolYar.Infrastructure.Migrations
 
                     b.Property<bool>("IsDeleted")
                         .HasColumnType("bit");
+
+                    b.Property<decimal?>("MinFinalScore")
+                        .HasColumnType("decimal(18,2)");
 
                     b.Property<byte[]>("RowVersion")
                         .IsConcurrencyToken()
@@ -946,6 +953,9 @@ namespace SchoolYar.Infrastructure.Migrations
                     b.Property<bool>("IsDeleted")
                         .HasColumnType("bit");
 
+                    b.Property<decimal?>("OverallScore")
+                        .HasColumnType("decimal(18,2)");
+
                     b.Property<Guid?>("PolicyStageId")
                         .HasColumnType("uniqueidentifier");
 
@@ -993,6 +1003,16 @@ namespace SchoolYar.Infrastructure.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uniqueidentifier");
 
+                    b.Property<string>("AbsenceReasonFa")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<DateTime?>("ActualEndUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<DateTime?>("ActualStartUtc")
+                        .HasColumnType("datetime2");
+
                     b.Property<Guid>("AdmissionRequestId")
                         .HasColumnType("uniqueidentifier");
 
@@ -1015,6 +1035,10 @@ namespace SchoolYar.Infrastructure.Migrations
                     b.Property<int>("DurationMinutes")
                         .HasColumnType("int");
 
+                    b.Property<string>("FamilyNotesFa")
+                        .HasMaxLength(1000)
+                        .HasColumnType("nvarchar(1000)");
+
                     b.Property<int>("InterviewType")
                         .HasColumnType("int");
 
@@ -1022,6 +1046,9 @@ namespace SchoolYar.Infrastructure.Migrations
                         .HasColumnType("uniqueidentifier");
 
                     b.Property<bool>("IsDeleted")
+                        .HasColumnType("bit");
+
+                    b.Property<bool>("IsJustifiedAbsence")
                         .HasColumnType("bit");
 
                     b.Property<string>("LocationFa")
@@ -1052,6 +1079,10 @@ namespace SchoolYar.Infrastructure.Migrations
 
                     b.Property<Guid>("SchoolId")
                         .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("StaffNotesFa")
+                        .HasMaxLength(1000)
+                        .HasColumnType("nvarchar(1000)");
 
                     b.Property<int>("Status")
                         .HasColumnType("int");

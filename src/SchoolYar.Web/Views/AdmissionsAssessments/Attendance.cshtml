@@ -1,0 +1,85 @@
+@model InterviewAttendanceViewModel
+@{
+    ViewData["Title"] = "ثبت حضور و غیبت مصاحبه";
+}
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+    <div>
+        <h4 class="mb-1 fw-bold"><i class="bi bi-person-check"></i> ثبت حضور و غیبت مصاحبه</h4>
+        <div class="text-muted small">وضعیت مصاحبه، زمان واقعی و دلایل ثبت می‌شود؛ غیبت به‌صورت خودکار امتیاز صفر نمی‌گیرد.</div>
+    </div>
+    <a asp-action="Interviews" class="btn btn-sm btn-outline-secondary"><i class="bi bi-arrow-right"></i> بازگشت</a>
+</div>
+
+@if (Model.Error is not null)
+{
+    <div class="alert alert-danger"><i class="bi bi-exclamation-triangle"></i> @Model.Error</div>
+}
+
+<div class="card-sy p-3 mb-3">
+    <div class="row small g-1">
+        <div class="col-md-3"><span class="text-muted">متقاضی:</span> <strong>@Model.ApplicantName</strong></div>
+        <div class="col-md-3"><span class="text-muted">کد رهگیری:</span> <span class="bdi-ltr">@Model.TrackingCode</span></div>
+        <div class="col-md-3"><span class="text-muted">نوع مصاحبه:</span> @Model.TypeFa</div>
+        <div class="col-md-3"><span class="text-muted">وضعیت فعلی:</span> @Model.StatusFa</div>
+        <div class="col-md-6 mt-1"><span class="text-muted">زمان مقرر:</span> @(Model.ScheduledJalali is not null ? $"{Model.ScheduledJalali} — {Model.ScheduledTime}" : "تعیین‌نشده")</div>
+    </div>
+</div>
+
+<form method="post" asp-action="MarkInterviewAttendance" id="attForm">
+    @Html.AntiForgeryToken()
+    <input type="hidden" name="requestId" value="@Model.RequestId" />
+    <input type="hidden" name="sessionId" value="@Model.SessionId" />
+    <div class="card-sy p-3">
+        <div class="mb-2">
+            <label class="form-label small mb-1">وضعیت حضور</label>
+            <select name="attendance" id="attSelect" class="form-select form-select-sm" onchange="onAttChange()" style="max-width:320px">
+                <option value="present" selected="@(Model.PresetAttendance == "present" || Model.PresetAttendance == "")">حاضر</option>
+                <option value="absent" selected="@(Model.PresetAttendance == "absent")">غایب</option>
+                <option value="justified" selected="@(Model.PresetAttendance == "justified")">غیبت موجه</option>
+                <option value="cancelled" selected="@(Model.PresetAttendance == "cancelled")">لغوشده</option>
+                <option value="reschedule" selected="@(Model.PresetAttendance == "reschedule")">نیازمند تجدید نوبت</option>
+            </select>
+        </div>
+        <div class="row g-2">
+            <div class="col-md-3" id="actualStartBox">
+                <label class="form-label small mb-1">زمان واقعی شروع</label>
+                <input name="actualStart" type="time" value="@Model.ActualStart" class="form-control form-control-sm" />
+            </div>
+            <div class="col-md-3" id="actualEndBox">
+                <label class="form-label small mb-1">زمان واقعی پایان</label>
+                <input name="actualEnd" type="time" value="@Model.ActualEnd" class="form-control form-control-sm" />
+            </div>
+            <div class="col-md-6" id="absenceBox" style="display:none">
+                <label class="form-label small mb-1">دلیل غیبت <span class="text-danger">*</span></label>
+                <input name="absenceReasonFa" value="@Model.AbsenceReasonFa" class="form-control form-control-sm" />
+            </div>
+            <div class="col-md-6" id="cancelBox" style="display:none">
+                <label class="form-label small mb-1">دلیل لغو <span class="text-danger">*</span></label>
+                <input name="cancellationReasonFa" value="@Model.CancellationReasonFa" class="form-control form-control-sm" />
+            </div>
+            <div class="col-md-12">
+                <label class="form-label small mb-1">یادداشت مسئول (محرمانه)</label>
+                <textarea name="staffNotesFa" rows="2" class="form-control form-control-sm">@Model.StaffNotesFa</textarea>
+            </div>
+        </div>
+        @if (Model.CanReschedule && (Model.PresetAttendance == "absent" || Model.PresetAttendance == "justified"))
+        {
+            <div class="small text-muted mt-2"><i class="bi bi-info-circle"></i> طبق سیاست، این مرحله امکان تجدید نوبت دارد؛ پس از ثبت غیبت می‌توانید زمان جدید تعیین کنید.</div>
+        }
+    </div>
+    <div class="mt-3 d-flex gap-2">
+        <button type="submit" class="btn btn-primary"><i class="bi bi-check2"></i> ثبت وضعیت</button>
+        <a asp-action="Interviews" class="btn btn-outline-secondary">انصراف</a>
+    </div>
+</form>
+
+<script>
+    function onAttChange() {
+        var v = document.getElementById('attSelect').value;
+        document.getElementById('actualStartBox').style.display = v === 'present' ? 'block' : 'none';
+        document.getElementById('actualEndBox').style.display = v === 'present' ? 'block' : 'none';
+        document.getElementById('absenceBox').style.display = (v === 'absent' || v === 'justified') ? 'block' : 'none';
+        document.getElementById('cancelBox').style.display = v === 'cancelled' ? 'block' : 'none';
+    }
+    document.addEventListener('DOMContentLoaded', onAttChange);
+</script>

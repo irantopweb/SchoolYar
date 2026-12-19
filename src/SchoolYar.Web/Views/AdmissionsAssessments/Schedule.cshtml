@@ -1,0 +1,164 @@
+@model InterviewScheduleViewModel
+@using SchoolYar.Domain.Entities
+@{
+    ViewData["Title"] = Model.IsEdit ? "تغییر وقت مصاحبه" : "تعیین وقت مصاحبه";
+    var isPreset = new[] { 15, 20, 30, 45, 60 }.Contains(Model.DurationMinutes);
+}
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+    <div>
+        <h4 class="mb-1 fw-bold"><i class="bi bi-calendar-plus"></i> @(Model.IsEdit ? "تغییر/تجدید وقت مصاحبه" : "تعیین وقت مصاحبه")</h4>
+        <div class="text-muted small">زمان مصاحبه با کنترل تداخل و همگام‌سازی با تقویم مدرسه ثبت می‌شود.</div>
+    </div>
+    <a asp-action="Interviews" class="btn btn-sm btn-outline-secondary"><i class="bi bi-arrow-right"></i> بازگشت به مدیریت مصاحبه</a>
+</div>
+
+@if (Model.Error is not null)
+{
+    <div class="alert alert-danger"><i class="bi bi-exclamation-triangle"></i> @Model.Error</div>
+}
+
+<div class="card-sy p-3 mb-3">
+    <div class="d-flex align-items-center gap-3">
+        @if (Model.PhotoUrl is not null) { <img src="@Model.PhotoUrl" alt="" class="rounded-circle" style="width:56px;height:56px;object-fit:cover;" /> }
+        else { <span class="d-inline-flex align-items-center justify-content-center rounded-circle text-white" style="width:56px;height:56px;background:#10213D;">@Model.Initials</span> }
+        <div>
+            <div class="fw-bold">@Model.ApplicantName</div>
+            <div class="small text-muted">کد رهگیری: <span class="bdi-ltr">@Model.TrackingCode</span> — پایه درخواستی: @Model.GradeFa — سال تحصیلی: @Model.YearTitle</div>
+            <div class="small text-muted">سیاست ارزیابی مرتبط: @Model.PolicyTitleFa</div>
+        </div>
+    </div>
+</div>
+
+<form method="post" asp-action="ScheduleInterview" id="scheduleForm">
+    @Html.AntiForgeryToken()
+    <input type="hidden" name="requestId" value="@Model.RequestId" />
+    @if (Model.SessionId is Guid sid) { <input type="hidden" name="sessionId" value="@sid" /> }
+    <input type="hidden" name="durationMinutes" id="durationHidden" value="@Model.DurationMinutes" />
+    <div class="card-sy p-3">
+        <h6 class="section-title"><i class="bi bi-calendar-event"></i> اطلاعات مصاحبه</h6>
+        <div class="row g-2">
+            <div class="col-md-4">
+                <label class="form-label small mb-1">مرحله ارزیابی</label>
+                <select name="policyStageId" asp-items="Model.StageOptions" class="form-select form-select-sm"></select>
+            </div>
+            <div class="col-md-4">
+                <label class="form-label small mb-1">نوع مصاحبه</label>
+                <select name="interviewType" class="form-select form-select-sm">
+                    <option value="0" selected="@(Model.InterviewType == AdmissionInterviewType.Student)">دانش‌آموز</option>
+                    <option value="1" selected="@(Model.InterviewType == AdmissionInterviewType.Parent)">والدین</option>
+                    <option value="2" selected="@(Model.InterviewType == AdmissionInterviewType.Joint)">مشترک</option>
+                </select>
+            </div>
+            <div class="col-md-4">
+                <label class="form-label small mb-1">مصاحبه‌کننده</label>
+                <select name="interviewerUserId" id="interviewerSelect" asp-items="Model.InterviewerOptions" class="form-select form-select-sm"></select>
+            </div>
+            <div class="col-md-3">
+                <label class="form-label small mb-1">تاریخ (شمسی) <span class="text-danger">*</span></label>
+                <input name="dateJalali" id="dateJalali" value="@Model.DateJalali" class="form-control form-control-sm" data-pdatepicker placeholder="1405/10/01" required />
+            </div>
+            <div class="col-md-3">
+                <label class="form-label small mb-1">ساعت شروع <span class="text-danger">*</span></label>
+                <input name="startTime" id="startTime" type="time" value="@Model.StartTime" class="form-control form-control-sm" required />
+            </div>
+            <div class="col-md-3">
+                <label class="form-label small mb-1">مدت مصاحبه</label>
+                <select id="durationSelect" class="form-select form-select-sm" onchange="onDurationChange()">
+                    <option value="15" selected="@(Model.DurationMinutes == 15)">۱۵ دقیقه</option>
+                    <option value="20" selected="@(Model.DurationMinutes == 20)">۲۰ دقیقه</option>
+                    <option value="30" selected="@(Model.DurationMinutes == 30)">۳۰ دقیقه</option>
+                    <option value="45" selected="@(Model.DurationMinutes == 45)">۴۵ دقیقه</option>
+                    <option value="60" selected="@(Model.DurationMinutes == 60)">۶۰ دقیقه</option>
+                    <option value="custom" selected="@(!isPreset)">مدت سفارشی…</option>
+                </select>
+            </div>
+            <div class="col-md-3" id="customDurationBox" style="display:@(isPreset ? "none" : "block")">
+                <label class="form-label small mb-1">مدت سفارشی (دقیقه)</label>
+                <input id="customDuration" type="number" min="5" max="480" value="@Model.DurationMinutes" class="form-control form-control-sm" oninput="onDurationChange()" />
+            </div>
+            <div class="col-md-3">
+                <label class="form-label small mb-1">ساعت پایان (محاسبه‌شده)</label>
+                <input id="endTimeDisplay" class="form-control form-control-sm" readonly value="" />
+            </div>
+            <div class="col-md-4">
+                <label class="form-label small mb-1">نحوه برگزاری</label>
+                <select name="mode" id="modeSelect" class="form-select form-select-sm" onchange="onModeChange()">
+                    <option value="0" selected="@(Model.Mode == AdmissionInterviewMode.InPerson)">حضوری</option>
+                    <option value="1" selected="@(Model.Mode == AdmissionInterviewMode.Online)">آنلاین</option>
+                </select>
+            </div>
+            <div class="col-md-8" id="locationBox">
+                <label class="form-label small mb-1">محل برگزاری</label>
+                <input name="locationFa" id="locationFa" value="@Model.LocationFa" class="form-control form-control-sm" placeholder="مثلاً: اتاق مشاوره" />
+            </div>
+            <div class="col-md-8" id="onlineBox" style="display:none">
+                <label class="form-label small mb-1">لینک جلسه آنلاین</label>
+                <input name="onlineLink" id="onlineLink" value="@Model.OnlineLink" class="form-control form-control-sm" placeholder="https://…" />
+            </div>
+            <div class="col-md-6">
+                <label class="form-label small mb-1">توضیحات داخلی</label>
+                <textarea name="notesFa" rows="2" class="form-control form-control-sm">@Model.NotesFa</textarea>
+            </div>
+            <div class="col-md-6">
+                <label class="form-label small mb-1">توضیحات قابل ارائه به خانواده</label>
+                <textarea name="familyNotesFa" rows="2" class="form-control form-control-sm">@Model.FamilyNotesFa</textarea>
+            </div>
+        </div>
+        <div class="mt-3">
+            <div class="small fw-bold mb-1"><i class="bi bi-clock"></i> برنامهٔ روز مصاحبه‌کننده</div>
+            <div id="daySchedule" class="small text-muted">با انتخاب مصاحبه‌کننده و تاریخ، زمان‌های اشغال نمایش داده می‌شود.</div>
+        </div>
+    </div>
+    <div class="mt-3 d-flex gap-2">
+        <button type="submit" class="btn btn-primary"><i class="bi bi-check2"></i> ثبت نوبت مصاحبه</button>
+        <a asp-action="Interviews" class="btn btn-outline-secondary">انصراف</a>
+    </div>
+</form>
+
+<script>
+    (function () {
+        var durSel = document.getElementById('durationSelect');
+        var customBox = document.getElementById('customDurationBox');
+        var customDur = document.getElementById('customDuration');
+        var durHidden = document.getElementById('durationHidden');
+        var startInput = document.getElementById('startTime');
+        var endDisplay = document.getElementById('endTimeDisplay');
+        var modeSel = document.getElementById('modeSelect');
+        var locBox = document.getElementById('locationBox');
+        var onlineBox = document.getElementById('onlineBox');
+        var dateInput = document.getElementById('dateJalali');
+        var interviewerSel = document.getElementById('interviewerSelect');
+        var daySchedule = document.getElementById('daySchedule');
+        var fetchTimer = null;
+        function currentDuration() { return durSel.value === 'custom' ? parseInt(customDur.value || '0', 10) : parseInt(durSel.value, 10); }
+        function updateEnd() {
+            durHidden.value = currentDuration();
+            var v = startInput.value, d = currentDuration();
+            if (!v || !d) { endDisplay.value = ''; return; }
+            var p = v.split(':'), total = parseInt(p[0], 10) * 60 + parseInt(p[1], 10) + d;
+            endDisplay.value = ('0' + Math.floor(total / 60) % 24).slice(-2) + ':' + ('0' + total % 60).slice(-2);
+        }
+        window.onDurationChange = function () { customBox.style.display = durSel.value === 'custom' ? 'block' : 'none'; updateEnd(); loadDaySchedule(); };
+        window.onModeChange = function () { var on = modeSel.value === '1'; locBox.style.display = on ? 'none' : 'block'; onlineBox.style.display = on ? 'block' : 'none'; };
+        function loadDaySchedule() {
+            var iv = interviewerSel.value, dt = (dateInput.value || '').trim();
+            if (!iv || dt.length < 6) { daySchedule.innerHTML = '<span class="text-muted">با انتخاب مصاحبه‌کننده و تاریخ، زمان‌های اشغال نمایش داده می‌شود.</span>'; return; }
+            daySchedule.innerHTML = '<span class="text-muted">در حال بارگذاری…</span>';
+            if (fetchTimer) clearTimeout(fetchTimer);
+            fetchTimer = setTimeout(function () {
+                fetch('@Url.Action("DaySchedule")?interviewerId=' + encodeURIComponent(iv) + '&date=' + encodeURIComponent(dt))
+                    .then(function (r) { return r.json(); })
+                    .then(function (slots) {
+                        if (!slots || slots.length === 0) { daySchedule.innerHTML = '<span class="text-success"><i class="bi bi-check2"></i> این روز برای مصاحبه‌کننده آزاد است.</span>'; return; }
+                        daySchedule.innerHTML = slots.map(function (s) { return '<span class="badge bg-light text-dark border me-1">اشغال: ' + s.start + ' تا ' + s.end + '</span>'; }).join('');
+                    })
+                    .catch(function () { daySchedule.innerHTML = '<span class="text-danger">بارگذاری برنامه ممکن نشد.</span>'; });
+            }, 350);
+        }
+        startInput.addEventListener('change', updateEnd);
+        dateInput.addEventListener('change', loadDaySchedule);
+        interviewerSel.addEventListener('change', loadDaySchedule);
+        document.getElementById('scheduleForm').addEventListener('submit', updateEnd);
+        onModeChange(); updateEnd(); loadDaySchedule();
+    })();
+</script>

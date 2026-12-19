@@ -35,6 +35,8 @@ public sealed class AssessmentRow
     public string NextActionUrl { get; set; } = string.Empty;
     public bool HasPolicy { get; set; }
     public bool IsComplete { get; set; }
+    /// <summary>آیا حداقل یک مرحله نتیجه/معافیت دارد؟ (تفکیک «در انتظار» از «ناقص» — Phase 7.1.4.2)</summary>
+    public bool HasAnyResult { get; set; }
 }
 
 /// <summary>میز کار ارزیابی پذیرش (Phase 7.1.4 §3 / 7.1.4.1 §2).</summary>
@@ -114,6 +116,10 @@ public sealed class AssessmentPolicyEditorViewModel
     public string TitleFa { get; set; } = string.Empty;
     public bool IsActive { get; set; } = true;
     public int Version { get; set; }
+    /// <summary>توضیحات سیاست (Phase 7.1.4.2).</summary>
+    public string? DescriptionFa { get; set; }
+    /// <summary>حداقل امتیاز نهایی قبولی (مقیاس ۰..۱۰۰) — Phase 7.1.4.2.</summary>
+    public decimal? MinFinalScore { get; set; }
     public List<PolicyStageEditor> Stages { get; set; } = [];
     public List<SelectListItem> YearOptions { get; set; } = [];
     public List<SelectListItem> PolicyOptions { get; set; } = [];
@@ -345,4 +351,162 @@ public sealed class AssessmentTabViewModel
     public bool CanExempt { get; set; }
     public bool CanSeeExpertNotes { get; set; }
     public bool CanPolicy { get; set; }
+}
+
+// ===================== Phase 7.1.4.2 — مدیریت مصاحبه، زمان‌بندی، حضور و ارزیابی =====================
+
+/// <summary>ردیف مصاحبه در فهرست مدیریت مصاحبه‌ها (Phase 7.1.4.2 §2).</summary>
+public sealed class InterviewRow
+{
+    public Guid SessionId { get; set; }
+    public Guid AdmissionRequestId { get; set; }
+    public string ApplicantName { get; set; } = string.Empty;
+    public string TrackingCode { get; set; } = "—";
+    public string? PhotoUrl { get; set; }
+    public string Initials { get; set; } = string.Empty;
+    public int GradeLevel { get; set; }
+    public string GradeFa { get; set; } = string.Empty;
+    public string TypeFa { get; set; } = string.Empty;
+    public string ModeFa { get; set; } = string.Empty;
+    public string? DateJalali { get; set; }
+    public string? TimeFa { get; set; }
+    public string? InterviewerName { get; set; }
+    public string? LocationFa { get; set; }
+    public string StatusFa { get; set; } = string.Empty;
+    public string StatusClass { get; set; } = "status-muted";
+    public string ResultFa { get; set; } = "—";
+    public AdmissionInterviewStatus Status { get; set; }
+    public bool HasFinalEvaluation { get; set; }
+    public Guid? PolicyStageId { get; set; }
+}
+
+/// <summary>یک روز در نمای تقویم مصاحبه‌ها (Phase 7.1.4.2 §2).</summary>
+public sealed class InterviewCalendarDay
+{
+    public int DayOfMonth { get; set; }
+    public string JalaliLabel { get; set; } = string.Empty;
+    public bool IsToday { get; set; }
+    public bool IsBlank { get; set; }
+    public List<InterviewRow> Rows { get; set; } = [];
+}
+
+/// <summary>صفحهٔ مدیریت مصاحبه‌های پذیرش (Phase 7.1.4.2 §2) — فهرست یا تقویم.</summary>
+public sealed class InterviewManagementViewModel
+{
+    public List<AssessmentStatCard> Cards { get; set; } = [];
+    public List<InterviewRow> Rows { get; set; } = [];
+    public List<SelectListItem> YearOptions { get; set; } = [];
+    public Guid? SelectedYearId { get; set; }
+    public List<int> Grades { get; set; } = [];
+    public int? SelectedGrade { get; set; }
+    public List<SelectListItem> InterviewerOptions { get; set; } = [];
+    public Guid? SelectedInterviewer { get; set; }
+    public string? SelectedType { get; set; }
+    public string? SelectedStatus { get; set; }
+    public DateTime? From { get; set; }
+    public DateTime? To { get; set; }
+    public string? Search { get; set; }
+    public string Card { get; set; } = string.Empty;
+    public string ViewMode { get; set; } = "list";
+    public DateTime MonthStartUtc { get; set; } = new DateTime(DateTime.UtcNow.Year, DateTime.UtcNow.Month, 1, 0, 0, 0, DateTimeKind.Utc);
+    public string MonthTitleFa { get; set; } = string.Empty;
+    public List<InterviewCalendarDay> CalendarDays { get; set; } = [];
+    public bool CanSchedule { get; set; }
+    public bool CanConduct { get; set; }
+}
+
+/// <summary>فرم تعیین/تغییر وقت مصاحبه (Phase 7.1.4.2 §3) — تاریخ شمسی + ساعت محلی.</summary>
+public sealed class InterviewScheduleViewModel
+{
+    public Guid RequestId { get; set; }
+    public Guid? SessionId { get; set; }
+    public string ApplicantName { get; set; } = string.Empty;
+    public string? PhotoUrl { get; set; }
+    public string Initials { get; set; } = string.Empty;
+    public string TrackingCode { get; set; } = "—";
+    public string GradeFa { get; set; } = "—";
+    public string YearTitle { get; set; } = "—";
+    public string PolicyTitleFa { get; set; } = "—";
+    public AdmissionInterviewType InterviewType { get; set; } = AdmissionInterviewType.Student;
+    public AdmissionInterviewMode Mode { get; set; } = AdmissionInterviewMode.InPerson;
+    public Guid? InterviewerUserId { get; set; }
+    public Guid? PolicyStageId { get; set; }
+    public string DateJalali { get; set; } = string.Empty;
+    public string StartTime { get; set; } = string.Empty;
+    public int DurationMinutes { get; set; } = 30;
+    public string? LocationFa { get; set; }
+    public string? OnlineLink { get; set; }
+    public string? NotesFa { get; set; }
+    public string? FamilyNotesFa { get; set; }
+    public List<SelectListItem> StageOptions { get; set; } = [];
+    public List<SelectListItem> InterviewerOptions { get; set; } = [];
+    public bool IsEdit { get; set; }
+    public string? Error { get; set; }
+}
+/// <summary>فرم ثبت حضور و غیبت مصاحبه (Phase 7.1.4.2 §6).</summary>
+public sealed class InterviewAttendanceViewModel
+{
+    public Guid RequestId { get; set; }
+    public Guid SessionId { get; set; }
+    public string ApplicantName { get; set; } = string.Empty;
+    public string TrackingCode { get; set; } = "—";
+    public string TypeFa { get; set; } = string.Empty;
+    public string? ScheduledJalali { get; set; }
+    public string? ScheduledTime { get; set; }
+    public string StatusFa { get; set; } = string.Empty;
+    public string PresetAttendance { get; set; } = string.Empty;
+    public string? ActualStart { get; set; }
+    public string? ActualEnd { get; set; }
+    public string? AbsenceReasonFa { get; set; }
+    public string? CancellationReasonFa { get; set; }
+    public string? StaffNotesFa { get; set; }
+    public bool CanReschedule { get; set; }
+    public string? Error { get; set; }
+}
+
+/// <summary>ردیف معیار در فرم ارزیابی مصاحبه (Phase 7.1.4.2 §7) — از معیارهای واقعی سیاست ساخته می‌شود.</summary>
+public sealed class EvaluationCriterionRow
+{
+    public Guid CriterionId { get; set; }
+    public string TitleFa { get; set; } = string.Empty;
+    public string? GuidanceFa { get; set; }
+    public decimal MaxScore { get; set; }
+    public decimal Weight { get; set; }
+    public bool IsRequired { get; set; }
+    public decimal? Score { get; set; }
+    public string? CommentFa { get; set; }
+}
+
+/// <summary>فرم ارزیابی مصاحبه — پویا از معیارهای سیاست ارزیابی (Phase 7.1.4.2 §7/§8/§9). محاسبهٔ قطعی فقط سمت سرور.</summary>
+public sealed class InterviewEvaluationViewModel
+{
+    public Guid SessionId { get; set; }
+    public Guid? EvaluationId { get; set; }
+    public Guid RequestId { get; set; }
+    public string ApplicantName { get; set; } = string.Empty;
+    public string? PhotoUrl { get; set; }
+    public string Initials { get; set; } = string.Empty;
+    public string GradeFa { get; set; } = "—";
+    public string TrackingCode { get; set; } = "—";
+    public string TypeFa { get; set; } = string.Empty;
+    public string? EvaluatorName { get; set; }
+    public bool IsFinal { get; set; }
+    public string StatusFa { get; set; } = "پیش‌نویس";
+    public bool CanEdit { get; set; }
+    public bool CanCorrect { get; set; }
+    public Guid? PolicyStageId { get; set; }
+    public string StageTitleFa { get; set; } = string.Empty;
+    public decimal StageMaxScore { get; set; } = 20m;
+    public decimal? StageMinPassScore { get; set; }
+    public decimal? PolicyMinFinalScore { get; set; }
+    public bool HasCriteria { get; set; }
+    public decimal? OverallScore { get; set; }
+    public List<EvaluationCriterionRow> Criteria { get; set; } = [];
+    public string? StrengthsFa { get; set; }
+    public string? EducationalNeedsFa { get; set; }
+    public string? ExpertNotesFa { get; set; }
+    public bool ShowExpertNotes { get; set; }
+    public AssessmentRecommendation Recommendation { get; set; }
+    public List<SelectListItem> RecommendationOptions { get; set; } = [];
+    public string? Error { get; set; }
 }

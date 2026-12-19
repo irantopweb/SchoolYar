@@ -263,6 +263,10 @@ public class AdmissionAssessmentPolicy : AuditableEntity, ISchoolScoped
     public bool IsActive { get; set; } = true;
     /// <summary>نسخهٔ سیاست — با هر تغییر افزایش می‌یابد؛ نتایج تاریخی به نسخهٔ خود ارجاع دارند.</summary>
     public int Version { get; set; } = 1;
+    /// <summary>توضیحات سیاست (اختیاری) — Phase 7.1.4.2.</summary>
+    public string? DescriptionFa { get; set; }
+    /// <summary>حداقل امتیاز نهایی قبولی بر مقیاس ۰..۱۰۰ (null = بدون حد نهایی) — Phase 7.1.4.2. سیاست‌های قبلی با مقدار null معتبر می‌مانند.</summary>
+    public decimal? MinFinalScore { get; set; }
     public ICollection<AdmissionAssessmentPolicyStage> Stages { get; set; } = new List<AdmissionAssessmentPolicyStage>();
 }
 
@@ -334,6 +338,18 @@ public class AdmissionInterviewSession : AuditableEntity, ISchoolScoped
     public AdmissionInterviewStatus Status { get; set; } = AdmissionInterviewStatus.PendingSchedule;
     public string? CancellationReasonFa { get; set; }
     public string? NotesFa { get; set; }
+    // ===== Phase 7.1.4.2 — حضور و غیبت و توضیحات =====
+    /// <summary>زمان واقعی شروع و پایان مصاحبه (UTC) — متفاوت از زمان برنامه‌ریزی‌شده.</summary>
+    public DateTime? ActualStartUtc { get; set; }
+    public DateTime? ActualEndUtc { get; set; }
+    /// <summary>دلیل غیبت (برای غایب/غیبت موجه).</summary>
+    public string? AbsenceReasonFa { get; set; }
+    /// <summary>یادداشت مسئول مصاحبه — محرمانه.</summary>
+    public string? StaffNotesFa { get; set; }
+    /// <summary>آیا غیبت موجه است؟ (وضعیت NoShow همراه با دلیل موجه).</summary>
+    public bool IsJustifiedAbsence { get; set; }
+    /// <summary>توضیحات قابل ارائه به خانواده (برخلاف یادداشت داخلی).</summary>
+    public string? FamilyNotesFa { get; set; }
 }
 
 // ===================== فرم ارزیابی مصاحبه (Phase 7.1.4 §5) =====================
@@ -358,6 +374,8 @@ public class AdmissionInterviewEvaluation : AuditableEntity, ISchoolScoped
     /// <summary>یادداشت محرمانهٔ کارشناسان — هرگز در اسناد ارائه به خانواده چاپ نمی‌شود.</summary>
     public string? ExpertNotesFa { get; set; }
     public AssessmentRecommendation Recommendation { get; set; } = AssessmentRecommendation.None;
+    /// <summary>امتیاز کلی مرحله (مقیاس MaxScore مرحله) — برای مراحل سیاست که معیار جزئی ندارند؛ null = ثبت‌نشده (متفاوت از صفر).</summary>
+    public decimal? OverallScore { get; set; }
     public DateTime? FinalizedAtUtc { get; set; }
     public ICollection<AdmissionEvaluationScore> Scores { get; set; } = new List<AdmissionEvaluationScore>();
 }
