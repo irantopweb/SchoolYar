@@ -20,7 +20,8 @@ public class FinalEnrollmentService(
     IFileStorage fileStorage,
     IImageService imageService,
     IAuditService audit,
-    IMessageService message)
+    IMessageService message,
+    IAdmissionAssessmentService assessment)
 {
     private static FinalEnrollmentResult Fail(string m) => new(false, m, null, null, null, null);
     public async Task<FinalEnrollmentResult> EnrollAsync(Guid admissionRequestId, Guid? classroomId, Guid actorUserId)
@@ -181,6 +182,9 @@ public class FinalEnrollmentService(
             errors.Add("این دانش‌آموز پیش‌تر در سال تحصیلی انتخاب‌شده ثبت‌نام فعال دارد.");
         if (!await capacity.HasCapacityAsync(classroomId, excludeAdmissionRequestId: request.Id))
             errors.Add("ظرفیت کلاس انتخاب‌شده کافی نیست.");
+        // Phase 7.1.4 §11 — کنترل سمت سرور: دور زدن ارزیابی الزامی با POST مستقیم ممکن نیست
+        var assessReadiness = await assessment.CheckReadinessAsync(request);
+        if (!assessReadiness.Ok) errors.AddRange(assessReadiness.Errors);
         return errors;
     }
 
@@ -351,7 +355,17 @@ public class FinalEnrollmentService(
             cid is Guid ? (capacityOk ? null : "ظرفیت کلاس انتخاب‌شده کافی نیست.") : "ابتدا کلاس تعیین شود.",
             "#class-assignment"));
 
-        items.Add(new ReadinessCheckItem("تکمیل ارزیابی در صورت الزام", "غیرضروری", "stage-skipped", "زیرساخت ارزیابی/مصاحبه در این فاز فعال نیست.", null));
+        // Phase 7.1.4 §11 — شرط ارزیابی به سیاست واقعی متصل است (نه «غیرضروری» ثابت)
+        var assessmentScore = await assessment.ComputeAssessmentAsync(request);
+        var assessmentReadiness = await assessment.CheckReadinessAsync(request);
+        string assessStateFa, assessStateClass; string? assessReason; string? assessFix;
+        if (!assessmentScore.HasPolicy)
+        { assessStateFa = "غیرضروری"; assessStateClass = "stage-skipped"; assessReason = "مدرسه برای این سال/پایه ارزیابی الزامی تعریف نکرده است."; assessFix = null; }
+        else if (assessmentReadiness.Ok)
+        { assessStateFa = "تأیید شده"; assessStateClass = "stage-done"; assessReason = assessmentReadiness.SummaryFa; assessFix = null; }
+        else
+        { assessStateFa = "ناقص"; assessStateClass = "stage-fix"; assessReason = string.Join(" | ", assessmentReadiness.Errors); assessFix = "#tab-assessment"; }
+        items.Add(new ReadinessCheckItem("ارزیابی و مصاحبه طبق سیاست", assessStateFa, assessStateClass, assessReason, assessFix));
         items.Add(new ReadinessCheckItem("تأیید مالی در صورت الزام", "غیرضروری", "stage-skipped", "الزام مالی تنظیم‌شده‌ای وجود ندارد (بدهی ساختگی ایجاد نمی‌شود).", null));
 
         bool dupOk = true;

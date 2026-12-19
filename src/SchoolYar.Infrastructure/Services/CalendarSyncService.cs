@@ -15,6 +15,12 @@ public interface ICalendarSyncService
         DateTime? dueUtc, bool active, string audienceCsv, CancellationToken ct = default);
     Task SyncVirtualSessionAsync(Guid schoolId, Guid sessionId, string titleFa,
         DateTime startUtc, DateTime? endUtc, bool active, string audienceCsv, CancellationToken ct = default);
+    /// <summary>همگام‌سازی مصاحبهٔ پذیرش در تقویم مدرسه (Phase 7.1.4 §4).</summary>
+    Task SyncAdmissionInterviewAsync(Guid schoolId, Guid sessionId, string titleFa,
+        DateTime startUtc, DateTime? endUtc, bool active, CancellationToken ct = default);
+    /// <summary>همگام‌سازی آزمون ورودی در تقویم مدرسه (Phase 7.1.4 §6).</summary>
+    Task SyncAdmissionExamAsync(Guid schoolId, Guid examId, string titleFa,
+        DateTime? examAtUtc, bool active, CancellationToken ct = default);
 }
 
 public sealed class CalendarSyncService(SchoolYarDbContext db) : ICalendarSyncService
@@ -34,6 +40,24 @@ public sealed class CalendarSyncService(SchoolYarDbContext db) : ICalendarSyncSe
         await UpsertAsync(schoolId, CalendarEventSource.VirtualSession, sessionId,
             $"کلاس مجازی: {titleFa}", CalendarEventCategory.VirtualClass,
             startUtc, endUtc ?? startUtc.AddHours(1), active, audienceCsv, ct);
+    }
+
+    public async Task SyncAdmissionInterviewAsync(Guid schoolId, Guid sessionId, string titleFa,
+        DateTime startUtc, DateTime? endUtc, bool active, CancellationToken ct = default)
+    {
+        // مخاطب: کادر (دادهٔ پذیرش حساس است — در تقویم عمومی دانش‌آموز/والدین نمایش داده نمی‌شود)
+        await UpsertAsync(schoolId, CalendarEventSource.AdmissionInterview, sessionId,
+            $"مصاحبه پذیرش: {titleFa}", CalendarEventCategory.AdmissionInterview,
+            startUtc, endUtc ?? startUtc.AddMinutes(30), active, "Staff", ct);
+    }
+
+    public async Task SyncAdmissionExamAsync(Guid schoolId, Guid examId, string titleFa,
+        DateTime? examAtUtc, bool active, CancellationToken ct = default)
+    {
+        if (examAtUtc is null) { await CancelAsync(schoolId, CalendarEventSource.AdmissionExam, examId, ct); return; }
+        await UpsertAsync(schoolId, CalendarEventSource.AdmissionExam, examId,
+            $"آزمون ورودی: {titleFa}", CalendarEventCategory.AdmissionExam,
+            examAtUtc.Value, examAtUtc.Value.AddHours(2), active, "Staff", ct);
     }
 
     private async Task UpsertAsync(Guid schoolId, CalendarEventSource source, Guid sourceId,

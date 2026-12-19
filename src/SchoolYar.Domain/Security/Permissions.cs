@@ -41,6 +41,26 @@ public static class Permissions
     public const string AdmissionCreate = "admission.create";
     public const string AdmissionProcess = "admission.process";
 
+    // ---------- Phase 7.1.4: ارزیابی، مصاحبه و آزمون ورودی ----------
+    /// <summary>مشاهدهٔ میز کار ارزیابی پذیرش و گزارش‌ها</summary>
+    public const string AdmissionAssessmentView = "admission.assessment.view";
+    /// <summary>مدیریت سیاست ارزیابی پذیرش</summary>
+    public const string AdmissionAssessmentPolicyManage = "admission.assessment.policy";
+    /// <summary>زمان‌بندی مصاحبهٔ پذیرش</summary>
+    public const string AdmissionInterviewSchedule = "admission.interview.schedule";
+    /// <summary>انجام مصاحبه و ثبت ارزیابی</summary>
+    public const string AdmissionInterviewConduct = "admission.interview.conduct";
+    /// <summary>مدیریت آزمون ورودی (تعریف، دروس، ثبت متقاضیان)</summary>
+    public const string AdmissionExamManage = "admission.exam.manage";
+    /// <summary>ثبت نمرات آزمون ورودی</summary>
+    public const string AdmissionExamScoreEntry = "admission.exam.score";
+    /// <summary>تأیید و قفل نتایج آزمون</summary>
+    public const string AdmissionExamResultApprove = "admission.exam.approve";
+    /// <summary>اصلاح نتایج تأییدشدهٔ آزمون (با دلیل + Audit)</summary>
+    public const string AdmissionExamResultCorrect = "admission.exam.correct";
+    /// <summary>ثبت تصمیم نهایی پذیرش</summary>
+    public const string AdmissionDecisionMake = "admission.decision";
+
     // کارکنان
     public const string StaffView = "staff.view";
     public const string StaffManage = "staff.manage";
@@ -98,6 +118,8 @@ public static class Permissions
             FinanceView, FinanceManage, ExpenseApprove,
             DocumentView, DocumentManage, HomeworkManage, ContentManage,
             VirtualClassManage, VirtualClassServerManage, CalendarView, CalendarManage, ReportPrint,
+            AdmissionAssessmentView, AdmissionAssessmentPolicyManage, AdmissionInterviewSchedule, AdmissionInterviewConduct,
+            AdmissionExamManage, AdmissionExamScoreEntry, AdmissionExamResultApprove, AdmissionExamResultCorrect, AdmissionDecisionMake,
         ],
         [AppRoles.Principal] =
         [
@@ -112,6 +134,7 @@ public static class Permissions
             FinanceView, FinanceManage, ExpenseApprove,
             DocumentView, DocumentManage, HomeworkManage, ContentManage,
             VirtualClassManage, CalendarView, CalendarManage, ReportPrint,
+            AdmissionAssessmentView, AdmissionInterviewConduct, AdmissionDecisionMake,
         ],
         [AppRoles.DeputyEducation] =
         [
@@ -123,6 +146,8 @@ public static class Permissions
             AttendanceView, AttendanceManage, GradingView, GradingManage,
             DocumentView, DocumentManage, HomeworkManage, ContentManage,
             VirtualClassManage, CalendarView, CalendarManage, ReportPrint,
+            AdmissionAssessmentView, AdmissionAssessmentPolicyManage, AdmissionInterviewSchedule, AdmissionInterviewConduct,
+            AdmissionExamManage, AdmissionExamScoreEntry, AdmissionExamResultApprove, AdmissionDecisionMake,
         ],
         [AppRoles.DeputyDisciplinary] =
         [
@@ -140,6 +165,7 @@ public static class Permissions
             StudentView, StudentSensitiveView, GuardianView, AttendanceView,
             DocumentView, CalendarView,
             StudentDisciplineView,
+            AdmissionAssessmentView, AdmissionInterviewConduct,
         ],
         [AppRoles.FinancialOfficer] =
         [

@@ -70,6 +70,7 @@ builder.Services.AddSingleton<SchoolYar.Web.Services.BenchmarkRunStore>();
 builder.Services.AddSingleton<SchoolYar.Web.Services.BenchmarkRunner>();
 builder.Services.AddScoped<SchoolYar.Web.Services.AdmissionCapacityService>();
 builder.Services.AddScoped<SchoolYar.Web.Services.FinalEnrollmentService>();
+builder.Services.AddScoped<SchoolYar.Web.Services.IAdmissionAssessmentService, SchoolYar.Web.Services.AdmissionAssessmentService>();
 
 var app = builder.Build();
 

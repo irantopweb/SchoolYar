@@ -517,6 +517,10 @@ public enum CalendarEventCategory
     Cultural = 11,
     Administrative = 12,
     Custom = 13,
+    /// <summary>مصاحبهٔ پذیرش (Phase 7.1.4)</summary>
+    AdmissionInterview = 14,
+    /// <summary>آزمون ورودی (Phase 7.1.4)</summary>
+    AdmissionExam = 15,
 }
 
 public enum CalendarRecurrence
@@ -535,6 +539,10 @@ public enum CalendarEventSource
     VirtualSession = 2,
     Exam = 3,
     ParentMeeting = 4,
+    /// <summary>مصاحبهٔ پذیرش (Phase 7.1.4)</summary>
+    AdmissionInterview = 5,
+    /// <summary>آزمون ورودی (Phase 7.1.4)</summary>
+    AdmissionExam = 6,
 }
 
 public enum CalendarEventStatus
@@ -604,6 +612,8 @@ public static class CalendarRules
         CalendarEventCategory.Counseling => "جلسهٔ مشاوره",
         CalendarEventCategory.Cultural => "فعالیت فرهنگی",
         CalendarEventCategory.Administrative => "جلسهٔ اداری",
+        CalendarEventCategory.AdmissionInterview => "مصاحبه پذیرش",
+        CalendarEventCategory.AdmissionExam => "آزمون ورودی",
         _ => "رویداد اختصاصی",
     };
 
@@ -618,6 +628,8 @@ public static class CalendarRules
         CalendarEventCategory.StaffMeeting => "#2980b9",
         CalendarEventCategory.Holiday => "#27ae60",
         CalendarEventCategory.Occasion => "#d35400",
+        CalendarEventCategory.AdmissionInterview => "#009688",
+        CalendarEventCategory.AdmissionExam => "#c0392b",
         _ => "#7f8c8d",
     };
 }

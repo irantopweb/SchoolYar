@@ -27,6 +27,20 @@ public class SchoolYarDbContext(
     public DbSet<AdmissionNote> AdmissionNotes => Set<AdmissionNote>();
     public DbSet<CapacityReservation> CapacityReservations => Set<CapacityReservation>();
     public DbSet<AdmissionWaitlistEntry> AdmissionWaitlistEntries => Set<AdmissionWaitlistEntry>();
+    // ===== Phase 7.1.4 — ارزیابی، مصاحبه و آزمون ورودی =====
+    public DbSet<AdmissionAssessmentPolicy> AdmissionAssessmentPolicies => Set<AdmissionAssessmentPolicy>();
+    public DbSet<AdmissionAssessmentPolicyStage> AdmissionAssessmentPolicyStages => Set<AdmissionAssessmentPolicyStage>();
+    public DbSet<AdmissionAssessmentCriterion> AdmissionAssessmentCriteria => Set<AdmissionAssessmentCriterion>();
+    public DbSet<AdmissionInterviewSession> AdmissionInterviewSessions => Set<AdmissionInterviewSession>();
+    public DbSet<AdmissionInterviewEvaluation> AdmissionInterviewEvaluations => Set<AdmissionInterviewEvaluation>();
+    public DbSet<AdmissionEvaluationScore> AdmissionEvaluationScores => Set<AdmissionEvaluationScore>();
+    public DbSet<AdmissionEntranceExam> AdmissionEntranceExams => Set<AdmissionEntranceExam>();
+    public DbSet<AdmissionExamSubject> AdmissionExamSubjects => Set<AdmissionExamSubject>();
+    public DbSet<AdmissionExamRegistration> AdmissionExamRegistrations => Set<AdmissionExamRegistration>();
+    public DbSet<AdmissionExamScore> AdmissionExamScores => Set<AdmissionExamScore>();
+    public DbSet<AdmissionStageExemption> AdmissionStageExemptions => Set<AdmissionStageExemption>();
+    public DbSet<AdmissionStageResult> AdmissionStageResults => Set<AdmissionStageResult>();
+    public DbSet<AdmissionDecision> AdmissionDecisions => Set<AdmissionDecision>();
     public DbSet<AppMessage> Messages => Set<AppMessage>();
     public DbSet<AuditLog> AuditLogs => Set<AuditLog>();
     public DbSet<ErrorLog> ErrorLogs => Set<ErrorLog>();
