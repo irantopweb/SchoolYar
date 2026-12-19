@@ -7,6 +7,10 @@
 <div class="row justify-content-center">
     <div class="col-lg-8">
         <div class="card-sy p-4 mb-3 text-center admission-receipt">
+            <div class="mb-2">
+                <div class="fw-bold fs-6">@Model.SchoolName</div>
+                <div class="small text-muted">رسید ثبت‌نام نهایی — سامانهٔ مدرسه‌یار</div>
+            </div>
             <div class="mb-3"><span class="badge status-active fs-6"><i class="bi bi-check2-circle"></i> ثبت‌نام نهایی با موفقیت انجام شد</span></div>
             <div class="d-flex justify-content-center mb-3">
                 <div class="applicant-avatar @(Model.PhotoUrl is null ? "avatar-initials" : "")" style="width:90px;height:90px;">
@@ -27,14 +31,19 @@
                 <div class="col-6 col-md-4"><span class="text-muted">پایه:</span> @Model.GradeFa</div>
                 <div class="col-6 col-md-4"><span class="text-muted">کلاس:</span> @Model.ClassroomName</div>
                 <div class="col-6 col-md-4"><span class="text-muted">تاریخ ثبت‌نام:</span> @Model.EnrollmentDateJalali</div>
-                <div class="col-6 col-md-4"><span class="text-muted">وضعیت مدارک:</span> @Model.DocumentStatusFa</div>
-                <div class="col-6 col-md-4"><span class="text-muted">کد ملی:</span> <span class="bdi-ltr">@(s.NationalId ?? "—")</span></div>
+                <div class="col-6 col-md-4"><span class="text-muted">کد رهگیری:</span> <strong class="bdi-ltr">@Model.TrackingCode</strong></div>
+                <div class="col-6 col-md-4"><span class="text-muted">مسئول ثبت‌نام:</span> @Model.RegistrarName</div>
+            </div>
+            <div class="mt-3 pt-2 border-top small text-muted d-flex justify-content-between align-items-center">
+                <span><i class="bi bi-stamp"></i> محل مهر و امضای مدرسه</span>
+                <span class="bdi-ltr">_________________________</span>
             </div>
         </div>
         <div class="card-sy p-3">
             <div class="d-flex flex-wrap gap-2">
                 <a asp-controller="Students" asp-action="Details" asp-route-id="@s.Id" class="btn btn-primary btn-sm"><i class="bi bi-person-lines-fill"></i> مشاهدهٔ پروندهٔ دانش‌آموز</a>
                 <button type="button" class="btn btn-outline-secondary btn-sm admission-print"><i class="bi bi-printer"></i> چاپ رسید ثبت‌نام</button>
+                <a asp-action="EnrollmentReceiptPdf" asp-route-id="@Model.Request.Id" class="btn btn-success btn-sm"><i class="bi bi-file-earmark-pdf"></i> دانلود PDF رسید</a>
                 @if (Model.Request.AssignedClassroomId is not null)
                 {
                     <a asp-controller="Classrooms" asp-action="Details" asp-route-id="@Model.Request.AssignedClassroomId" class="btn btn-outline-secondary btn-sm"><i class="bi bi-door-open"></i> مشاهدهٔ کلاس</a>

@@ -25,7 +25,8 @@ public class AdmissionsController(
     IFileStorage fileStorage,
     IPermissionEvaluator permissionEvaluator,
     AdmissionCapacityService capacityService,
-    FinalEnrollmentService enrollmentService) : Controller
+    FinalEnrollmentService enrollmentService,
+    IPdfReportService pdfReportService) : Controller
 {
     private Guid? SchoolId =>
         Guid.TryParse(User.FindFirst("school_id")?.Value, out var id) ? id : null;
@@ -761,11 +762,11 @@ public class AdmissionsController(
         model.TotalEnrolled = model.Rows.Sum(r => r.Enrolled);
         model.TotalReserved = model.Rows.Sum(r => r.Reserved);
         model.TotalRemaining = model.Rows.Where(r => r.Capacity > 0).Sum(r => Math.Max(0, r.Remaining));
-        // گزارش‌ها (Phase 7.1.3 §10)
-        model.WaitlistCount = await db.AdmissionWaitlistEntries.IgnoreQueryFilters().AsNoTracking()
-            .CountAsync(w => w.SchoolId == sid && w.AcademicYearId == yid && w.Status == WaitlistEntryStatus.Waiting && !w.IsDeleted);
+        // ===== گزارش‌های تفکیک‌شده (Phase 7.1.3.2 §3) — هر گزارش: تعداد + فیلتر + جدول =====
+        // ۱) لیست انتظار (با مدت انتظار)
         var waitList = await db.AdmissionWaitlistEntries.IgnoreQueryFilters().AsNoTracking()
-            .Where(w => w.SchoolId == sid && w.AcademicYearId == yid && w.Status == WaitlistEntryStatus.Waiting && !w.IsDeleted)
+            .Where(w => w.SchoolId == sid && w.AcademicYearId == yid && w.Status == WaitlistEntryStatus.Waiting && !w.IsDeleted
+                && (grade == null || w.GradeLevel == grade))
             .OrderBy(w => w.Priority).ThenBy(w => w.EntryDateUtc).Take(50).ToListAsync();
         var waitAppIds = waitList.Select(w => w.AdmissionRequestId).Distinct().ToList();
         var waitNames = waitAppIds.Count > 0
@@ -777,39 +778,81 @@ public class AdmissionsController(
             ApplicantName = waitNames.GetValueOrDefault(w.AdmissionRequestId, "—"),
             GradeLevel = w.GradeLevel, Priority = w.Priority, Position = i + 1,
             EntryDateJalali = PersianDateHelper.ToJalaliString(w.EntryDateUtc),
+            WaitingFa = WaitFa(DateTime.UtcNow - w.EntryDateUtc),
             StatusFa = AdmissionWaitlistEntry.ToFa(w.Status), Reason = w.ReasonFa,
         }).ToList();
+        model.WaitlistCount = model.Waitlist.Count;
 
+        // ۲) رزروها — تفکیک فعال/منقضی/لغوشده/تبدیل‌شده (فیلتر سال/پایه/کلاس)
         var resList = await db.CapacityReservations.IgnoreQueryFilters().AsNoTracking()
-            .Where(r => r.SchoolId == sid && !r.IsDeleted).OrderByDescending(r => r.ReservedAtUtc).Take(60).ToListAsync();
+            .Where(r => r.SchoolId == sid && !r.IsDeleted).OrderByDescending(r => r.ReservedAtUtc).Take(120).ToListAsync();
         var resClassIds = resList.Select(r => r.ClassroomId).Distinct().ToList();
-        var resClassNames = resClassIds.Count > 0
-            ? await db.Classrooms.IgnoreQueryFilters().AsNoTracking().Where(c => resClassIds.Contains(c.Id)).ToDictionaryAsync(c => c.Id, c => c.Name)
-            : new Dictionary<Guid, string>();
+        var resClasses = new Dictionary<Guid, (string Name, int GradeLevel, Guid YearId)>();
+        if (resClassIds.Count > 0)
+        {
+            var cls = await db.Classrooms.IgnoreQueryFilters().AsNoTracking().Where(c => resClassIds.Contains(c.Id))
+                .Select(c => new { c.Id, c.Name, c.GradeLevel, c.AcademicYearId }).ToListAsync();
+            foreach (var c in cls) resClasses[c.Id] = (c.Name, c.GradeLevel, c.AcademicYearId);
+        }
         var resAppIds = resList.Select(r => r.AdmissionRequestId).Distinct().ToList();
         var resApps = resAppIds.Count > 0
             ? await db.AdmissionRequests.IgnoreQueryFilters().AsNoTracking().Where(a => resAppIds.Contains(a.Id)).ToDictionaryAsync(a => a.Id, a => a.ApplicantFirstName + " " + a.ApplicantLastName)
             : new Dictionary<Guid, string>();
-        model.Reservations = resList.Select(r => new ReservationRow
+        foreach (var r in resList)
         {
-            Id = r.Id, ApplicantName = resApps.GetValueOrDefault(r.AdmissionRequestId, "—"),
-            ClassroomName = resClassNames.GetValueOrDefault(r.ClassroomId, "—"),
-            StatusFa = CapacityReservation.ToFa(r.Status),
-            ReservedJalali = PersianDateHelper.ToJalaliDateTimeString(r.ReservedAtUtc),
-            ExpiresJalali = r.ExpiresAtUtc is DateTime e ? PersianDateHelper.ToJalaliDateTimeString(e) : null,
-            IsEffectivelyActive = r.IsEffectivelyActive,
-        }).ToList();
+            if (!resClasses.TryGetValue(r.ClassroomId, out var ci)) continue;
+            if (ci.YearId != yid) continue;
+            if (grade is int g && ci.GradeLevel != g) continue;
+            if (classroomId is Guid cid && r.ClassroomId != cid) continue;
+            var row = new ReservationRow
+            {
+                Id = r.Id, ApplicantName = resApps.GetValueOrDefault(r.AdmissionRequestId, "—"),
+                ClassroomName = ci.Name, StatusFa = CapacityReservation.ToFa(r.Status),
+                ReservedJalali = PersianDateHelper.ToJalaliDateTimeString(r.ReservedAtUtc),
+                ExpiresJalali = r.ExpiresAtUtc is DateTime e ? PersianDateHelper.ToJalaliDateTimeString(e) : null,
+                IsEffectivelyActive = r.IsEffectivelyActive,
+            };
+            if (r.Status == CapacityReservationStatus.Cancelled) model.CancelledReservations.Add(row);
+            else if (r.Status == CapacityReservationStatus.Converted) model.ConvertedReservations.Add(row);
+            else if (r.Status == CapacityReservationStatus.Expired || (r.Status == CapacityReservationStatus.Active && !r.IsEffectivelyActive)) model.ExpiredReservations.Add(row);
+            else model.ActiveReservations.Add(row);
+        }
 
+        // ۳) پذیرفته‌شدگان بدون کلاس
         model.AcceptedWithoutClass = await db.AdmissionRequests.IgnoreQueryFilters().AsNoTracking()
             .Where(a => a.SchoolId == sid && a.AcademicYearId == yid && a.AssignedClassroomId == null
-                && (a.Status == AdmissionStatus.Approved || a.Status == AdmissionStatus.ReadyForEnrollment) && !a.IsDeleted)
+                && (a.Status == AdmissionStatus.Approved || a.Status == AdmissionStatus.ReadyForEnrollment) && !a.IsDeleted
+                && (grade == null || a.DesiredGrade == grade))
             .Select(a => new AcceptedWithoutClassRow { AdmissionRequestId = a.Id, ApplicantName = a.ApplicantFirstName + " " + a.ApplicantLastName, DesiredGrade = a.DesiredGrade, StatusFa = AdmissionWorkflow.ToFa(a.Status) })
             .ToListAsync();
+
+        // ۴) ثبت‌نام‌های ناقص — تعریف روشن: درخواست «آمادهٔ ثبت‌نام» که هنوز ثبت‌نام نهایی نشده است.
+        //    متقاضی پذیرفته‌شدهٔ در جریان بررسی (Approved و پایین‌تر) بدون این مرحله، «ناقص» محسوب نمی‌شود.
+        model.IncompleteEnrollments = await db.AdmissionRequests.IgnoreQueryFilters().AsNoTracking()
+            .Where(a => a.SchoolId == sid && a.AcademicYearId == yid && a.Status == AdmissionStatus.ReadyForEnrollment && !a.IsDeleted
+                && (grade == null || a.DesiredGrade == grade))
+            .Select(a => new IncompleteEnrollmentRow
+            {
+                AdmissionRequestId = a.Id,
+                ApplicantName = a.ApplicantFirstName + " " + a.ApplicantLastName,
+                DesiredGrade = a.DesiredGrade,
+                GradeFa = GradeFa(a.DesiredGrade),
+                ClassroomName = a.AssignedClassroom!.Name,
+                StatusFa = AdmissionWorkflow.ToFa(a.Status),
+            })
+            .ToListAsync();
+
+        // ۵) ثبت‌نام‌های قطعی
         model.EnrolledStudents = await db.Students.IgnoreQueryFilters().AsNoTracking()
             .Where(s => s.SchoolId == sid && s.AcademicYearId == yid && s.ClassroomId != null && !s.IsDeleted
-                && (grade == null || s.Classroom!.GradeLevel == grade))
+                && (grade == null || s.Classroom!.GradeLevel == grade)
+                && (classroomId == null || s.ClassroomId == classroomId))
             .Select(s => new EnrolledStudentRow { StudentId = s.Id, FileNumber = s.FileNumber, FullName = s.FirstName + " " + s.LastName, ClassroomName = s.Classroom!.Name, GradeLevel = s.Classroom!.GradeLevel })
             .OrderBy(s => s.ClassroomName).ToListAsync();
+
+        // هم‌راستایی کارت‌های مدیریتی با گزارش‌های مرتبط
+        model.TotalReserved = model.ActiveReservations.Count;
+        model.TotalEnrolled = model.EnrolledStudents.Count;
         var perms = await PermsForUiAsync();
         model.CanManage = perms.Contains("*") || perms.Contains(Permissions.AdmissionProcess) || perms.Contains(Permissions.ClassroomManage);
         return View(model);
@@ -889,6 +932,11 @@ public class AdmissionsController(
         var clsGrade = student.ClassroomId is Guid scid
             ? await db.Classrooms.IgnoreQueryFilters().AsNoTracking().Where(c => c.Id == scid).Select(c => c.GradeLevel).FirstOrDefaultAsync()
             : (int?)null;
+        var school = await db.Schools.IgnoreQueryFilters().AsNoTracking()
+            .FirstOrDefaultAsync(s => s.SchoolId == request.SchoolId && !s.IsDeleted);
+        var registrar = request.StatusChangedBy is Guid rb
+            ? await userManager.Users.AsNoTracking().Where(u => u.Id == rb).Select(u => u.FullName).FirstOrDefaultAsync()
+            : null;
         var model = new EnrollmentResultViewModel
         {
             Request = request,
@@ -903,17 +951,20 @@ public class AdmissionsController(
             GradeFa = GradeFa(clsGrade ?? request.DesiredGrade),
             EnrollmentDateJalali = PersianDateHelper.ToJalaliDateTimeString(student.EnrollmentDate ?? PersianDateHelper.TodayInTimeZone()),
             DocumentStatusFa = approvedDocs > 0 ? $"{approvedDocs} مدرک تأییدشده به پرونده متصل شد" : "مدرکی به پرونده متصل نشده است",
+            SchoolName = school?.DisplayName ?? school?.Name ?? "—",
+            RegistrarName = registrar ?? "—",
+            TrackingCode = string.IsNullOrWhiteSpace(request.TrackingCode) ? "—" : request.TrackingCode,
         };
         return View(model);
     }
 
     // ===== Phase 7.1.3 — رزرو ظرفیت و لیست انتظار =====
 
-    /// <summary>رزرو ظرفیت کلاس برای درخواست (اختیاری) — رزرو منقضی ظرفیت را اشغال نمی‌کند؛ رزرو تکراری مجاز نیست.</summary>
+    /// <summary>رزرو ظرفیت کلاس برای درخواست (اختیاری) — رزرو منقضی ظرفیت را اشغال نمی‌کند؛ رزرو تکراری مجاز نیست. کنترل ظرفیت سمت سرور.</summary>
     [HttpPost]
     [HasPermission(Permissions.AdmissionProcess)]
     [ValidateAntiForgeryToken]
-    public async Task<IActionResult> ReserveCapacity(Guid id, Guid classroomId, int? validityDays)
+    public async Task<IActionResult> ReserveCapacity(Guid id, Guid classroomId, int? validityDays, string? reason)
     {
         var request = await db.AdmissionRequests.FirstOrDefaultAsync(a => a.Id == id);
         if (request is null) return NotFound();
@@ -927,10 +978,16 @@ public class AdmissionsController(
             return RedirectToAction(nameof(Details), new { id });
         }
         var classroom = await db.Classrooms.IgnoreQueryFilters().FirstOrDefaultAsync(c =>
-            c.Id == classroomId && c.SchoolId == request.SchoolId && c.IsActive && !c.IsDeleted);
+            c.Id == classroomId && c.SchoolId == request.SchoolId && c.AcademicYearId == request.AcademicYearId && c.IsActive && !c.IsDeleted);
         if (classroom is null)
         {
-            TempData["Error"] = "کلاس انتخاب‌شده معتبر یا فعال نیست.";
+            TempData["Error"] = "کلاس انتخاب‌شده برای سال/پایهٔ این درخواست معتبر یا فعال نیست.";
+            return RedirectToAction(nameof(Details), new { id });
+        }
+        // کنترل ظرفیت سمت سرور — رزرو بیش از ظرفیت مجاز نیست
+        if (!await capacityService.HasCapacityAsync(classroomId))
+        {
+            TempData["Error"] = "ظرفیت این کلاس تکمیل شده است؛ رزرو جدید مجاز نیست.";
             return RedirectToAction(nameof(Details), new { id });
         }
         var actorId = Guid.TryParse(User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value, out var uid) ? uid : (Guid?)null;
@@ -943,19 +1000,20 @@ public class AdmissionsController(
             ExpiresAtUtc = validityDays is int d && d > 0 ? DateTime.UtcNow.AddDays(d) : null,
             CreatedByUserId = actorId,
             Status = CapacityReservationStatus.Active,
+            ReasonFa = reason?.Trim(),
         });
         await db.SaveChangesAsync();
         await auditService.LogAsync(nameof(AdmissionRequest), id.ToString(), AuditAction.Create,
-            summaryFa: $"ظرفیت کلاس «{classroom.Name}» رزرو شد.");
+            summaryFa: $"ظرفیت کلاس «{classroom.Name}» رزرو شد{(string.IsNullOrWhiteSpace(reason) ? "" : $" (توضیح: {reason.Trim()})")}");
         TempData["Success"] = "ظرفیت رزرو شد.";
         return RedirectToAction(nameof(Details), new { id });
     }
 
-    /// <summary>لغو رزرو (با مجوز مناسب) — ظرفیت آزاد می‌شود.</summary>
+    /// <summary>لغو رزرو همراه با دلیل (با مجوز مناسب) — ظرفیت آزاد می‌شود.</summary>
     [HttpPost]
     [HasPermission(Permissions.AdmissionProcess)]
     [ValidateAntiForgeryToken]
-    public async Task<IActionResult> CancelReservation(Guid id, Guid reservationId)
+    public async Task<IActionResult> CancelReservation(Guid id, Guid reservationId, string? reason)
     {
         var reservation = await db.CapacityReservations.IgnoreQueryFilters().FirstOrDefaultAsync(r =>
             r.Id == reservationId && r.AdmissionRequestId == id && !r.IsDeleted);
@@ -966,9 +1024,10 @@ public class AdmissionsController(
             return RedirectToAction(nameof(Details), new { id });
         }
         reservation.Status = CapacityReservationStatus.Cancelled;
+        reservation.ReasonFa = reason?.Trim();
         await db.SaveChangesAsync();
         await auditService.LogAsync(nameof(AdmissionRequest), id.ToString(), AuditAction.Update,
-            summaryFa: "رزرو ظرفیت لغو و آزاد شد.");
+            summaryFa: $"رزرو ظرفیت لغو و آزاد شد{(string.IsNullOrWhiteSpace(reason) ? "" : $" (دلیل: {reason.Trim()})")}");
         TempData["Success"] = "رزرو لغو شد.";
         return RedirectToAction(nameof(Details), new { id });
     }
@@ -1065,6 +1124,96 @@ public class AdmissionsController(
         TempData["Success"] = "اولویت تغییر کرد.";
         return RedirectToAction(nameof(Details), new { id });
     }
+    /// <summary>خروج از لیست انتظار — با ثبت در تاریخچه.</summary>
+    [HttpPost]
+    [HasPermission(Permissions.AdmissionProcess)]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> RemoveFromWaitlist(Guid id, Guid entryId, string? reason)
+    {
+        var entry = await db.AdmissionWaitlistEntries.IgnoreQueryFilters().FirstOrDefaultAsync(w =>
+            w.Id == entryId && w.AdmissionRequestId == id && !w.IsDeleted);
+        if (entry is null) return NotFound();
+        if (entry.Status == WaitlistEntryStatus.Removed)
+        {
+            TempData["Error"] = "این متقاضی قبلاً از لیست انتظار خارج شده است.";
+            return RedirectToAction(nameof(Details), new { id });
+        }
+        entry.Status = WaitlistEntryStatus.Removed;
+        entry.DecidedAtUtc = DateTime.UtcNow;
+        entry.DecisionNoteFa = string.IsNullOrWhiteSpace(reason) ? "خروج از لیست انتظار" : $"خروج از لیست انتظار: {reason.Trim()}";
+        await db.SaveChangesAsync();
+        await auditService.LogAsync(nameof(AdmissionRequest), id.ToString(), AuditAction.Update,
+            summaryFa: "متقاضی از لیست انتظار خارج شد.");
+        TempData["Success"] = "متقاضی از لیست انتظار خارج شد.";
+        return RedirectToAction(nameof(Details), new { id });
+    }
+
+    /// <summary>رسید ثبت‌نام نهایی — PDF رسمی فارسی (Phase 7.1.3.2 §4). دسترسی سمت سرور کنترل می‌شود؛ بدون اطلاعات حساس غیرضروری.</summary>
+    [HttpGet]
+    [HasPermission(Permissions.AdmissionView)]
+    public async Task<IActionResult> EnrollmentReceiptPdf(Guid id)
+    {
+        var request = await db.AdmissionRequests.IgnoreQueryFilters().AsNoTracking()
+            .Include(a => a.AcademicYear).Include(a => a.AssignedClassroom)
+            .FirstOrDefaultAsync(a => a.Id == id && a.SchoolId == SchoolId && !a.IsDeleted);
+        if (request is null) return NotFound();
+        if (request.Status != AdmissionStatus.Enrolled)
+        {
+            TempData["Error"] = "رسید صرفاً برای درخواست‌های ثبت‌نام‌نهایی‌شده قابل دریافت است.";
+            return RedirectToAction(nameof(Details), new { id });
+        }
+        var studentId = request.StudentId ?? request.ExistingStudentId;
+        var student = studentId is Guid sid
+            ? await db.Students.IgnoreQueryFilters().AsNoTracking().FirstOrDefaultAsync(s => s.Id == sid && !s.IsDeleted)
+            : null;
+        if (student is null) return NotFound();
+
+        var school = await db.Schools.IgnoreQueryFilters().AsNoTracking()
+            .FirstOrDefaultAsync(s => s.SchoolId == request.SchoolId && !s.IsDeleted);
+        byte[]? logo = null;
+        if (!string.IsNullOrWhiteSpace(school?.LogoPath))
+        {
+            try { var ls = await fileStorage.OpenReadAsync(school!.LogoPath); if (ls is not null) { using (ls) { var ms = new MemoryStream(); await ls.CopyToAsync(ms); logo = ms.ToArray(); } } } catch { }
+        }
+        var registrar = request.StatusChangedBy is Guid rb
+            ? await userManager.Users.AsNoTracking().Where(u => u.Id == rb).Select(u => u.FullName).FirstOrDefaultAsync()
+            : null;
+        var clsGrade = student.ClassroomId is Guid scid
+            ? await db.Classrooms.IgnoreQueryFilters().AsNoTracking().Where(c => c.Id == scid).Select(c => c.GradeLevel).FirstOrDefaultAsync()
+            : (int?)null;
+        var header = new ReportSchoolHeader(school?.DisplayName ?? school?.Name ?? "مدرسه", school?.SchoolCode, school?.Address, school?.Phone, school?.Email, school?.Website, logo);
+        var enrollmentNumber = $"ENR-{request.AcademicYear?.StartJalaliYear}-{student.FileNumber}";
+        var input = new PersianReportInput(
+            School: header,
+            TitleFa: "رسید ثبت‌نام نهایی",
+            SubtitleFa: $"{student.FirstName} {student.LastName} — پروندهٔ {student.FileNumber}",
+            Style: new ReportDocumentStyle(DocumentNumber: enrollmentNumber, IssuedAtUtc: request.StatusChangedAt ?? DateTime.UtcNow),
+            Sections:
+            [
+                new ReportSection("مشخصات ثبت‌نام",
+                [
+                    $"شمارهٔ رسید: {enrollmentNumber}",
+                    $"کد رهگیری درخواست: {(string.IsNullOrWhiteSpace(request.TrackingCode) ? "—" : request.TrackingCode)}",
+                    $"شمارهٔ پروندهٔ دانش‌آموز: {student.FileNumber}",
+                    $"نام دانش‌آموز: {student.FirstName} {student.LastName}",
+                ]),
+                new ReportSection("مشخصات تحصیلی",
+                [
+                    $"سال تحصیلی: {request.AcademicYear?.Title ?? "—"}",
+                    $"پایه: {GradeFa(clsGrade ?? request.DesiredGrade)}",
+                    $"کلاس: {request.AssignedClassroom?.Name ?? "—"}",
+                    $"تاریخ ثبت‌نام: {PersianDateHelper.ToJalaliDateTimeString(request.StatusChangedAt ?? DateTime.UtcNow)}",
+                    $"مسئول ثبت‌نام: {registrar ?? "—"}",
+                ]),
+            ],
+            Table: null,
+            QrPayload: null,
+            SignatureLineFa: "مهر و امضای مدرسه",
+            FooterNotes: ["این رسید توسط سامانهٔ مدرسه‌یار تولید شده است."],
+            PhotoBytes: null);
+        return File(pdfReportService.Generate(input), "application/pdf", $"receipt-{student.FileNumber}.pdf");
+    }
+
     /// <summary>ساخت مدل پروفایل ۳۶۰ متقاضی از داده‌های واقعی (Phase 7.1.2).</summary>
     private async Task<AdmissionDetailViewModel?> Build360ModelAsync(Guid id)
     {
@@ -1202,6 +1351,7 @@ public class AdmissionsController(
             Priority = w.Priority,
             Position = i + 1,
             EntryDateJalali = PersianDateHelper.ToJalaliString(w.EntryDateUtc),
+            WaitingFa = WaitFa(DateTime.UtcNow - w.EntryDateUtc),
             StatusFa = AdmissionWaitlistEntry.ToFa(w.Status),
             Reason = w.ReasonFa,
         }).ToList();

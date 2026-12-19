@@ -38,14 +38,14 @@
 </form>
 
 <div class="row g-3 mb-3">
-    <div class="col-6 col-lg"><div class="card-sy p-3 text-center h-100"><div class="fs-4 fw-bold text-primary">@Model.TotalCapacity</div><div class="small text-muted">ظرفیت کل</div></div></div>
-    <div class="col-6 col-lg"><div class="card-sy p-3 text-center h-100"><div class="fs-4 fw-bold text-success">@Model.TotalEnrolled</div><div class="small text-muted">ثبت‌نام قطعی</div></div></div>
-    <div class="col-6 col-lg"><div class="card-sy p-3 text-center h-100"><div class="fs-4 fw-bold text-info">@Model.TotalReserved</div><div class="small text-muted">رزرو فعال</div></div></div>
-    <div class="col-6 col-lg"><div class="card-sy p-3 text-center h-100"><div class="fs-4 fw-bold text-warning">@Model.TotalRemaining</div><div class="small text-muted">ظرفیت باقی‌مانده</div></div></div>
-    <div class="col-6 col-lg"><div class="card-sy p-3 text-center h-100"><div class="fs-4 fw-bold" style="color:#6f4ab5;">@Model.WaitlistCount</div><div class="small text-muted">لیست انتظار</div></div></div>
+    <div class="col-6 col-lg"><a href="#capacity-table" class="text-decoration-none text-reset"><div class="card-sy p-3 text-center h-100"><div class="fs-4 fw-bold text-primary">@Model.TotalCapacity</div><div class="small text-muted">ظرفیت کل</div></div></a></div>
+    <div class="col-6 col-lg"><a href="#report-enrolled" class="text-decoration-none text-reset"><div class="card-sy p-3 text-center h-100"><div class="fs-4 fw-bold text-success">@Model.TotalEnrolled</div><div class="small text-muted">ثبت‌نام قطعی</div></div></a></div>
+    <div class="col-6 col-lg"><a href="#report-active-reservations" class="text-decoration-none text-reset"><div class="card-sy p-3 text-center h-100"><div class="fs-4 fw-bold text-info">@Model.TotalReserved</div><div class="small text-muted">رزرو فعال</div></div></a></div>
+    <div class="col-6 col-lg"><a href="#capacity-table" class="text-decoration-none text-reset"><div class="card-sy p-3 text-center h-100"><div class="fs-4 fw-bold text-warning">@Model.TotalRemaining</div><div class="small text-muted">ظرفیت باقی‌مانده</div></div></a></div>
+    <div class="col-6 col-lg"><a href="#report-waitlist" class="text-decoration-none text-reset"><div class="card-sy p-3 text-center h-100"><div class="fs-4 fw-bold" style="color:#6f4ab5;">@Model.WaitlistCount</div><div class="small text-muted">لیست انتظار</div></div></a></div>
 </div>
 
-<div class="card-sy p-3 mb-3">
+<div class="card-sy p-3 mb-3" id="capacity-table">
     <h6 class="section-title"><i class="bi bi-table"></i> جدول ظرفیت کلاس‌ها</h6>
     @if (Model.Rows.Count == 0)
     {
@@ -91,7 +91,7 @@
 </div>
 @* ===== گزارش‌های پایه (Phase 7.1.3 §10) — با فیلتر سال/پایه ===== *@
 <div class="row g-3">
-    <div class="col-lg-6">
+    <div class="col-lg-6" id="report-waitlist">
         <div class="card-sy p-3 h-100">
             <h6 class="section-title"><i class="bi bi-hourglass-split"></i> لیست انتظار (@Model.Waitlist.Count)</h6>
             @if (Model.Waitlist.Count == 0)
@@ -114,30 +114,83 @@
             }
         </div>
     </div>
-    <div class="col-lg-6">
+    <div class="col-lg-6" id="report-active-reservations">
         <div class="card-sy p-3 h-100">
-            <h6 class="section-title"><i class="bi bi-bookmark"></i> رزروهای ظرفیت (@Model.Reservations.Count)</h6>
-            @if (Model.Reservations.Count == 0)
-            {
-                <p class="text-muted small mb-0">رزروی ثبت نشده است.</p>
-            }
+            <h6 class="section-title"><i class="bi bi-bookmark-check"></i> رزروهای فعال (@Model.ActiveReservations.Count)</h6>
+            @if (Model.ActiveReservations.Count == 0)
+            { <p class="text-muted small mb-0">رزرو فعالی وجود ندارد.</p> }
             else
             {
-                <div class="table-responsive">
-                    <table class="table-sy">
-                        <thead><tr><th>متقاضی</th><th>کلاس</th><th>وضعیت</th><th>انقضا</th></tr></thead>
-                        <tbody>
-                        @foreach (var r in Model.Reservations)
-                        {
-                            <tr>
-                                <td>@r.ApplicantName</td>
-                                <td>@r.ClassroomName</td>
-                                <td><span class="status-badge @(r.IsEffectivelyActive ? "status-active" : "status-muted")">@r.StatusFa</span></td>
-                                <td class="small">@(r.ExpiresJalali ?? "بدون انقضا")</td>
-                            </tr>
-                        }
-                        </tbody>
-                    </table>
+                <div class="table-responsive" style="max-height:260px;overflow-y:auto;">
+                    <table class="table-sy"><thead><tr><th>متقاضی</th><th>کلاس</th><th>انقضا</th></tr></thead><tbody>
+                    @foreach (var r in Model.ActiveReservations)
+                    { <tr><td>@r.ApplicantName</td><td>@r.ClassroomName</td><td class="small">@(r.ExpiresJalali ?? "بدون انقضا")</td></tr> }
+                    </tbody></table>
+                </div>
+            }
+        </div>
+    </div>
+    <div class="col-lg-6" id="report-expired-reservations">
+        <div class="card-sy p-3 h-100">
+            <h6 class="section-title"><i class="bi bi-calendar-x"></i> رزروهای منقضی (@Model.ExpiredReservations.Count)</h6>
+            @if (Model.ExpiredReservations.Count == 0)
+            { <p class="text-muted small mb-0">رزرو منقضی‌ای وجود ندارد.</p> }
+            else
+            {
+                <div class="table-responsive" style="max-height:260px;overflow-y:auto;">
+                    <table class="table-sy"><thead><tr><th>متقاضی</th><th>کلاس</th><th>انقضا</th></tr></thead><tbody>
+                    @foreach (var r in Model.ExpiredReservations)
+                    { <tr><td>@r.ApplicantName</td><td>@r.ClassroomName</td><td class="small">@(r.ExpiresJalali ?? "—")</td></tr> }
+                    </tbody></table>
+                </div>
+            }
+        </div>
+    </div>
+    <div class="col-lg-6" id="report-cancelled-reservations">
+        <div class="card-sy p-3 h-100">
+            <h6 class="section-title"><i class="bi bi-x-circle"></i> رزروهای لغوشده (@Model.CancelledReservations.Count)</h6>
+            @if (Model.CancelledReservations.Count == 0)
+            { <p class="text-muted small mb-0">رزرو لغوشده‌ای وجود ندارد.</p> }
+            else
+            {
+                <div class="table-responsive" style="max-height:260px;overflow-y:auto;">
+                    <table class="table-sy"><thead><tr><th>متقاضی</th><th>کلاس</th><th>لغو</th></tr></thead><tbody>
+                    @foreach (var r in Model.CancelledReservations)
+                    { <tr><td>@r.ApplicantName</td><td>@r.ClassroomName</td><td class="small">@r.ReservedJalali</td></tr> }
+                    </tbody></table>
+                </div>
+            }
+        </div>
+    </div>
+    <div class="col-lg-6" id="report-converted-reservations">
+        <div class="card-sy p-3 h-100">
+            <h6 class="section-title"><i class="bi bi-arrow-repeat"></i> رزروهای تبدیل‌شده (@Model.ConvertedReservations.Count)</h6>
+            @if (Model.ConvertedReservations.Count == 0)
+            { <p class="text-muted small mb-0">رزرو تبدیل‌شده‌ای وجود ندارد.</p> }
+            else
+            {
+                <div class="table-responsive" style="max-height:260px;overflow-y:auto;">
+                    <table class="table-sy"><thead><tr><th>متقاضی</th><th>کلاس</th><th>رزرو</th></tr></thead><tbody>
+                    @foreach (var r in Model.ConvertedReservations)
+                    { <tr><td>@r.ApplicantName</td><td>@r.ClassroomName</td><td class="small">@r.ReservedJalali</td></tr> }
+                    </tbody></table>
+                </div>
+            }
+        </div>
+    </div>
+    <div class="col-lg-6" id="report-incomplete">
+        <div class="card-sy p-3 h-100">
+            <h6 class="section-title"><i class="bi bi-exclamation-triangle"></i> ثبت‌نام‌های ناقص (@Model.IncompleteEnrollments.Count)</h6>
+            <div class="small text-muted mb-2">تعریف: درخواست‌های «آمادهٔ ثبت‌نام» که هنوز ثبت‌نام نهایی نشده‌اند.</div>
+            @if (Model.IncompleteEnrollments.Count == 0)
+            { <p class="text-muted small mb-0">ثبت‌نام ناقصی وجود ندارد.</p> }
+            else
+            {
+                <div class="table-responsive" style="max-height:260px;overflow-y:auto;">
+                    <table class="table-sy"><thead><tr><th>متقاضی</th><th>پایه</th><th>کلاس</th><th></th></tr></thead><tbody>
+                    @foreach (var a in Model.IncompleteEnrollments)
+                    { <tr><td>@a.ApplicantName</td><td>@a.GradeFa</td><td>@(a.ClassroomName ?? "—")</td><td><a asp-action="Details" asp-route-id="@a.AdmissionRequestId" class="btn btn-sm btn-outline-primary">ثبت‌نام نهایی</a></td></tr> }
+                    </tbody></table>
                 </div>
             }
         </div>
@@ -170,7 +223,7 @@
             }
         </div>
     </div>
-    <div class="col-lg-6">
+    <div class="col-lg-6" id="report-enrolled">
         <div class="card-sy p-3 h-100">
             <h6 class="section-title"><i class="bi bi-mortarboard"></i> دانش‌آموزان ثبت‌نام‌شده (@Model.EnrolledStudents.Count)</h6>
             @if (Model.EnrolledStudents.Count == 0)

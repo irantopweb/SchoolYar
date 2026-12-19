@@ -51,6 +51,7 @@ public sealed class WaitlistRow
     public int Priority { get; set; }
     public int Position { get; set; }
     public string EntryDateJalali { get; set; } = string.Empty;
+    public string WaitingFa { get; set; } = string.Empty;
     public string StatusFa { get; set; } = string.Empty;
     public string? Reason { get; set; }
 }
@@ -65,6 +66,17 @@ public sealed class ReservationRow
     public string ReservedJalali { get; set; } = string.Empty;
     public string? ExpiresJalali { get; set; }
     public bool IsEffectivelyActive { get; set; }
+}
+
+/// <summary>ردیف «ثبت‌نام ناقص» — درخواست آمادهٔ ثبت‌نام که هنوز ثبت‌نام نهایی نشده (Phase 7.1.3.2 §3).</summary>
+public sealed class IncompleteEnrollmentRow
+{
+    public Guid AdmissionRequestId { get; set; }
+    public string ApplicantName { get; set; } = string.Empty;
+    public int DesiredGrade { get; set; }
+    public string GradeFa { get; set; } = string.Empty;
+    public string? ClassroomName { get; set; }
+    public string StatusFa { get; set; } = string.Empty;
 }
 
 /// <summary>ردیف «پذیرفته‌شده بدون کلاس» (گزارش Phase 7.1.3 §10).</summary>
@@ -101,7 +113,12 @@ public class CapacityPageViewModel
     public int TotalRemaining { get; set; }
     public int WaitlistCount { get; set; }
     public List<WaitlistRow> Waitlist { get; set; } = [];
-    public List<ReservationRow> Reservations { get; set; } = [];
+    /// <summary>گزارش‌های تفکیک‌شدهٔ رزرو (Phase 7.1.3.2 §3).</summary>
+    public List<ReservationRow> ActiveReservations { get; set; } = [];
+    public List<ReservationRow> ExpiredReservations { get; set; } = [];
+    public List<ReservationRow> CancelledReservations { get; set; } = [];
+    public List<ReservationRow> ConvertedReservations { get; set; } = [];
+    public List<IncompleteEnrollmentRow> IncompleteEnrollments { get; set; } = [];
     public List<AcceptedWithoutClassRow> AcceptedWithoutClass { get; set; } = [];
     public List<EnrolledStudentRow> EnrolledStudents { get; set; } = [];
     public bool CanManage { get; set; }
@@ -120,4 +137,9 @@ public class EnrollmentResultViewModel
     public string EnrollmentDateJalali { get; set; } = string.Empty;
     public string DocumentStatusFa { get; set; } = string.Empty;
     public string StudentFileNumber { get; set; } = string.Empty;
+    // ===== Phase 7.1.3.2 §4 — سربرگ رسید =====
+    public string SchoolName { get; set; } = string.Empty;
+    public string? SchoolLogoUrl { get; set; }
+    public string RegistrarName { get; set; } = "—";
+    public string TrackingCode { get; set; } = "—";
 }

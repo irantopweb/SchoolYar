@@ -498,8 +498,14 @@
                 }
             </div>
 
-            @* رزرو ظرفیت *@
-            <h6 class="section-title"><i class="bi bi-bookmark"></i> رزرو ظرفیت</h6>
+            @* رزرو ظرفیت — Phase 7.1.3.2 §1 *@
+            <h6 class="section-title d-flex justify-content-between align-items-center flex-wrap gap-2">
+                <span><i class="bi bi-bookmark"></i> رزرو ظرفیت</span>
+                @if (Model.CanManageCapacity)
+                {
+                    <button type="button" class="btn btn-sm btn-outline-primary" data-bs-toggle="modal" data-bs-target="#reserveModal"><i class="bi bi-plus-lg"></i> رزرو ظرفیت</button>
+                }
+            </h6>
             @if (Model.Reservations.Count == 0)
             {
                 <p class="text-muted small">رزروی ثبت نشده است. (رزرو اختیاری است و رزرو منقضی ظرفیت را اشغال نمی‌کند.)</p>
@@ -513,19 +519,21 @@
                             <span>@r.ClassroomName — <span class="status-badge @(r.IsEffectivelyActive ? "status-active" : "status-muted")">@r.StatusFa</span>@(r.ExpiresJalali is not null ? $" — انقضا: {r.ExpiresJalali}" : "")</span>
                             @if (r.IsEffectivelyActive && Model.CanManageCapacity)
                             {
-                                <form method="post" asp-action="CancelReservation" asp-route-id="@a.Id">
-                                    @Html.AntiForgeryToken()
-                                    <input type="hidden" name="reservationId" value="@r.Id" />
-                                    <button type="submit" class="btn btn-sm btn-outline-danger">لغو رزرو</button>
-                                </form>
+                                <button type="button" class="btn btn-sm btn-outline-danger js-cancel-reservation" data-reservation="@r.Id"><i class="bi bi-x-circle"></i> لغو رزرو</button>
                             }
                         </li>
                     }
                 </ul>
             }
 
-            @* لیست انتظار *@
-            <h6 class="section-title"><i class="bi bi-hourglass-split"></i> لیست انتظار</h6>
+            @* لیست انتظار — Phase 7.1.3.2 §2 *@
+            <h6 class="section-title d-flex justify-content-between align-items-center flex-wrap gap-2">
+                <span><i class="bi bi-hourglass-split"></i> لیست انتظار</span>
+                @if (Model.CanManageCapacity && !Model.WaitlistEntries.Any(w => w.StatusFa == "در انتظار"))
+                {
+                    <button type="button" class="btn btn-sm btn-outline-primary" data-bs-toggle="modal" data-bs-target="#waitlistModal"><i class="bi bi-plus-lg"></i> افزودن به لیست انتظار</button>
+                }
+            </h6>
             @if (Model.WaitlistEntries.Count == 0)
             {
                 <p class="text-muted small">در لیست انتظار ثبت نشده است.</p>
@@ -535,16 +543,26 @@
                 <ul class="list-group mb-3">
                     @foreach (var w in Model.WaitlistEntries)
                     {
-                        <li class="list-group-item small d-flex justify-content-between align-items-center flex-wrap gap-2">
-                            <span>جایگاه @w.Position — اولویت @w.Priority — @w.EntryDateJalali — <span class="badge status-pending">@w.StatusFa</span>@(w.Reason is not null ? $" — {w.Reason}" : "")</span>
-                            @if (w.StatusFa == "در انتظار" && Model.CanManageCapacity)
-                            {
-                                <form method="post" asp-action="PromoteFromWaitlist" asp-route-id="@a.Id">
-                                    @Html.AntiForgeryToken()
-                                    <input type="hidden" name="entryId" value="@w.Id" />
-                                    <button type="submit" class="btn btn-sm btn-outline-primary">پیشنهاد ارتقا</button>
-                                </form>
-                            }
+                        <li class="list-group-item small">
+                            <div class="d-flex justify-content-between align-items-center flex-wrap gap-2">
+                                <span>جایگاه @w.Position — اولویت @w.Priority — ورود: @w.EntryDateJalali — مدت انتظار: @w.WaitingFa — <span class="badge @(w.StatusFa == "در انتظار" ? "status-pending" : w.StatusFa == "حذف شده" ? "status-muted" : "status-active")">@w.StatusFa</span>@(w.Reason is not null ? $" — {w.Reason}" : "")</span>
+                                <span class="d-flex gap-1 flex-wrap">
+                                    @if (w.StatusFa == "در انتظار" && Model.CanManageCapacity)
+                                    {
+                                        <button type="button" class="btn btn-sm btn-outline-secondary js-edit-priority" data-entry="@w.Id" data-priority="@w.Priority"><i class="bi bi-arrow-up-down"></i> تغییر اولویت</button>
+                                        <button type="button" class="btn btn-sm btn-outline-danger js-remove-waitlist" data-entry="@w.Id"><i class="bi bi-box-arrow-right"></i> خروج</button>
+                                        <form method="post" asp-action="PromoteFromWaitlist" asp-route-id="@a.Id">
+                                            @Html.AntiForgeryToken()
+                                            <input type="hidden" name="entryId" value="@w.Id" />
+                                            <button type="submit" class="btn btn-sm btn-outline-primary"><i class="bi bi-arrow-up-circle"></i> پیشنهاد ارتقا</button>
+                                        </form>
+                                    }
+                                    @if (w.StatusFa == "پیشنهاد ارتقا" && Model.CanManageCapacity)
+                                    {
+                                        <a href="#class-assignment" class="btn btn-sm btn-outline-primary"><i class="bi bi-door-open"></i> انتقال به تخصیص کلاس</a>
+                                    }
+                                </span>
+                            </div>
                         </li>
                     }
                 </ul>
@@ -552,6 +570,86 @@
         }
     </div>
 </div>
+@* Phase 7.1.3.2 — مودال رزرو و لغو *@
+@if (Model.CanManageCapacity)
+{
+    <div class="modal fade" id="reserveModal" tabindex="-1" aria-hidden="true"><div class="modal-dialog">
+        <form method="post" asp-action="ReserveCapacity" asp-route-id="@a.Id" class="modal-content">
+            @Html.AntiForgeryToken()
+            <div class="modal-header"><h6 class="modal-title">رزرو ظرفیت</h6><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
+            <div class="modal-body">
+                <label class="form-label small">کلاس (ظرفیت مصوب / باقی‌مانده)</label>
+                <select name="classroomId" class="form-select form-select-sm mb-2" required>
+                    @foreach (var card in Model.ClassCards)
+                    { <option value="@card.ClassroomId" disabled="@(!card.Selectable)">@card.Name — ظرفیت: @card.Capacity — باقی‌مانده: @(card.Capacity > 0 ? card.Remaining.ToString() : "—")</option> }
+                </select>
+                <label class="form-label small">مدت اعتبار رزرو (روز)</label>
+                <input type="number" name="validityDays" class="form-control form-control-sm mb-2" value="7" min="1" max="365" />
+                <label class="form-label small">توضیحات (اختیاری)</label>
+                <textarea name="reason" class="form-control form-control-sm" rows="2"></textarea>
+                <div class="small text-muted mt-1">تاریخ و ساعت انقضا پس از ثبت، در فهرست رزروها نمایش داده می‌شود.</div>
+            </div>
+            <div class="modal-footer"><button type="button" class="btn btn-sm btn-outline-secondary" data-bs-dismiss="modal">انصراف</button><button type="submit" class="btn btn-sm btn-primary">ثبت رزرو</button></div>
+        </form>
+    </div></div>
+    <div class="modal fade" id="cancelReserveModal" tabindex="-1" aria-hidden="true"><div class="modal-dialog modal-sm">
+        <form method="post" asp-action="CancelReservation" asp-route-id="@a.Id" class="modal-content">
+            @Html.AntiForgeryToken()
+            <input type="hidden" name="reservationId" id="cancelReservationId" />
+            <div class="modal-header"><h6 class="modal-title">لغو رزرو</h6><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
+            <div class="modal-body"><label class="form-label small">دلیل لغو</label><textarea name="reason" class="form-control form-control-sm" rows="2" required></textarea></div>
+            <div class="modal-footer"><button type="button" class="btn btn-sm btn-outline-secondary" data-bs-dismiss="modal">انصراف</button><button type="submit" class="btn btn-sm btn-danger">لغو رزرو</button></div>
+        </form>
+    </div></div>
+    <div class="modal fade" id="waitlistModal" tabindex="-1" aria-hidden="true"><div class="modal-dialog modal-sm">
+        <form method="post" asp-action="AddToWaitlist" asp-route-id="@a.Id" class="modal-content">
+            @Html.AntiForgeryToken()
+            <div class="modal-header"><h6 class="modal-title">افزودن به لیست انتظار</h6><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
+            <div class="modal-body">
+                <div class="small text-muted mb-2">پایهٔ مورد نظر: <strong>@Model.GradeFa</strong></div>
+                <label class="form-label small">اولویت (۱ = بالاترین)</label>
+                <input type="number" name="priority" class="form-control form-control-sm mb-2" value="1" min="1" max="999" required />
+                <label class="form-label small">دلیل</label>
+                <textarea name="reason" class="form-control form-control-sm" rows="2" required></textarea>
+            </div>
+            <div class="modal-footer"><button type="button" class="btn btn-sm btn-outline-secondary" data-bs-dismiss="modal">انصراف</button><button type="submit" class="btn btn-sm btn-primary">ثبت در لیست انتظار</button></div>
+        </form>
+    </div></div>
+    <div class="modal fade" id="priorityModal" tabindex="-1" aria-hidden="true"><div class="modal-dialog modal-sm">
+        <form method="post" asp-action="UpdateWaitlistPriority" asp-route-id="@a.Id" class="modal-content">
+            @Html.AntiForgeryToken()
+            <input type="hidden" name="entryId" id="priorityEntryId" />
+            <div class="modal-header"><h6 class="modal-title">تغییر اولویت</h6><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
+            <div class="modal-body">
+                <label class="form-label small">اولویت جدید (۱ = بالاترین)</label>
+                <input type="number" name="priority" id="priorityValue" class="form-control form-control-sm mb-2" min="1" max="999" required />
+                <label class="form-label small">دلیل تغییر (الزامی)</label>
+                <textarea name="reason" class="form-control form-control-sm" rows="2" required></textarea>
+            </div>
+            <div class="modal-footer"><button type="button" class="btn btn-sm btn-outline-secondary" data-bs-dismiss="modal">انصراف</button><button type="submit" class="btn btn-sm btn-primary">ثبت تغییر</button></div>
+        </form>
+    </div></div>
+    <div class="modal fade" id="removeWaitlistModal" tabindex="-1" aria-hidden="true"><div class="modal-dialog modal-sm">
+        <form method="post" asp-action="RemoveFromWaitlist" asp-route-id="@a.Id" class="modal-content">
+            @Html.AntiForgeryToken()
+            <input type="hidden" name="entryId" id="removeEntryId" />
+            <div class="modal-header"><h6 class="modal-title">خروج از لیست انتظار</h6><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
+            <div class="modal-body"><label class="form-label small">دلیل (اختیاری)</label><textarea name="reason" class="form-control form-control-sm" rows="2"></textarea></div>
+            <div class="modal-footer"><button type="button" class="btn btn-sm btn-outline-secondary" data-bs-dismiss="modal">انصراف</button><button type="submit" class="btn btn-sm btn-danger">خروج از لیست</button></div>
+        </form>
+    </div></div>
+    <script>
+        document.addEventListener('click', function (e) {
+            var cr = e.target.closest('.js-cancel-reservation');
+            if (cr) { document.getElementById('cancelReservationId').value = cr.dataset.reservation; new bootstrap.Modal(document.getElementById('cancelReserveModal')).show(); }
+            var ep = e.target.closest('.js-edit-priority');
+            if (ep) { document.getElementById('priorityEntryId').value = ep.dataset.entry; document.getElementById('priorityValue').value = ep.dataset.priority; new bootstrap.Modal(document.getElementById('priorityModal')).show(); }
+            var rw = e.target.closest('.js-remove-waitlist');
+            if (rw) { document.getElementById('removeEntryId').value = rw.dataset.entry; new bootstrap.Modal(document.getElementById('removeWaitlistModal')).show(); }
+        });
+    </script>
+}
+
 @if (Model.AllowedTransitions.Count > 0)
 {
     <div class="modal fade" id="transitionModal" tabindex="-1" aria-hidden="true">
