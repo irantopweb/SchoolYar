@@ -23,6 +23,10 @@
     </div>
     <div class="d-flex gap-2">
         <a asp-action="Index" class="btn btn-sm btn-outline-secondary"><i class="bi bi-arrow-right"></i> میز کار ارزیابی</a>
+        @if (Model.CanSchedule)
+        {
+            <a asp-action="Schedule" class="btn btn-sm btn-primary"><i class="bi bi-calendar-plus"></i> تعیین وقت مصاحبه</a>
+        }
         <div class="btn-group btn-group-sm" role="group">
             <a asp-action="Interviews" class="btn btn-outline-secondary @(Model.ViewMode == "list" ? "active" : "")" asp-route-view="list"><i class="bi bi-list-ul"></i> فهرست</a>
             <a asp-action="Interviews" class="btn btn-outline-secondary @(Model.ViewMode == "calendar" ? "active" : "")" asp-route-view="calendar"><i class="bi bi-calendar3"></i> تقویم</a>

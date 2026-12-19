@@ -596,18 +596,44 @@ public class AdmissionsAssessmentsController(
         return vm;
     }
 
-    /// <summary>فرم تعیین/تغییر وقت مصاحبه (Phase 7.1.4.2 §3) — اطلاعات متقاضی + مرحله/نوع/مصاحبه‌کننده/زمان/محل.</summary>
+    /// <summary>فرم تعیین/تغییر وقت مصاحبه (Phase 7.1.4.2 §3 / 7.1.4.3 TASK 01) — با انتخاب متقاضی واجد شرایط وقتی شناسهٔ درخواست ارائه نشده.</summary>
     [HttpGet("Interviews/Schedule")]
     [HasPermission(Permissions.AdmissionInterviewSchedule)]
-    public async Task<IActionResult> Schedule(Guid requestId, Guid? sessionId)
+    public async Task<IActionResult> Schedule(Guid? requestId, Guid? sessionId)
     {
-        var req = await LoadOwnedRequestAsync(requestId);
-        if (req is null) return NotFound();
+        var sid = SchoolId;
+        if (sid == Guid.Empty) return NotFound();
+        AdmissionRequest? req = requestId is Guid rid ? await LoadOwnedRequestAsync(rid) : null;
+        if (requestId is not null && req is null) return NotFound();
+        var vm = new InterviewScheduleViewModel { RequestId = req?.Id ?? Guid.Empty };
+        if (req is null)
+        {
+            var yid = await AcademicYearContext.ResolveDisplayYearAsync(Request.Cookies, sid, db);
+            var hasPolicy = await db.AdmissionAssessmentPolicies.IgnoreQueryFilters().AsNoTracking()
+                .AnyAsync(p => p.SchoolId == sid && p.AcademicYearId == yid && p.IsActive && !p.IsDeleted);
+            if (!hasPolicy)
+            {
+                vm.NoPolicyMessage = "برای این سال تحصیلی سیاست ارزیابی تعریف نشده است. برای تعیین وقت مصاحبه ابتدا سیاست ارزیابی را تعریف کنید.";
+                vm.PolicyManageUrl = Url.Action("Policy", "AdmissionsAssessments");
+                vm.Error = vm.NoPolicyMessage;
+                return View(vm);
+            }
+            var activeReqIds = await db.AdmissionInterviewSessions.IgnoreQueryFilters().AsNoTracking()
+                .Where(s => s.SchoolId == sid && !s.IsDeleted && (s.Status == AdmissionInterviewStatus.Scheduled || s.Status == AdmissionInterviewStatus.Confirmed))
+                .Select(s => s.AdmissionRequestId).Distinct().ToListAsync();
+            var applicants = await db.AdmissionRequests.IgnoreQueryFilters().AsNoTracking()
+                .Where(a => a.SchoolId == sid && a.AcademicYearId == yid && !a.IsDeleted && !activeReqIds.Contains(a.Id))
+                .OrderBy(a => a.ApplicantFirstName).Take(200).ToListAsync();
+            vm.ApplicantOptions = applicants.Select(a => new SelectListItem(a.ApplicantFirstName + " " + a.ApplicantLastName + " — " + (string.IsNullOrWhiteSpace(a.TrackingCode) ? "بدون کد" : a.TrackingCode), a.Id.ToString())).ToList();
+            if (applicants.Count == 0) vm.Error = "متقاضی واجد شرایطی برای تعیین وقت مصاحبه وجود ندارد.";
+            vm.Error = TempData["Error"] as string ?? vm.Error;
+            return View(vm);
+        }
         AdmissionInterviewSession? existing = null;
         if (sessionId is Guid sidn)
             existing = await db.AdmissionInterviewSessions.IgnoreQueryFilters().AsNoTracking()
                 .FirstOrDefaultAsync(s => s.Id == sidn && s.AdmissionRequestId == requestId && !s.IsDeleted);
-        var vm = await BuildScheduleVmAsync(req, existing);
+        vm = await BuildScheduleVmAsync(req, existing);
         vm.Error = TempData["Error"] as string;
         return View(vm);
     }
@@ -1019,5 +1045,596 @@ public class AdmissionsAssessmentsController(
         await auditService.LogAsync(nameof(AdmissionInterviewEvaluation), eval.Id.ToString(), AuditAction.Create, summaryFa: "پیش‌نویس ارزیابی مصاحبه ذخیره شد.");
         TempData["Success"] = "پیش‌نویس ارزیابی ذخیره شد.";
         return exitAfterSave ? RedirectToAction(nameof(Interviews)) : RedirectToAction(nameof(Evaluate), new { sessionId });
+    }
+
+    // ===================== Phase 7.1.4.3 — آزمون‌های ورودی =====================
+
+    private async Task<AdmissionEntranceExam?> LoadExamAsync(Guid examId) =>
+        await db.AdmissionEntranceExams.IgnoreQueryFilters().AsNoTracking()
+            .Include(e => e.Subjects).Include(e => e.Registrations).ThenInclude(r => r.Scores)
+            .FirstOrDefaultAsync(e => e.Id == examId && e.SchoolId == SchoolId && !e.IsDeleted);
+
+    /// <summary>داشبورد مدیریت آزمون‌های ورودی (Phase 7.1.4.3 §3) — همهٔ آمار از دادهٔ واقعی.</summary>
+    [HttpGet("Exams")]
+    [HasPermission(Permissions.AdmissionAssessmentView)]
+    public async Task<IActionResult> Exams(Guid? yearId, int? grade, string? status, DateTime? from, DateTime? to, string? q)
+    {
+        var sid = SchoolId;
+        if (sid == Guid.Empty) return View(new EntranceExamListViewModel());
+        var yid = yearId ?? await AcademicYearContext.ResolveDisplayYearAsync(Request.Cookies, sid, db);
+        var model = new EntranceExamListViewModel { SelectedYearId = yid, SelectedGrade = grade, SelectedStatus = status, From = from, To = to, Search = q };
+        model.YearOptions = await db.AcademicYears.Where(y => y.SchoolId == sid).OrderByDescending(y => y.StartJalaliYear)
+            .Select(y => new SelectListItem(y.Title, y.Id.ToString(), y.Id == yid)).ToListAsync();
+        var examsQ = db.AdmissionEntranceExams.IgnoreQueryFilters().AsNoTracking()
+            .Include(e => e.Subjects).Include(e => e.Registrations).ThenInclude(r => r.Scores)
+            .Where(e => e.SchoolId == sid && !e.IsDeleted && (yearId == null || e.AcademicYearId == yearId));
+        if (grade is int g) examsQ = examsQ.Where(e => e.TargetGradeLevel == g);
+        if (!string.IsNullOrWhiteSpace(status) && int.TryParse(status, out var st)) examsQ = examsQ.Where(e => (int)e.Status == st);
+        if (from is not null) examsQ = examsQ.Where(e => e.ExamAtUtc >= from.Value);
+        if (to is not null) examsQ = examsQ.Where(e => e.ExamAtUtc < to.Value.AddDays(1));
+        if (!string.IsNullOrWhiteSpace(q)) { var ql = q.Trim(); examsQ = examsQ.Where(e => e.TitleFa.Contains(ql)); }
+        var exams = await examsQ.OrderByDescending(e => e.ExamAtUtc ?? DateTime.MaxValue).ToListAsync();
+        model.Grades = exams.Select(e => e.TargetGradeLevel).Where(x => x.HasValue).Select(x => x!.Value).Distinct().OrderBy(x => x).ToList();
+        var nowUtc = DateTime.UtcNow;
+        bool AwaitingScores(AdmissionEntranceExam e) => e.Status != AdmissionExamStatus.Cancelled
+            && e.Registrations.Any(r => !r.IsDeleted && r.AttendanceStatus == AdmissionExamAttendance.Present
+                && e.Subjects.Any(s => !s.IsDeleted && s.IsRequired && r.Scores.All(sc => sc.IsDeleted || sc.SubjectId != s.Id || sc.Score == null)));
+        model.Cards =
+        [
+            new() { LabelFa = "کل آزمون‌ها", Count = exams.Count, FilterKey = "", ColorClass = "text-primary" },
+            new() { LabelFa = "آزمون‌های آینده", Count = exams.Count(e => e.ExamAtUtc >= nowUtc && e.Status != AdmissionExamStatus.Cancelled), FilterKey = "upcoming", ColorClass = "text-info" },
+            new() { LabelFa = "آزمون‌های برگزارشده", Count = exams.Count(e => e.ExamAtUtc < nowUtc && e.Status != AdmissionExamStatus.Cancelled), FilterKey = "held", ColorClass = "text-primary" },
+            new() { LabelFa = "تعداد داوطلبان", Count = exams.Sum(e => e.Registrations.Count(r => !r.IsDeleted)), FilterKey = "", ColorClass = "text-primary" },
+            new() { LabelFa = "در انتظار ثبت نمره", Count = exams.Count(AwaitingScores), FilterKey = "awaitScores", ColorClass = "text-warning" },
+            new() { LabelFa = "نتایج نهایی‌شده", Count = exams.Count(e => e.Status == AdmissionExamStatus.Finalized), FilterKey = "finalized", ColorClass = "text-success" },
+        ];
+        model.Exams = exams.Select(e =>
+        {
+            var regs = e.Registrations.Where(r => !r.IsDeleted).ToList();
+            var subs = e.Subjects.Where(s => !s.IsDeleted).ToList();
+            var present = regs.Count(r => r.AttendanceStatus == AdmissionExamAttendance.Present);
+            var absent = regs.Count(r => r.AttendanceStatus is AdmissionExamAttendance.Absent or AdmissionExamAttendance.JustifiedAbsent or AdmissionExamAttendance.Withdrawn);
+            var entered = regs.Where(r => r.AttendanceStatus == AdmissionExamAttendance.Present)
+                .Sum(r => r.Scores.Count(sc => !sc.IsDeleted && sc.Score != null));
+            var expected = present * subs.Count;
+            return new EntranceExamRow
+            {
+                Id = e.Id, TitleFa = e.TitleFa,
+                YearTitle = model.YearOptions.FirstOrDefault(o => o.Value == e.AcademicYearId.ToString())?.Text,
+                TargetGradeLevel = e.TargetGradeLevel, GradeFa = e.TargetGradeLevel is int gl2 ? GradeFa(gl2) : "همهٔ پایه‌ها",
+                ExamDateJalali = e.ExamAtUtc is DateTime eu ? PersianDateHelper.ToJalaliString(PersianDateHelper.UtcToLocal(eu)) : null,
+                ExamTimeFa = e.ExamAtUtc is DateTime eu2 ? PersianDateHelper.UtcToLocal(eu2).ToString("HH:mm") : null,
+                LocationFa = e.LocationFa, SeatCapacity = e.SeatCapacity, RegisteredCount = regs.Count,
+                SubjectCount = subs.Count, PresentCount = present, AbsentCount = absent,
+                ScoreCompletionPercent = expected > 0 ? Math.Min(100m, Math.Round(entered * 100m / expected, 1)) : 0m,
+                Status = e.Status, StatusFa = AdmissionAssessmentRules.ToFa(e.Status),
+                StatusClass = e.Status switch { AdmissionExamStatus.Scheduled => "status-active", AdmissionExamStatus.ResultsEntered => "status-info", AdmissionExamStatus.Finalized => "status-active", AdmissionExamStatus.Cancelled => "status-danger", _ => "status-muted" },
+            };
+        }).ToList();
+        var perms = await PermsAsync();
+        model.CanManage = perms.Contains("*") || perms.Contains(Permissions.AdmissionExamManage);
+        model.CanScore = perms.Contains("*") || perms.Contains(Permissions.AdmissionExamScoreEntry);
+        model.CanFinalize = perms.Contains("*") || perms.Contains(Permissions.AdmissionExamResultApprove);
+        model.CanCorrect = perms.Contains("*") || perms.Contains(Permissions.AdmissionExamResultCorrect);
+        return View(model);
+    }
+    private async Task LoadExamEditorOptionsAsync(Guid sid, EntranceExamEditorViewModel model)
+    {
+        model.YearOptions = await db.AcademicYears.Where(y => y.SchoolId == sid).OrderByDescending(y => y.StartJalaliYear)
+            .Select(y => new SelectListItem(y.Title, y.Id.ToString())).ToListAsync();
+        var grades = await db.Classrooms.IgnoreQueryFilters().AsNoTracking()
+            .Where(c => c.SchoolId == sid && !c.IsDeleted && c.GradeLevel > 0)
+            .Select(c => c.GradeLevel).Distinct().OrderBy(g => g).ToListAsync();
+        model.GradeOptions = grades.Select(g => new SelectListItem(GradeFa(g), g.ToString())).ToList();
+        var users = await userManager.Users.AsNoTracking().OrderBy(u => u.FirstName)
+            .Select(u => new { u.Id, u.FirstName, u.LastName }).ToListAsync();
+        model.UserOptions = users.Select(u => new SelectListItem((u.FirstName + " " + u.LastName).Trim(), u.Id.ToString())).ToList();
+        var stages = await db.AdmissionAssessmentPolicyStages.IgnoreQueryFilters().AsNoTracking()
+            .Include(s => s.Policy)
+            .Where(s => s.SchoolId == sid && !s.IsDeleted && s.StageType == AdmissionAssessmentStageType.AcademicExam && s.Policy != null && !s.Policy.IsDeleted)
+            .ToListAsync();
+        model.ExamStageOptions = stages.Select(s => new SelectListItem((s.Policy?.TitleFa ?? "—") + " : " + s.TitleFa, s.Id.ToString())).ToList();
+    }
+
+    private void MarkExamEditorSelections(EntranceExamEditorViewModel model)
+    {
+        if (model.AcademicYearId is Guid ay) foreach (var o in model.YearOptions) o.Selected = o.Value == ay.ToString();
+        if (model.TargetGradeLevel is int tg) foreach (var o in model.GradeOptions) o.Selected = o.Value == tg.ToString();
+        if (model.ResponsibleUserId is Guid ru) foreach (var o in model.UserOptions) o.Selected = o.Value == ru.ToString();
+        if (model.PolicyStageId is Guid ps) foreach (var o in model.ExamStageOptions) o.Selected = o.Value == ps.ToString();
+    }
+
+    /// <summary>ویرایشگر آزمون ورودی — Full Page با دروس پویا (Phase 7.1.4.3 §4).</summary>
+    [HttpGet("Exams/Editor")]
+    [HasPermission(Permissions.AdmissionExamManage)]
+    public async Task<IActionResult> ExamEditor(Guid? id)
+    {
+        var sid = SchoolId;
+        if (sid == Guid.Empty) return View(new EntranceExamEditorViewModel());
+        var model = new EntranceExamEditorViewModel();
+        await LoadExamEditorOptionsAsync(sid, model);
+        if (id is Guid eid)
+        {
+            var e = await db.AdmissionEntranceExams.IgnoreQueryFilters().AsNoTracking()
+                .Include(x => x.Subjects).FirstOrDefaultAsync(x => x.Id == eid && x.SchoolId == sid && !x.IsDeleted);
+            if (e is null) return NotFound();
+            model.ExamId = e.Id; model.TitleFa = e.TitleFa; model.AcademicYearId = e.AcademicYearId;
+            model.TargetGradeLevel = e.TargetGradeLevel; model.ExamAtUtc = e.ExamAtUtc;
+            if (e.ExamAtUtc is DateTime eu) { var loc = PersianDateHelper.UtcToLocal(eu); model.DateJalali = PersianDateHelper.ToJalaliString(loc); model.StartTime = loc.ToString("HH:mm"); }
+            model.DurationMinutes = e.DurationMinutes; model.LocationFa = e.LocationFa; model.SeatCapacity = e.SeatCapacity;
+            model.ResponsibleUserId = e.ResponsibleUserId; model.Status = e.Status; model.StatusFa = AdmissionAssessmentRules.ToFa(e.Status);
+            model.DescriptionFa = e.DescriptionFa; model.PolicyStageId = e.PolicyStageId;
+            model.Subjects = e.Subjects.Where(s => !s.IsDeleted).OrderBy(s => s.OrderNo).Select(s => new ExamSubjectEditor
+            {
+                Id = s.Id, TitleFa = s.TitleFa, MaxScore = s.MaxScore, MinPassScore = s.MinPassScore,
+                Coefficient = s.Coefficient, DecimalPlaces = s.DecimalPlaces, IsRequired = s.IsRequired, OrderNo = s.OrderNo,
+            }).ToList();
+        }
+        else
+        {
+            model.AcademicYearId = await AcademicYearContext.ResolveDisplayYearAsync(Request.Cookies, sid, db);
+            model.Subjects.Add(new ExamSubjectEditor { OrderNo = 1 });
+        }
+        MarkExamEditorSelections(model);
+        model.Error = TempData["Error"] as string;
+        return View(model);
+    }
+    /// <summary>ذخیرهٔ آزمون ورودی — اعتبارسنجی دروس/ضریب/تاریخ و کنترل ساختار در صورت وجود نمره (Phase 7.1.4.3 §4).</summary>
+    [HttpPost("Exams/Save")]
+    [HasPermission(Permissions.AdmissionExamManage)]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> SaveExam(EntranceExamEditorViewModel model)
+    {
+        var sid = SchoolId;
+        if (sid == Guid.Empty) return Forbid();
+        var errors = new List<string>();
+        if (string.IsNullOrWhiteSpace(model.TitleFa)) errors.Add("عنوان آزمون الزامی است.");
+        if (model.AcademicYearId is not Guid ayid2 || !await db.AcademicYears.IgnoreQueryFilters().AsNoTracking().AnyAsync(y => y.Id == ayid2 && y.SchoolId == sid && !y.IsDeleted))
+            errors.Add("سال تحصیلی معتبر انتخاب شود.");
+        if (model.TargetGradeLevel is int gl3 && gl3 > 0 && !await db.Classrooms.IgnoreQueryFilters().AsNoTracking().AnyAsync(c => c.SchoolId == sid && c.GradeLevel == gl3 && !c.IsDeleted))
+            errors.Add($"پایهٔ {GradeFa(gl3)} در این مدرسه کلاسی ندارد.");
+        DateTime? examAtUtc = null;
+        if (!string.IsNullOrWhiteSpace(model.DateJalali))
+        {
+            if (!PersianDateHelper.TryParseJalali(model.DateJalali, out var jday)) errors.Add("تاریخ شمسی آزمون معتبر نیست.");
+            else if (string.IsNullOrWhiteSpace(model.StartTime)) errors.Add("ساعت شروع آزمون را وارد کنید.");
+            else if (!TimeSpan.TryParse(model.StartTime, out var sts)) errors.Add("ساعت شروع آزمون معتبر نیست.");
+            else examAtUtc = PersianDateHelper.LocalToUtc(jday.Date + sts);
+        }
+        if (model.DurationMinutes is < 5 or > 600) errors.Add("مدت آزمون باید بین ۵ تا ۶۰۰ دقیقه باشد.");
+        if (model.Subjects.Count == 0) errors.Add("دست‌کم یک درس تعریف کنید.");
+        foreach (var s in model.Subjects)
+        {
+            if (string.IsNullOrWhiteSpace(s.TitleFa)) { errors.Add("عنوان هر درس الزامی است."); break; }
+            if (s.MaxScore <= 0) { errors.Add("حداکثر نمرهٔ هر درس باید مثبت باشد."); break; }
+            if (s.Coefficient <= 0) { errors.Add("ضریب هر درس باید مثبت و معتبر باشد."); break; }
+            if (s.MinPassScore is decimal mp2 && (mp2 < 0 || mp2 > s.MaxScore)) { errors.Add($"حداقل نمرهٔ قبولی «{s.TitleFa}» نمی‌تواند بیشتر از حداکثر نمره باشد."); break; }
+            if (s.DecimalPlaces > 4) { errors.Add("تعداد ارقام اعشار مجاز نباید بیشتر از ۴ باشد."); break; }
+        }
+        AdmissionEntranceExam? exam = null;
+        bool hasScores = false;
+        if (model.ExamId is Guid exid)
+        {
+            exam = await db.AdmissionEntranceExams.IgnoreQueryFilters()
+                .Include(e => e.Subjects)
+                .Include(e => e.Registrations).ThenInclude(r => r.Scores)
+                .FirstOrDefaultAsync(e => e.Id == exid && e.SchoolId == sid && !e.IsDeleted);
+            if (exam is null) return NotFound();
+            hasScores = exam.Registrations.Any(r => !r.IsDeleted && r.Scores.Any(sc => !sc.IsDeleted && sc.Score != null));
+            if (exam.Status == AdmissionExamStatus.Finalized)
+                errors.Add("آزمون نهایی‌شده قابل ویرایش ساختاری نیست؛ برای اصلاح نمرات از صفحهٔ ثبت نمرات استفاده کنید.");
+        }
+        if (hasScores && exam is not null)
+        {
+            var postedIds = model.Subjects.Where(s => s.Id is Guid sid2).Select(s => s.Id!.Value).ToHashSet();
+            if (exam.Subjects.Any(s => !s.IsDeleted && !postedIds.Contains(s.Id)))
+                errors.Add("حذف درسِ دارای نمرهٔ ثبت‌شده مجاز نیست (حفظ سوابق).");
+            foreach (var se in model.Subjects.Where(s => s.Id is Guid))
+            {
+                var sub = exam.Subjects.FirstOrDefault(s => s.Id == se.Id!.Value && !s.IsDeleted);
+                if (sub is null) continue;
+                var maxExisting = exam.Registrations.Where(r => !r.IsDeleted)
+                    .SelectMany(r => r.Scores)
+                    .Where(sc => !sc.IsDeleted && sc.SubjectId == sub.Id && sc.Score != null)
+                    .Select(sc => sc.Score!.Value).DefaultIfEmpty(0m).Max();
+                if (se.MaxScore < maxExisting) errors.Add($"حداکثر نمرهٔ «{se.TitleFa}» کمتر از نمرهٔ ثبت‌شدهٔ موجود ({maxExisting:0.##}) است.");
+            }
+        }
+        if (errors.Count > 0)
+        {
+            model.Error = string.Join(" | ", errors);
+            await LoadExamEditorOptionsAsync(sid, model);
+            MarkExamEditorSelections(model);
+            return View(nameof(ExamEditor), model);
+        }
+        if (exam is null) { exam = new AdmissionEntranceExam { SchoolId = sid }; db.AdmissionEntranceExams.Add(exam); }
+        exam.AcademicYearId = model.AcademicYearId ?? Guid.Empty;
+        exam.TitleFa = model.TitleFa.Trim(); exam.TargetGradeLevel = model.TargetGradeLevel;
+        exam.ExamAtUtc = examAtUtc; exam.DurationMinutes = model.DurationMinutes;
+        exam.LocationFa = model.LocationFa; exam.SeatCapacity = model.SeatCapacity;
+        exam.ResponsibleUserId = model.ResponsibleUserId; exam.DescriptionFa = model.DescriptionFa;
+        exam.PolicyStageId = model.PolicyStageId;
+        if (exam.Status is AdmissionExamStatus.Draft or AdmissionExamStatus.Scheduled)
+            exam.Status = examAtUtc is not null ? AdmissionExamStatus.Scheduled : AdmissionExamStatus.Draft;
+        var postedSubjectIds = model.Subjects.Where(s => s.Id is Guid xid).Select(s => s.Id!.Value).ToHashSet();
+        foreach (var se in model.Subjects)
+        {
+            AdmissionExamSubject? sub = null;
+            if (se.Id is Guid sid3) sub = await db.AdmissionExamSubjects.IgnoreQueryFilters().FirstOrDefaultAsync(s => s.Id == sid3 && !s.IsDeleted);
+            if (sub is null) { sub = new AdmissionExamSubject { SchoolId = sid, ExamId = exam.Id }; db.AdmissionExamSubjects.Add(sub); }
+            sub.TitleFa = se.TitleFa.Trim(); sub.MaxScore = se.MaxScore; sub.MinPassScore = se.MinPassScore;
+            sub.Coefficient = se.Coefficient <= 0 ? 1m : se.Coefficient; sub.DecimalPlaces = se.DecimalPlaces;
+            sub.IsRequired = se.IsRequired; sub.OrderNo = se.OrderNo;
+        }
+        if (!hasScores)
+        {
+            var stale = await db.AdmissionExamSubjects.IgnoreQueryFilters()
+                .Where(s => s.ExamId == exam.Id && !s.IsDeleted && !postedSubjectIds.Contains(s.Id)).ToListAsync();
+            foreach (var s in stale) s.IsDeleted = true;
+        }
+        await db.SaveChangesAsync();
+        await calendarSync.SyncAdmissionExamAsync(sid, exam.Id, exam.TitleFa, exam.ExamAtUtc, exam.Status != AdmissionExamStatus.Cancelled);
+        await auditService.LogAsync(nameof(AdmissionEntranceExam), exam.Id.ToString(), AuditAction.Update, summaryFa: $"آزمون ورودی «{exam.TitleFa}» ذخیره شد.");
+        TempData["Success"] = "آزمون ورودی ذخیره شد.";
+        return RedirectToAction(nameof(ExamCandidates), new { id = exam.Id });
+    }
+    /// <summary>مدیریت داوطلبان آزمون ورودی — متقاضیان واجد شرایط + ثبت‌شدگان + ظرفیت (Phase 7.1.4.3 §5).</summary>
+    [HttpGet("Exams/{id:guid}/Candidates")]
+    [HasPermission(Permissions.AdmissionAssessmentView)]
+    public async Task<IActionResult> ExamCandidates(Guid id, int? grade, string? q)
+    {
+        var sid = SchoolId;
+        if (sid == Guid.Empty) return NotFound();
+        var exam = await LoadExamAsync(id);
+        if (exam is null) return NotFound();
+        var model = new ExamCandidatesViewModel
+        {
+            ExamId = exam.Id, ExamTitleFa = exam.TitleFa,
+            GradeFa = exam.TargetGradeLevel is int gl4 ? GradeFa(gl4) : "همهٔ پایه‌ها",
+            ExamDateJalali = exam.ExamAtUtc is DateTime eu3 ? PersianDateHelper.ToJalaliString(PersianDateHelper.UtcToLocal(eu3)) : null,
+            StatusFa = AdmissionAssessmentRules.ToFa(exam.Status), IsFinalized = exam.Status == AdmissionExamStatus.Finalized,
+            IsCancelled = exam.Status == AdmissionExamStatus.Cancelled,
+            SeatCapacity = exam.SeatCapacity ?? 0, SelectedGrade = grade, Search = q,
+        };
+        var regs = exam.Registrations.Where(r => !r.IsDeleted).ToList();
+        model.RegisteredCount = regs.Count;
+        var subs = exam.Subjects.Where(s => !s.IsDeleted).ToList();
+        var reqs = await db.AdmissionRequests.IgnoreQueryFilters().AsNoTracking()
+            .Where(a => a.SchoolId == sid && a.AcademicYearId == exam.AcademicYearId && !a.IsDeleted)
+            .OrderBy(a => a.ApplicantFirstName).ToListAsync();
+        model.Grades = reqs.Select(r => r.DesiredGrade).Where(x => x > 0).Distinct().OrderBy(x => x).ToList();
+        var regByReq = regs.GroupBy(r => r.AdmissionRequestId).ToDictionary(g => g.Key, g => g.First());
+        var rows = new List<ExamCandidateRow>();
+        foreach (var a in reqs)
+        {
+            if (!string.IsNullOrWhiteSpace(q))
+            {
+                var ql2 = q.Trim().ToLower();
+                if (!(a.ApplicantFirstName + " " + a.ApplicantLastName).ToLower().Contains(ql2) && !(a.TrackingCode ?? "").ToLower().Contains(ql2)) continue;
+            }
+            if (grade is int g4 && a.DesiredGrade != g4) continue;
+            var row = new ExamCandidateRow
+            {
+                AdmissionRequestId = a.Id,
+                ApplicantName = a.ApplicantFirstName + " " + a.ApplicantLastName,
+                TrackingCode = string.IsNullOrWhiteSpace(a.TrackingCode) ? "—" : a.TrackingCode,
+                PhotoUrl = string.IsNullOrEmpty(a.PhotoPath) ? null : PhotoUrlFor(DocumentOwnerType.AdmissionRequest, a.Id),
+                Initials = InitialsOf(a.ApplicantFirstName, a.ApplicantLastName),
+                GradeLevel = a.DesiredGrade, GradeFa = GradeFa(a.DesiredGrade),
+            };
+            if (regByReq.TryGetValue(a.Id, out var reg))
+            {
+                row.IsRegistered = true; row.RegistrationId = reg.Id; row.ExamNumber = reg.ExamNumber;
+                row.Attendance = reg.AttendanceStatus;
+                row.AttendanceFa = AdmissionAssessmentRules.ToFa(reg.AttendanceStatus);
+                row.AttendanceClass = reg.AttendanceStatus switch { AdmissionExamAttendance.Present => "status-active", AdmissionExamAttendance.NotMarked => "status-muted", _ => "status-danger" };
+                row.ScoredSubjectCount = reg.Scores.Count(s => !s.IsDeleted && s.Score != null);
+                row.TotalSubjects = subs.Count;
+                row.Eligible = true;
+            }
+            else
+            {
+                if (exam.TargetGradeLevel is int tgl && a.DesiredGrade != tgl)
+                    row.IneligibilityReason = $"پایهٔ متقاضی ({GradeFa(a.DesiredGrade)}) با پایهٔ هدف آزمون ({GradeFa(tgl)}) متفاوت است.";
+                else if (exam.PolicyStageId is Guid exStg)
+                {
+                    var policy = await assessment.ResolvePolicyAsync(sid, a.AcademicYearId, a.DesiredGrade > 0 ? a.DesiredGrade : null, a.ApplicationType);
+                    var policyId = policy?.Id ?? Guid.Empty;
+                    var stgOk = await db.AdmissionAssessmentPolicyStages.IgnoreQueryFilters().AnyAsync(s => s.Id == exStg && s.PolicyId == policyId && !s.IsDeleted);
+                    if (!stgOk) row.IneligibilityReason = "این آزمون به مرحلهٔ سیاست ارزیابی متقاضی تعلق ندارد.";
+                }
+                if (row.IneligibilityReason is null && model.SeatCapacity > 0 && model.RegisteredCount >= model.SeatCapacity)
+                    row.IneligibilityReason = "ظرفیت آزمون تکمیل است.";
+                row.Eligible = row.IneligibilityReason is null;
+            }
+            rows.Add(row);
+        }
+        model.Candidates = rows;
+        var perms = await PermsAsync();
+        model.CanManage = perms.Contains("*") || perms.Contains(Permissions.AdmissionExamManage);
+        model.CanMarkAttendance = model.CanManage || perms.Contains("*") || perms.Contains(Permissions.AdmissionExamScoreEntry);
+        model.CanRemoveScored = perms.Contains("*") || perms.Contains(Permissions.AdmissionExamResultCorrect);
+        model.Error = TempData["Error"] as string;
+        return View(model);
+    }
+    /// <summary>افزودن متقاضی (تکی/گروهی) به آزمون — کنترل تکراری، ظرفیت، مدرسه، سال، پایه و مرحلهٔ سیاست (Phase 7.1.4.3 §5).</summary>
+    [HttpPost("Exams/{id:guid}/Register")]
+    [HasPermission(Permissions.AdmissionExamManage)]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> RegisterExamCandidates(Guid id, Guid[] admissionRequestIds)
+    {
+        var sid = SchoolId;
+        var exam = await db.AdmissionEntranceExams.IgnoreQueryFilters()
+            .Include(e => e.Registrations)
+            .FirstOrDefaultAsync(e => e.Id == id && e.SchoolId == sid && !e.IsDeleted);
+        if (exam is null) return NotFound();
+        if (exam.Status is AdmissionExamStatus.Finalized or AdmissionExamStatus.Cancelled)
+        { TempData["Error"] = "امکان ثبت‌داوطلب در آزمون نهایی‌شده یا لغو‌شده وجود ندارد."; return RedirectToAction(nameof(ExamCandidates), new { id }); }
+        if (admissionRequestIds is null || admissionRequestIds.Length == 0)
+        { TempData["Error"] = "هیچ متقاضی‌ای انتخاب نشده است."; return RedirectToAction(nameof(ExamCandidates), new { id }); }
+        var added = 0; var skipped = new List<string>();
+        var existingReqIds = exam.Registrations.Where(r => !r.IsDeleted).Select(r => r.AdmissionRequestId).ToHashSet();
+        int nextNumber = exam.Registrations.Where(r => !r.IsDeleted).Select(r => int.TryParse(r.ExamNumber, out var n) ? n : 0).DefaultIfEmpty(0).Max() + 1;
+        foreach (var rid in admissionRequestIds.Distinct())
+        {
+            if (existingReqIds.Contains(rid)) { skipped.Add("تکراری"); continue; }
+            var a = await db.AdmissionRequests.IgnoreQueryFilters().AsNoTracking().FirstOrDefaultAsync(x => x.Id == rid && x.SchoolId == sid && !x.IsDeleted);
+            if (a is null) { skipped.Add("خارج از مدرسه"); continue; }
+            if (a.AcademicYearId != exam.AcademicYearId) { skipped.Add("سال تحصیلی متفاوت"); continue; }
+            if (exam.TargetGradeLevel is int tgl && a.DesiredGrade != tgl) { skipped.Add($"پایه متفاوت ({GradeFa(a.DesiredGrade)})"); continue; }
+            if (exam.SeatCapacity is int cap && exam.Registrations.Count(r => !r.IsDeleted) + added >= cap) { skipped.Add("ظرفیت تکمیل"); continue; }
+            if (exam.PolicyStageId is Guid exStg2)
+            {
+                var policy = await assessment.ResolvePolicyAsync(sid, a.AcademicYearId, a.DesiredGrade > 0 ? a.DesiredGrade : null, a.ApplicationType);
+                var policyId2 = policy?.Id ?? Guid.Empty;
+                var stgOk = await db.AdmissionAssessmentPolicyStages.IgnoreQueryFilters().AnyAsync(s => s.Id == exStg2 && s.PolicyId == policyId2 && !s.IsDeleted);
+                if (!stgOk) { skipped.Add("مرحلهٔ سیاست مرتبط نیست"); continue; }
+            }
+            db.AdmissionExamRegistrations.Add(new AdmissionExamRegistration
+            {
+                SchoolId = sid, ExamId = exam.Id, AdmissionRequestId = rid,
+                ExamNumber = nextNumber.ToString("000"), AttendanceStatus = AdmissionExamAttendance.NotMarked,
+            });
+            existingReqIds.Add(rid); added++; nextNumber++;
+        }
+        await db.SaveChangesAsync();
+        await auditService.LogAsync(nameof(AdmissionExamRegistration), exam.Id.ToString(), AuditAction.Create, summaryFa: $"{added} داوطلب به آزمون «{exam.TitleFa}» اضافه شد.");
+        TempData[added > 0 ? "Success" : "Error"] = added > 0 ? $"{added} داوطلب ثبت‌شد." : $"هیچ داوطلبی ثبت نشد ({string.Join("، ", skipped.Distinct())}).";
+        return RedirectToAction(nameof(ExamCandidates), new { id });
+    }
+
+    /// <summary>حذف داوطلب از آزمون — داوطلب دارای نمره فقط با مجوز + دلیل + حفظ سوابق (Phase 7.1.4.3 §5).</summary>
+    [HttpPost("Exams/{id:guid}/Remove")]
+    [HasPermission(Permissions.AdmissionExamManage)]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> RemoveExamCandidate(Guid id, Guid registrationId, string? reason)
+    {
+        var sid = SchoolId;
+        var exam = await db.AdmissionEntranceExams.IgnoreQueryFilters().FirstOrDefaultAsync(e => e.Id == id && e.SchoolId == sid && !e.IsDeleted);
+        if (exam is null) return NotFound();
+        var reg = await db.AdmissionExamRegistrations.IgnoreQueryFilters().Include(r => r.Scores)
+            .FirstOrDefaultAsync(r => r.Id == registrationId && r.ExamId == id && !r.IsDeleted);
+        if (reg is null) return NotFound();
+        var hasScores = reg.Scores.Any(s => !s.IsDeleted && s.Score != null);
+        if (hasScores)
+        {
+            var perms = await PermsAsync();
+            if (!(perms.Contains("*") || perms.Contains(Permissions.AdmissionExamResultCorrect)))
+            { TempData["Error"] = "حذف داوطلب دارای نمره نیازمند مجوز اصلاح نتایج است."; return RedirectToAction(nameof(ExamCandidates), new { id }); }
+            if (string.IsNullOrWhiteSpace(reason))
+            { TempData["Error"] = "برای حذف داوطلب دارای نمره، ثبت دلیل الزامی است."; return RedirectToAction(nameof(ExamCandidates), new { id }); }
+        }
+        reg.IsDeleted = true;
+        if (hasScores) reg.NotesFa = (reg.NotesFa + " | ").TrimStart(' ', '|') + "دلیل حذف: " + reason!.Trim();
+        await db.SaveChangesAsync();
+        await auditService.LogAsync(nameof(AdmissionExamRegistration), reg.Id.ToString(), AuditAction.Update, summaryFa: $"داوطلب آزمون «{exam.TitleFa}» حذف شد.{(hasScores ? " دلیل: " + reason!.Trim() : "")}");
+        TempData["Success"] = "داوطلب از آزمون حذف شد." + (hasScores ? " سوابق نمرات حفظ گردید." : "");
+        return RedirectToAction(nameof(ExamCandidates), new { id });
+    }
+    /// <summary>ثبت/تغییر وضعیت حضور داوطلب — تغییر وضعیت داوطلب دارای نمره نیازمند دلیل + Audit (Phase 7.1.4.3 §6).</summary>
+    [HttpPost("Exams/{id:guid}/Attendance")]
+    [HasPermission(Permissions.AdmissionExamManage)]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> SetExamAttendance(Guid id, Guid registrationId, string attendance, string? reason)
+    {
+        var sid = SchoolId;
+        var exam = await db.AdmissionEntranceExams.IgnoreQueryFilters().FirstOrDefaultAsync(e => e.Id == id && e.SchoolId == sid && !e.IsDeleted);
+        if (exam is null) return NotFound();
+        if (exam.Status == AdmissionExamStatus.Finalized)
+        { TempData["Error"] = "آزمون نهایی شده است؛ تغییر حضور از طریق اصلاح نتایج انجام شود."; return RedirectToAction(nameof(ExamCandidates), new { id }); }
+        var reg = await db.AdmissionExamRegistrations.IgnoreQueryFilters().Include(r => r.Scores)
+            .FirstOrDefaultAsync(r => r.Id == registrationId && r.ExamId == id && !r.IsDeleted);
+        if (reg is null) return NotFound();
+        if (!Enum.TryParse<AdmissionExamAttendance>(attendance, out var att))
+        { TempData["Error"] = "وضعیت حضور نامعتبر است."; return RedirectToAction(nameof(ExamCandidates), new { id }); }
+        var hasScores = reg.Scores.Any(s => !s.IsDeleted && s.Score != null);
+        if (hasScores && reg.AttendanceStatus != att && string.IsNullOrWhiteSpace(reason))
+        { TempData["Error"] = "تغییر وضعیت داوطلب دارای نمره نیازمند ثبت دلیل است."; return RedirectToAction(nameof(ExamCandidates), new { id }); }
+        reg.AttendanceStatus = att;
+        if (hasScores && !string.IsNullOrWhiteSpace(reason)) reg.NotesFa = (reg.NotesFa + " | ").TrimStart(' ', '|') + "تغییر وضعیت: " + reason!.Trim();
+        await db.SaveChangesAsync();
+        await auditService.LogAsync(nameof(AdmissionExamRegistration), reg.Id.ToString(), AuditAction.Update,
+            summaryFa: $"وضعیت حضور داوطلب آزمون «{exam.TitleFa}» به «{AdmissionAssessmentRules.ToFa(att)}» تغییر کرد.{(string.IsNullOrWhiteSpace(reason) ? "" : " دلیل: " + reason.Trim())}");
+        TempData["Success"] = "وضعیت حضور ثبت شد.";
+        return RedirectToAction(nameof(ExamCandidates), new { id });
+    }
+
+    /// <summary>ثبت گروهی حضور (فقط ثبت‌نشده‌ها ← حاضر) با تأیید کاربر؛ پیش‌فرض همه حاضر فرض نمی‌شوند (Phase 7.1.4.3 §6).</summary>
+    [HttpPost("Exams/{id:guid}/MarkAllPresent")]
+    [HasPermission(Permissions.AdmissionExamManage)]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> MarkAllPresentExam(Guid id)
+    {
+        var sid = SchoolId;
+        var exam = await db.AdmissionEntranceExams.IgnoreQueryFilters().FirstOrDefaultAsync(e => e.Id == id && e.SchoolId == sid && !e.IsDeleted);
+        if (exam is null) return NotFound();
+        if (exam.Status == AdmissionExamStatus.Finalized) { TempData["Error"] = "آزمون نهایی شده است."; return RedirectToAction(nameof(ExamCandidates), new { id }); }
+        var regs = await db.AdmissionExamRegistrations.IgnoreQueryFilters()
+            .Where(r => r.ExamId == id && !r.IsDeleted && r.AttendanceStatus == AdmissionExamAttendance.NotMarked).ToListAsync();
+        foreach (var r in regs) r.AttendanceStatus = AdmissionExamAttendance.Present;
+        await db.SaveChangesAsync();
+        await auditService.LogAsync(nameof(AdmissionExamRegistration), id.ToString(), AuditAction.Update, summaryFa: $"{regs.Count} داوطلب آزمون «{exam.TitleFa}» حاضر ثبت شدند (ثبت گروهی).");
+        TempData["Success"] = $"{regs.Count} داوطلب حاضر ثبت شدند.";
+        return RedirectToAction(nameof(ExamCandidates), new { id });
+    }
+    /// <summary>صفحهٔ ثبت گروهی نمرات — جدول پویای تمام‌عرض (Phase 7.1.4.3 §7).</summary>
+    [HttpGet("Exams/{id:guid}/Scores")]
+    [HasPermission(Permissions.AdmissionAssessmentView)]
+    public async Task<IActionResult> ExamScores(Guid id)
+    {
+        var exam = await LoadExamAsync(id);
+        if (exam is null) return NotFound();
+        var model = new ExamScoreGridViewModel
+        {
+            ExamId = exam.Id, ExamTitleFa = exam.TitleFa,
+            GradeFa = exam.TargetGradeLevel is int gl5 ? GradeFa(gl5) : "همهٔ پایه‌ها",
+            ExamDateJalali = exam.ExamAtUtc is DateTime eu4 ? PersianDateHelper.ToJalaliString(PersianDateHelper.UtcToLocal(eu4)) : null,
+            ExamTimeFa = exam.ExamAtUtc is DateTime eu5 ? PersianDateHelper.UtcToLocal(eu5).ToString("HH:mm") : null,
+            StatusFa = AdmissionAssessmentRules.ToFa(exam.Status),
+            IsFinalized = exam.Status == AdmissionExamStatus.Finalized,
+        };
+        var subs = exam.Subjects.Where(s => !s.IsDeleted).OrderBy(s => s.OrderNo).ToList();
+        model.SubjectHeads = subs.Select(s => new ExamSubjectHead { SubjectId = s.Id, TitleFa = s.TitleFa, MaxScore = s.MaxScore, Coefficient = s.Coefficient, DecimalPlaces = s.DecimalPlaces }).ToList();
+        var regs = exam.Registrations.Where(r => !r.IsDeleted).OrderBy(r => r.ExamNumber).ToList();
+        model.CandidateCount = regs.Count;
+        model.PresentCount = regs.Count(r => r.AttendanceStatus == AdmissionExamAttendance.Present);
+        var reqIds = regs.Select(r => r.AdmissionRequestId).ToList();
+        var reqNames = reqIds.Count == 0 ? new Dictionary<Guid, (string N, string T, string P)>() : await db.AdmissionRequests.IgnoreQueryFilters().AsNoTracking()
+            .Where(a => reqIds.Contains(a.Id)).ToDictionaryAsync(a => a.Id, a => (a.ApplicantFirstName + " " + a.ApplicantLastName, a.TrackingCode ?? "—", a.PhotoPath ?? ""));
+        bool locked = model.IsFinalized;
+        int entered = 0, expected = 0;
+        model.Rows = regs.Select(r =>
+        {
+            (string N, string T, string P) nm = reqNames.TryGetValue(r.AdmissionRequestId, out var v) ? v : (N: "—", T: "—", P: "");
+            var row = new ExamScoreRow
+            {
+                RegistrationId = r.Id, ExamNumber = string.IsNullOrWhiteSpace(r.ExamNumber) ? "—" : r.ExamNumber,
+                ApplicantName = nm.N, TrackingCode = nm.T,
+                Attendance = r.AttendanceStatus, AttendanceFa = AdmissionAssessmentRules.ToFa(r.AttendanceStatus),
+                AttendanceClass = r.AttendanceStatus switch { AdmissionExamAttendance.Present => "status-active", AdmissionExamAttendance.NotMarked => "status-muted", _ => "status-danger" },
+            };
+            bool cellLocked = locked || r.AttendanceStatus is AdmissionExamAttendance.Absent or AdmissionExamAttendance.JustifiedAbsent or AdmissionExamAttendance.Withdrawn;
+            decimal wSum = 0m, weighted = 0m; bool complete = subs.Count > 0;
+            foreach (var s in subs)
+            {
+                var sc = r.Scores.FirstOrDefault(x => !x.IsDeleted && x.SubjectId == s.Id);
+                if (r.AttendanceStatus == AdmissionExamAttendance.Present && !locked) { expected++; if (sc?.Score != null) entered++; else complete = false; }
+                row.Cells.Add(new ExamScoreCell { SubjectId = s.Id, SubjectTitleFa = s.TitleFa, MaxScore = s.MaxScore, DecimalPlaces = s.DecimalPlaces, Score = sc?.Score, IsLocked = cellLocked });
+                if (sc?.Score is decimal raw && s.Coefficient > 0) { var norm = AdmissionAssessmentRules.NormalizePercent(raw, s.MaxScore); weighted += norm * s.Coefficient; wSum += s.Coefficient; }
+            }
+            row.TotalPercent = wSum > 0 ? Math.Round(weighted / wSum, 2) : null;
+            row.ResultFa = r.AttendanceStatus != AdmissionExamAttendance.Present ? "غایب/بدون نمره" : (complete ? "تکمیل شده" : "ناقص");
+            row.ResultClass = r.AttendanceStatus != AdmissionExamAttendance.Present ? "status-muted" : (complete ? "status-active" : "status-warning");
+            return row;
+        }).ToList();
+        model.EnteredScoreCount = entered;
+        model.MissingScoreCount = Math.Max(0, expected - entered);
+        model.ProgressPercent = expected > 0 ? Math.Round(entered * 100m / expected, 1) : 0m;
+        var perms = await PermsAsync();
+        model.CanEnter = (perms.Contains("*") || perms.Contains(Permissions.AdmissionExamScoreEntry)) && !locked;
+        model.CanApprove = perms.Contains("*") || perms.Contains(Permissions.AdmissionExamResultApprove);
+        model.CanCorrect = (perms.Contains("*") || perms.Contains(Permissions.AdmissionExamResultCorrect)) && locked;
+        return View(model);
+    }
+    /// <summary>
+    /// ذخیرهٔ گروهی نمرات (فقط سلول‌های تغییر یافته) با اعتبارسنجی محدوده و کنترل تداخل ویرایش هم‌زمان (Phase 7.1.4.3 §10).
+    /// پس از نهایی‌سازی، ذخیره فقط از طریق اصلاح کنترل‌شده (مجوز + دلیل) و محاسبهٔ مجدد امتیاز مرتبط انجام می‌شود.
+    /// </summary>
+    [HttpPost("Exams/{id:guid}/Scores/Save")]
+    [HasPermission(Permissions.AdmissionAssessmentView)]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> SaveExamScores(Guid id, Guid[] registrationIds, Guid[] subjectIds, string[] scores, string[] originals, bool correctFinal, string? correctionReason)
+    {
+        var sid = SchoolId;
+        var exam = await db.AdmissionEntranceExams.IgnoreQueryFilters()
+            .Include(e => e.Subjects).Include(e => e.Registrations).ThenInclude(r => r.Scores)
+            .FirstOrDefaultAsync(e => e.Id == id && e.SchoolId == sid && !e.IsDeleted);
+        if (exam is null) return NotFound();
+        var uid = UserId() ?? Guid.Empty;
+        var perms = await PermsAsync();
+        bool canCorrect = perms.Contains("*") || perms.Contains(Permissions.AdmissionExamResultCorrect);
+        if (exam.Status == AdmissionExamStatus.Finalized)
+        {
+            if (!correctFinal || !canCorrect || string.IsNullOrWhiteSpace(correctionReason))
+                return Json(new { ok = false, message = "نتایج نهایی قفل است؛ اصلاح نیازمند مجوز و ثبت دلیل است." });
+        }
+        else if (!(perms.Contains("*") || perms.Contains(Permissions.AdmissionExamScoreEntry)))
+            return Json(new { ok = false, message = "مجوز ورود نمره را ندارید." });
+        var subjById = exam.Subjects.Where(s => !s.IsDeleted).ToDictionary(s => s.Id, s => s);
+        var regById = exam.Registrations.Where(r => !r.IsDeleted).ToDictionary(r => r.Id, r => r);
+        int saved = 0; var errors = new List<string>();
+        if (registrationIds is not null)
+            for (int i = 0; i < registrationIds.Length; i++)
+            {
+                if (i >= subjectIds.Length || !regById.TryGetValue(registrationIds[i], out var reg) || !subjById.TryGetValue(subjectIds[i], out var subj))
+                { errors.Add("ردیف یا درس نامعتبر."); continue; }
+                if (reg.AttendanceStatus is AdmissionExamAttendance.Absent or AdmissionExamAttendance.JustifiedAbsent or AdmissionExamAttendance.Withdrawn)
+                { errors.Add($"سلول داوطلب {reg.ExamNumber} (غایب/بدون نمره) غیرفعال است."); continue; }
+                var rawStr = i < scores.Length ? (scores[i] ?? "").Trim() : "";
+                var origStr = i < originals.Length ? (originals[i] ?? "").Trim() : "";
+                var current = reg.Scores.FirstOrDefault(s => !s.IsDeleted && s.SubjectId == subj.Id);
+                var currentStr = current?.Score?.ToString("0.####") ?? "";
+                if (currentStr != origStr) { errors.Add($"تداخل ویرایش هم‌زمان در سلول {reg.ExamNumber}/{subj.TitleFa} (مقدار ذخیره‌شده تغییر کرده است)."); continue; }
+                if (rawStr == "")
+                {
+                    if (current is not null && current.Score is not null) { current.Score = null; saved++; }
+                    continue;
+                }
+                if (!decimal.TryParse(rawStr, out var val)) { errors.Add($"مقدار غیرعددی در {reg.ExamNumber}/{subj.TitleFa}."); continue; }
+                if (val < 0 || val > subj.MaxScore) { errors.Add($"نمرهٔ {reg.ExamNumber}/{subj.TitleFa} باید بین ۰ و {subj.MaxScore:0.##} باشد."); continue; }
+                var decStr = val.ToString("0.####");
+                if (decStr.Contains('.') && decStr.Split('.')[1].Length > subj.DecimalPlaces) { errors.Add($"نمرهٔ {reg.ExamNumber}/{subj.TitleFa} بیش از {subj.DecimalPlaces} رقم اعشار دارد."); continue; }
+                if (current is null) { current = new AdmissionExamScore { SchoolId = sid, RegistrationId = reg.Id, SubjectId = subj.Id }; db.AdmissionExamScores.Add(current); }
+                if (current.Score != val && exam.Status == AdmissionExamStatus.Finalized)
+                    await auditService.LogAsync(nameof(AdmissionExamScore), current.Id == Guid.Empty ? reg.Id.ToString() : current.Id.ToString(), AuditAction.Update,
+                        summaryFa: $"اصلاح نمرهٔ داوطلب {reg.ExamNumber} در {subj.TitleFa}: از {current.Score?.ToString("0.####") ?? "ثبت‌نشده"} به {val:0.####}. دلیل: {correctionReason!.Trim()}");
+                current.Score = val; saved++;
+            }
+        if (errors.Count > 0 && saved == 0)
+            return Json(new { ok = false, message = string.Join(" | ", errors.Distinct().Take(3)) });
+        if (saved > 0 && exam.Status is AdmissionExamStatus.Draft or AdmissionExamStatus.Scheduled)
+            exam.Status = AdmissionExamStatus.ResultsEntered;
+        await db.SaveChangesAsync();
+        if (correctFinal && exam.Status == AdmissionExamStatus.Finalized)
+        {
+            await assessment.FinalizeExamAsync(exam.Id, uid);
+            await auditService.LogAsync(nameof(AdmissionEntranceExam), exam.Id.ToString(), AuditAction.Update, summaryFa: $"امتیاز ارزیابی مرتبط آزمون «{exam.TitleFa}» پس از اصلاح نمرات مجدداً محاسبه شد. دلیل: {correctionReason!.Trim()}");
+        }
+        return Json(new { ok = true, saved, message = $"{saved} نمره ذخیره شد." + (errors.Count > 0 ? $" ({errors.Distinct().Count()} مورد نامعتبر رد شد: {string.Join("، ", errors.Distinct().Take(2))})" : "") });
+    }
+    /// <summary>تأیید نهایی نتایج آزمون — محاسبهٔ امتیاز مرحله و قفل نمرات (Phase 7.1.4.3 §12).</summary>
+    [HttpPost("Exams/{id:guid}/Finalize")]
+    [HasPermission(Permissions.AdmissionExamResultApprove)]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> FinalizeExamResults(Guid id)
+    {
+        var sid = SchoolId;
+        var exam = await db.AdmissionEntranceExams.IgnoreQueryFilters().FirstOrDefaultAsync(e => e.Id == id && e.SchoolId == sid && !e.IsDeleted);
+        if (exam is null) return NotFound();
+        if (exam.Status == AdmissionExamStatus.Finalized) { TempData["Error"] = "نتایج قبلاً نهایی شده است."; return RedirectToAction(nameof(ExamScores), new { id }); }
+        if (exam.Status == AdmissionExamStatus.Cancelled) { TempData["Error"] = "آزمون لغو شده است."; return RedirectToAction(nameof(ExamScores), new { id }); }
+        await assessment.FinalizeExamAsync(exam.Id, UserId() ?? Guid.Empty);
+        await auditService.LogAsync(nameof(AdmissionEntranceExam), exam.Id.ToString(), AuditAction.Update, summaryFa: $"نتایج آزمون «{exam.TitleFa}» نهایی و قفل شد.");
+        TempData["Success"] = "نتایج آزمون نهایی و قفل شد.";
+        return RedirectToAction(nameof(ExamScores), new { id });
+    }
+
+    /// <summary>لغو آزمون با دلیل + لغو رویداد تقویم (Phase 7.1.4.3 §3).</summary>
+    [HttpPost("Exams/{id:guid}/Cancel")]
+    [HasPermission(Permissions.AdmissionExamManage)]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> CancelExam(Guid id, string? reason)
+    {
+        var sid = SchoolId;
+        var exam = await db.AdmissionEntranceExams.IgnoreQueryFilters().FirstOrDefaultAsync(e => e.Id == id && e.SchoolId == sid && !e.IsDeleted);
+        if (exam is null) return NotFound();
+        if (string.IsNullOrWhiteSpace(reason)) { TempData["Error"] = "ثبت دلیل لغو آزمون الزامی است."; return RedirectToAction(nameof(Exams)); }
+        if (exam.Status == AdmissionExamStatus.Finalized) { TempData["Error"] = "آزمون نهایی‌شده قابل لغو نیست."; return RedirectToAction(nameof(Exams)); }
+        exam.Status = AdmissionExamStatus.Cancelled;
+        await db.SaveChangesAsync();
+        await calendarSync.SyncAdmissionExamAsync(sid, exam.Id, exam.TitleFa, null, false);
+        await auditService.LogAsync(nameof(AdmissionEntranceExam), exam.Id.ToString(), AuditAction.Update, summaryFa: $"آزمون «{exam.TitleFa}» لغو شد. دلیل: {reason.Trim()}");
+        TempData["Success"] = "آزمون لغو شد و رویداد تقویم اصلاح گردید.";
+        return RedirectToAction(nameof(Exams));
     }
 }

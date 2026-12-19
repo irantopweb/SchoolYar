@@ -1,0 +1,178 @@
+@model EntranceExamEditorViewModel
+@{
+    ViewData["Title"] = Model.ExamId is null ? "تعریف آزمون ورودی" : "ویرایش آزمون ورودی";
+}
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+    <h4 class="mb-0 fw-bold">@(Model.ExamId is null ? "تعریف آزمون ورودی جدید" : "ویرایش آزمون ورودی")</h4>
+    <a asp-action="Exams" class="btn btn-sm btn-outline-secondary"><i class="bi bi-arrow-right"></i> بازگشت به فهرست آزمون‌ها</a>
+</div>
+@if (!string.IsNullOrWhiteSpace(Model.Error))
+{
+    <div class="alert alert-danger py-2 small">@Model.Error</div>
+}
+<form method="post" asp-action="SaveExam" id="examForm">
+    @Html.AntiForgeryToken()
+    <input type="hidden" name="ExamId" value="@Model.ExamId" />
+    <div class="card-sy p-3 mb-3">
+        <div class="row g-3">
+            <div class="col-md-6">
+                <label class="form-label">عنوان آزمون <span class="text-danger">*</span></label>
+                <input type="text" name="TitleFa" value="@Model.TitleFa" class="form-control" required maxlength="200" />
+            </div>
+            <div class="col-md-3">
+                <label class="form-label">سال تحصیلی <span class="text-danger">*</span></label>
+                <select name="AcademicYearId" asp-items="Model.YearOptions" class="form-select" required></select>
+            </div>
+            <div class="col-md-3">
+                <label class="form-label">پایه هدف</label>
+                <select name="TargetGradeLevel" class="form-select">
+                    <option value="">همهٔ پایه‌ها</option>
+                    @foreach (var g in Model.GradeOptions) { <option value="@g.Value" selected="@g.Selected">پایه @g.Text</option> }
+                </select>
+            </div>
+            <div class="col-md-6">
+                <label class="form-label">مرحلهٔ آزمون مرتبط (سیاست ارزیابی)</label>
+                <select name="PolicyStageId" class="form-select">
+                    <option value="">— انتخاب نشده —</option>
+                    @foreach (var s in Model.ExamStageOptions) { <option value="@s.Value" selected="@s.Selected">@s.Text</option> }
+                </select>
+                <div class="form-text">مرحلهٔ آزمون به سیاست ارزیابی متقاضیان مرتبط استفاده می‌شود.</div>
+            </div>
+            <div class="col-md-3">
+                <label class="form-label">تاریخ (شمسی)</label>
+                <input type="text" name="DateJalali" value="@Model.DateJalali" class="form-control pdatepicker" placeholder="1405/10/10" />
+            </div>
+            <div class="col-md-3">
+                <label class="form-label">ساعت شروع</label>
+                <input type="time" name="StartTime" value="@Model.StartTime" class="form-control" id="startTime" />
+            </div>
+            <div class="col-md-3">
+                <label class="form-label">مدت آزمون (دقیقه)</label>
+                <div class="input-group input-group-sm">
+                    <select id="durPreset" class="form-select flex-grow-0" style="max-width:110px">
+                        <option value="">…</option><option value="60">۱ ساعت</option><option value="90">۱.۵ ساعت</option><option value="120">۲ ساعت</option><option value="180">۳ ساعت</option>
+                    </select>
+                    <input type="number" name="DurationMinutes" id="durationMinutes" value="@Model.DurationMinutes" min="5" max="600" class="form-control" />
+                </div>
+            </div>
+            <div class="col-md-3">
+                <label class="form-label">ساعت پایان (محاسبه)</label>
+                <input type="text" id="endTime" class="form-control" readonly value="" />
+            </div>
+            <div class="col-md-4">
+                <label class="form-label">محل برگزاری</label>
+                <input type="text" name="LocationFa" value="@Model.LocationFa" class="form-control" maxlength="200" />
+            </div>
+            <div class="col-md-4">
+                <label class="form-label">ظرفیت</label>
+                <input type="number" name="SeatCapacity" value="@Model.SeatCapacity" min="1" class="form-control" />
+            </div>
+            <div class="col-md-4">
+                <label class="form-label">مسئول آزمون</label>
+                <select name="ResponsibleUserId" class="form-select">
+                    <option value="">—</option>
+                    @foreach (var u in Model.UserOptions) { <option value="@u.Value" selected="@u.Selected">@u.Text</option> }
+                </select>
+            </div>
+            <div class="col-12">
+                <label class="form-label">توضیحات</label>
+                <textarea name="DescriptionFa" class="form-control" rows="2">@Model.DescriptionFa</textarea>
+            </div>
+            @if (Model.ExamId is not null)
+            {
+                <div class="col-12"><span class="status-badge status-muted">وضعیت فعلی: @Model.StatusFa</span></div>
+            }
+        </div>
+    </div>
+    <div class="card-sy p-3 mb-3">
+        <div class="d-flex justify-content-between align-items-center mb-2">
+            <h6 class="mb-0 fw-bold">دروس آزمون</h6>
+            <button type="button" class="btn btn-sm btn-outline-primary" id="btnAddSubject"><i class="bi bi-plus-lg"></i> افزودن درس</button>
+        </div>
+        <div class="table-responsive">
+            <table class="table-sy align-middle" id="subjectsTable">
+                <thead>
+                    <tr><th style="width:30px">#</th><th>عنوان درس</th><th>حداکثر نمره</th><th>حداقل قبولی</th><th>ضریب</th><th>اعشار</th><th>الزامی</th><th style="width:40px"></th></tr>
+                </thead>
+                <tbody id="subjectsBody">
+                @for (var i = 0; i < Model.Subjects.Count; i++)
+                {
+                    var s = Model.Subjects[i];
+                    <tr data-field="Subjects" data-index="@i">
+                        <td class="row-num text-muted">@(i + 1)</td>
+                        <td>
+                            <input type="hidden" name="Subjects[@i].Id" value="@s.Id" />
+                            <input type="hidden" name="Subjects[@i].OrderNo" value="@s.OrderNo" />
+                            <input type="text" name="Subjects[@i].TitleFa" value="@s.TitleFa" class="form-control form-control-sm" required maxlength="100" placeholder="عنوان درس" />
+                        </td>
+                        <td><input type="number" name="Subjects[@i].MaxScore" value="@s.MaxScore.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture)" min="0.01" step="0.01" class="form-control form-control-sm" required style="width:95px" /></td>
+                        <td><input type="number" name="Subjects[@i].MinPassScore" value="@s.MinPassScore?.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture)" min="0" step="0.01" class="form-control form-control-sm" style="width:95px" /></td>
+                        <td><input type="number" name="Subjects[@i].Coefficient" value="@s.Coefficient.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture)" min="0.1" step="0.1" class="form-control form-control-sm" required style="width:80px" /></td>
+                        <td><input type="number" name="Subjects[@i].DecimalPlaces" value="@s.DecimalPlaces" min="0" max="4" class="form-control form-control-sm" style="width:70px" /></td>
+                        <td class="text-center"><input type="checkbox" name="Subjects[@i].IsRequired" value="true" @(s.IsRequired ? "checked" : "") class="form-check-input" /></td>
+                        <td><button type="button" class="btn btn-sm btn-outline-danger btn-del-subject"><i class="bi bi-trash"></i></button></td>
+                    </tr>
+                }
+                </tbody>
+            </table>
+        </div>
+        <div class="form-text">حداکثر نمره باید مثبت، ضریب معتبر و حداقل نمرهٔ قبولی نباید بیشتر از حداکثر نمره باشد. در صورت وجود نمرهٔ ثبت‌شده، حذف درس مجاز نیست.</div>
+    </div>
+    <div class="d-flex gap-2">
+        <button type="submit" class="btn btn-primary"><i class="bi bi-check-lg"></i> ذخیرهٔ آزمون</button>
+        <a asp-action="Exams" class="btn btn-outline-secondary">انصراف</a>
+    </div>
+</form>
+@section Scripts {
+<script>
+(function () {
+    var body = document.getElementById('subjectsBody');
+    if (!body) return;
+    function reindex() {
+        var rows = body.querySelectorAll('tr[data-field="Subjects"]');
+        rows.forEach(function (row, i) {
+            row.setAttribute('data-index', i);
+            var num = row.querySelector('.row-num'); if (num) num.textContent = i + 1;
+            row.querySelectorAll('input[name]').forEach(function (c) {
+                if (c.name) c.name = c.name.replace(/Subjects\[\d+\]/, 'Subjects[' + i + ']');
+            });
+        });
+    }
+    document.getElementById('btnAddSubject').addEventListener('click', function () {
+        var i = body.querySelectorAll('tr[data-field="Subjects"]').length;
+        var tr = document.createElement('tr');
+        tr.setAttribute('data-field', 'Subjects'); tr.setAttribute('data-index', i);
+        tr.innerHTML = '<td class="row-num text-muted">' + (i + 1) + '</td>' +
+            '<td><input type="hidden" name="Subjects[' + i + '].Id" value="" /><input type="hidden" name="Subjects[' + i + '].OrderNo" value="' + (i + 1) + '" />' +
+            '<input type="text" name="Subjects[' + i + '].TitleFa" class="form-control form-control-sm" required maxlength="100" placeholder="عنوان درس" /></td>' +
+            '<td><input type="number" name="Subjects[' + i + '].MaxScore" value="20" min="0.01" step="0.01" class="form-control form-control-sm" required style="width:95px" /></td>' +
+            '<td><input type="number" name="Subjects[' + i + '].MinPassScore" min="0" step="0.01" class="form-control form-control-sm" style="width:95px" /></td>' +
+            '<td><input type="number" name="Subjects[' + i + '].Coefficient" value="1" min="0.1" step="0.1" class="form-control form-control-sm" required style="width:80px" /></td>' +
+            '<td><input type="number" name="Subjects[' + i + '].DecimalPlaces" value="2" min="0" max="4" class="form-control form-control-sm" style="width:70px" /></td>' +
+            '<td class="text-center"><input type="checkbox" name="Subjects[' + i + '].IsRequired" value="true" checked class="form-check-input" /></td>' +
+            '<td><button type="button" class="btn btn-sm btn-outline-danger btn-del-subject"><i class="bi bi-trash"></i></button></td>';
+        body.appendChild(tr);
+    });
+    body.addEventListener('click', function (e) {
+        var btn = e.target.closest('.btn-del-subject'); if (!btn) return;
+        var row = btn.closest('tr'); if (row) { row.remove(); reindex(); }
+    });
+    var st = document.getElementById('startTime'), dur = document.getElementById('durationMinutes'), et = document.getElementById('endTime');
+    function calcEnd() {
+        if (!st || !st.value) { if (et) et.value = ''; return; }
+        var parts = st.value.split(':'); var mins = parseInt(dur && dur.value ? dur.value : '0', 10);
+        if (isNaN(mins)) { if (et) et.value = ''; return; }
+        var total = parseInt(parts[0], 10) * 60 + parseInt(parts[1], 10) + mins;
+        var h = Math.floor(total / 60) % 24, m = total % 60;
+        if (et) et.value = (h < 10 ? '0' : '') + h + ':' + (m < 10 ? '0' : '') + m;
+    }
+    if (st) st.addEventListener('change', calcEnd);
+    if (dur) dur.addEventListener('input', calcEnd);
+    calcEnd();
+    var preset = document.getElementById('durPreset');
+    if (preset) preset.addEventListener('change', function () { if (preset.value) { dur.value = preset.value; calcEnd(); } });
+    var form = document.getElementById('examForm');
+    if (form) form.addEventListener('submit', function () { reindex(); });
+})();
+</script>
+}

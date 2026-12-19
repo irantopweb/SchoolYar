@@ -209,19 +209,23 @@ public sealed class AdmissionAssessmentService(SchoolYarDbContext db) : IAdmissi
             var stage = await db.AdmissionAssessmentPolicyStages.IgnoreQueryFilters().FirstOrDefaultAsync(s => s.Id == stageId && !s.IsDeleted);
             if (stage is not null)
             {
-                var subjects = exam.Subjects.Where(s => !s.IsDeleted).ToList();
+                var subjects = exam.Subjects.Where(s => !s.IsDeleted).OrderBy(s => s.OrderNo).ToList();
                 foreach (var reg in exam.Registrations.Where(r => !r.IsDeleted && r.AttendanceStatus == AdmissionExamAttendance.Present))
                 {
+                    // وزن‌دهی داخلی آزمون صرفاً با ضریب درس است (وزن مرحله در سیاست، مفهومی مستقل — اعمال دوگانه ممنوع)
                     decimal wSum = 0m, total = 0m;
+                    bool missingRequired = false;
                     foreach (var subj in subjects)
                     {
                         var sc = reg.Scores.FirstOrDefault(s => !s.IsDeleted && s.SubjectId == subj.Id);
+                        if (subj.IsRequired && sc?.Score is not decimal _) missingRequired = true;
                         if (sc?.Score is not decimal raw) continue;
                         var norm = AdmissionAssessmentRules.NormalizePercent(raw, subj.MaxScore);
-                        var effW = (subj.Weight > 0m ? subj.Weight : 1m) * (subj.Coefficient > 0m ? subj.Coefficient : 1m);
+                        var effW = subj.Coefficient > 0m ? subj.Coefficient : 1m;
                         total += norm * effW; wSum += effW;
                     }
-                    if (wSum <= 0m) continue;
+                    // نمرهٔ درس الزامی ثبت‌نشده ⇒ نتیجهٔ قطعی این داوطلب محاسبه نمی‌شود (ثبت‌نشده ≠ صفر)
+                    if (missingRequired || wSum <= 0m) continue;
                     var rawScore = Math.Round((total / wSum) / 100m * stage.MaxScore, 2);
                     await UpsertStageResultAsync(exam.SchoolId, reg.AdmissionRequestId, stageId, rawScore, "آزمون ورودی", actorUserId);
                 }

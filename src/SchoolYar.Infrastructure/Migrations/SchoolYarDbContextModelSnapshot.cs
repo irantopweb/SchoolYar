@@ -682,6 +682,9 @@ namespace SchoolYar.Infrastructure.Migrations
                     b.Property<Guid>("ExamId")
                         .HasColumnType("uniqueidentifier");
 
+                    b.Property<string>("ExamNumber")
+                        .HasColumnType("nvarchar(max)");
+
                     b.Property<bool>("IsDeleted")
                         .HasColumnType("bit");
 
@@ -787,6 +790,9 @@ namespace SchoolYar.Infrastructure.Migrations
 
                     b.Property<Guid?>("CreatedBy")
                         .HasColumnType("uniqueidentifier");
+
+                    b.Property<byte>("DecimalPlaces")
+                        .HasColumnType("tinyint");
 
                     b.Property<DateTime?>("DeletedAt")
                         .HasColumnType("datetime2");

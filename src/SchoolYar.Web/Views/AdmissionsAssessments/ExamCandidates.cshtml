@@ -1,0 +1,165 @@
+@model ExamCandidatesViewModel
+@{
+    ViewData["Title"] = "مدیریت داوطلبان آزمون";
+}
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+    <div>
+        <h4 class="mb-1 fw-bold"><i class="bi bi-people"></i> مدیریت داوطلبان آزمون</h4>
+        <div class="text-muted small">@Model.ExamTitleFa — پایه @Model.GradeFa — @(Model.ExamDateJalali ?? "بدون تاریخ") — <span class="status-badge status-muted">@Model.StatusFa</span></div>
+    </div>
+    <div class="d-flex gap-2">
+        <a asp-action="Exams" class="btn btn-sm btn-outline-secondary"><i class="bi bi-arrow-right"></i> فهرست آزمون‌ها</a>
+        <a asp-action="ExamScores" asp-route-id="@Model.ExamId" class="btn btn-sm btn-outline-primary"><i class="bi bi-table"></i> ثبت نمرات</a>
+    </div>
+</div>
+@if (!string.IsNullOrWhiteSpace(Model.Error)) { <div class="alert alert-danger py-2 small">@Model.Error</div> }
+<div class="card-sy p-3 mb-3 d-flex flex-wrap gap-3 align-items-center">
+    <span>ظرفیت: <strong>@(Model.SeatCapacity > 0 ? Model.SeatCapacity.ToString() : "نامحدود")</strong></span>
+    <span>ثبت‌نام‌شده: <strong>@Model.RegisteredCount</strong></span>
+    <span>باقی‌مانده: <strong>@(Model.SeatCapacity > 0 ? Math.Max(0, Model.SeatCapacity - Model.RegisteredCount).ToString() : "—")</strong></span>
+    @if (Model.CanMarkAttendance && !Model.IsFinalized && !Model.IsCancelled)
+    {
+        <form method="post" asp-action="MarkAllPresentExam" asp-route-id="@Model.ExamId" onsubmit="return confirm('همهٔ داوطلبانِ ثبت‌نشده «حاضر» علامت بزنند؟');" class="ms-auto">
+            @Html.AntiForgeryToken()
+            <button type="submit" class="btn btn-sm btn-outline-success"><i class="bi bi-check2-all"></i> ثبت گروهی حضور</button>
+        </form>
+    }
+</div>
+
+<form method="get" asp-action="ExamCandidates" asp-route-id="@Model.ExamId" class="card-sy p-3 mb-3">
+    <div class="row g-2 align-items-end">
+        <div class="col-md-4">
+            <label class="form-label small mb-1">جست‌وجو (نام/کد رهگیری)</label>
+            <input type="search" name="q" value="@Model.Search" class="form-control form-control-sm" />
+        </div>
+        <div class="col-md-3">
+            <label class="form-label small mb-1">پایه</label>
+            <select name="grade" class="form-select form-select-sm">
+                <option value="">همه</option>
+                @foreach (var g in Model.Grades) { <option value="@g" selected="@(Model.SelectedGrade == g)">پایه @g</option> }
+            </select>
+        </div>
+        <div class="col-md-3 d-flex align-items-end">
+            <button type="submit" class="btn btn-sm btn-primary w-100"><i class="bi bi-funnel"></i> اعمال</button>
+        </div>
+    </div>
+</form>
+
+@if (Model.CanManage && !Model.IsFinalized && !Model.IsCancelled)
+{
+    var eligible = Model.Candidates.Where(c => !c.IsRegistered).ToList();
+    <form method="post" asp-action="RegisterExamCandidates" asp-route-id="@Model.ExamId" id="registerForm">
+        @Html.AntiForgeryToken()
+        <div class="card-sy p-3 mb-3">
+            <div class="d-flex justify-content-between align-items-center mb-2">
+                <h6 class="mb-0 fw-bold">افزودن داوطلب (متقاضیان واجد شرایط)</h6>
+                <button type="submit" class="btn btn-sm btn-primary" onclick="return confirmAdd();"><i class="bi bi-plus-lg"></i> افزودن به آزمون</button>
+            </div>
+            @if (eligible.Count == 0)
+            {
+                <p class="text-muted small mb-0">متقاضی واجد شرایطی برای افزودن وجود ندارد (همه ثبت‌نام شده‌اند یا فیلترها سازگار نیستند).</p>
+            }
+            else
+            {
+                <div class="table-responsive" style="max-height:340px;overflow-y:auto;">
+                    <table class="table-sy align-middle">
+                        <thead><tr><th style="width:30px"></th><th>نام</th><th>کد رهگیری</th><th>پایه</th><th>وضعیت</th></tr></thead>
+                        <tbody>
+                        @foreach (var c in eligible)
+                        {
+                            <tr class="@(c.Eligible ? "" : "table-secondary")">
+                                <td><input type="checkbox" name="admissionRequestIds" value="@c.AdmissionRequestId" class="form-check-input" @(c.Eligible ? "" : "disabled") /></td>
+                                <td>@c.ApplicantName</td>
+                                <td class="small">@(c.TrackingCode)</td>
+                                <td class="small">@c.GradeFa</td>
+                                <td class="small">@(c.Eligible ? " واجد شرایط" : c.IneligibilityReason)</td>
+                            </tr>
+                        }
+                        </tbody>
+                    </table>
+                </div>
+            }
+        </div>
+    </form>
+}
+<div class="card-sy p-3">
+    <h6 class="fw-bold mb-2">داوطلبان ثبت‌نام‌شده (@Model.RegisteredCount)</h6>
+    @if (Model.RegisteredCount == 0)
+    {
+        <p class="text-muted small mb-0">هنوز داوطلبی ثبت نشده است.</p>
+    }
+    else
+    {
+        <div class="table-responsive">
+            <table class="table-sy align-middle">
+                <thead><tr><th>شماره داوطلبی</th><th>نام</th><th>کد رهگیری</th><th>پایه</th><th>حضور</th><th>نمرات</th><th>عملیات</th></tr></thead>
+                <tbody>
+                @foreach (var c in Model.Candidates.Where(x => x.IsRegistered))
+                {
+                    <tr>
+                        <td class="fw-semibold">@(c.ExamNumber ?? "—")</td>
+                        <td>@c.ApplicantName</td>
+                        <td class="small">@(c.TrackingCode)</td>
+                        <td class="small">@c.GradeFa</td>
+                        <td>
+                            @if (Model.CanMarkAttendance && !Model.IsFinalized && c.RegistrationId is Guid regId)
+                            {
+                                <form method="post" asp-action="SetExamAttendance" asp-route-id="@Model.ExamId" class="d-flex gap-1" onsubmit="return checkAtt(this, @(c.ScoredSubjectCount > 0 ? "true" : "false"));">
+                                    @Html.AntiForgeryToken()
+                                    <input type="hidden" name="registrationId" value="@regId" />
+                                    <select name="attendance" class="form-select form-select-sm" style="max-width:130px">
+                                        <option value="NotMarked" selected="@((int)c.Attendance == 0)">ثبت نشده</option>
+                                        <option value="Present" selected="@((int)c.Attendance == 1)">حاضر</option>
+                                        <option value="Absent" selected="@((int)c.Attendance == 2)">غایب</option>
+                                        <option value="JustifiedAbsent" selected="@((int)c.Attendance == 3)">غیبت موجه</option>
+                                        <option value="Withdrawn" selected="@((int)c.Attendance == 4)">انصراف</option>
+                                    </select>
+                                    <button type="submit" class="btn btn-sm btn-outline-primary" title="ثبت حضور"><i class="bi bi-check-lg"></i></button>
+                                </form>
+                            }
+                            else { <span class="status-badge @c.AttendanceClass">@c.AttendanceFa</span> }
+                        </td>
+                        <td class="small">@c.ScoredSubjectCount / @c.TotalSubjects</td>
+                        <td>
+                            @if (Model.CanManage && c.RegistrationId is Guid regId2 && !Model.IsFinalized)
+                            {
+                                <form method="post" asp-action="RemoveExamCandidate" asp-route-id="@Model.ExamId" onsubmit="return delCand(this, @(c.ScoredSubjectCount > 0 ? "true" : "false"));" class="d-inline">
+                                    @Html.AntiForgeryToken()
+                                    <input type="hidden" name="registrationId" value="@regId2" />
+                                    <input type="hidden" name="reason" value="" />
+                                    <button type="submit" class="btn btn-sm btn-outline-danger" title="حذف"><i class="bi bi-trash"></i></button>
+                                </form>
+                            }
+                        </td>
+                    </tr>
+                }
+                </tbody>
+            </table>
+        </div>
+    }
+</div>
+<script>
+function confirmAdd() {
+    var n = document.querySelectorAll('#registerForm input[name="admissionRequestIds"]:checked').length;
+    if (n === 0) { alert('هیچ متقاضی‌ای انتخاب نشده است.'); return false; }
+    return confirm(n + ' متقاضی به آزمون اضافه شوند؟');
+}
+function checkAtt(form, hasScores) {
+    if (hasScores) {
+        var r = prompt('این داوطلب نمرهٔ ثبت‌شده دارد. دلیل تغییر وضعیت:');
+        if (r === null) return false;
+        if (!r.trim()) { alert('ثبت دلیل الزامی است.'); return false; }
+        var inp = document.createElement('input'); inp.type = 'hidden'; inp.name = 'reason'; inp.value = r; form.appendChild(inp);
+    }
+    return true;
+}
+function delCand(form, hasScores) {
+    if (hasScores) {
+        var r = prompt('این داوطلب نمرهٔ ثبت‌شده دارد. حذف نیازمند مجوز و دلیل است. دلیل:');
+        if (r === null) return false;
+        if (!r.trim()) { alert('ثبت دلیل الزامی است.'); return false; }
+        form.querySelector('input[name="reason"]').value = r;
+    } else if (!confirm('این داوطلب از آزمون حذف شود؟')) return false;
+    return true;
+}
+</script>

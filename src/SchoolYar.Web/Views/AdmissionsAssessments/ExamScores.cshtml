@@ -1,0 +1,375 @@
+@model ExamScoreGridViewModel
+@{
+    ViewData["Title"] = "ثبت گروهی نمرات";
+}
+<style>
+.score-grid{border-collapse:separate;border-spacing:0;font-size:.85rem;width:100%;}
+.grid-head th{position:sticky;top:0;z-index:5;background:#f8f9fa;}
+.score-grid .sticky-col{position:sticky;z-index:3;background:#fff;}
+.grid-head .sticky-col{z-index:6;background:#f8f9fa;}
+.score-grid .c1{right:0;min-width:44px;}.score-grid .c2{right:44px;min-width:88px;}.score-grid .c3{right:132px;min-width:150px;}.score-grid .c4{right:282px;min-width:84px;}
+.score-grid td,.score-grid th{border:1px solid #e9ecef;padding:4px 6px;}
+.score-grid tbody tr.active-row td{background:#fff8e1;}
+.score-input{width:100%;max-width:92px;border:1px solid #ced4da;border-radius:4px;padding:2px 4px;text-align:center;}
+.score-input.dirty{border-color:#fd7e14;background:#fff3e0;}
+.score-input.invalid{border-color:#dc3545;background:#f8d7da;}
+.score-input:disabled{background:#e9ecef;color:#6c757d;cursor:not-allowed;}
+.score-input:focus{outline:2px solid #0d6afd;outline-offset:-1px;}
+.subj-head{font-size:.8rem;}
+</style>
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
+    <div>
+        <h5 class="mb-1 fw-bold"><i class="bi bi-table"></i> @Model.ExamTitleFa</h5>
+        <div class="text-muted small">پایه @Model.GradeFa — @(Model.ExamDateJalali ?? "بدون تاریخ")@(Model.ExamTimeFa is not null ? " ساعت " + Model.ExamTimeFa : "") — <span class="status-badge @(Model.IsFinalized ? "status-active" : "status-muted")">@Model.StatusFa</span></div>
+    </div>
+    <div class="d-flex gap-2">
+        <a asp-action="ExamCandidates" asp-route-id="@Model.ExamId" class="btn btn-sm btn-outline-secondary"><i class="bi bi-people"></i> داوطلبان و حضور</a>
+        <a asp-action="Exams" class="btn btn-sm btn-outline-secondary"><i class="bi bi-arrow-right"></i> فهرست آزمون‌ها</a>
+    </div>
+</div>
+<div class="d-flex flex-wrap gap-3 mb-2 small">
+    <span>داوطلبان: <strong>@Model.CandidateCount</strong></span>
+    <span>حاضر: <strong>@Model.PresentCount</strong></span>
+    <span>نمرات ثبت‌شده: <strong id="statEntered">@Model.EnteredScoreCount</strong></span>
+    <span>نمرات ناقص: <strong class="text-warning">@Model.MissingScoreCount</strong></span>
+    <span>پیشرفت: <strong>@Model.ProgressPercent.ToString("0.##")٪</strong></span>
+    <span>آخرین ذخیره: <strong id="lastSaved" class="text-muted">—</strong></span>
+</div>
+@if (Model.IsFinalized && Model.CanCorrect)
+{
+    <div class="card-sy p-2 mb-2">
+        <div class="d-flex flex-wrap gap-2 align-items-center">
+            <div class="form-check mb-0">
+                <input class="form-check-input" type="checkbox" id="correctMode" />
+                <label class="form-check-label small" for="correctMode">حالت اصلاح نمرهٔ نهایی (نیازمند دلیل)</label>
+            </div>
+            <input type="text" id="correctReason" class="form-control form-control-sm" style="max-width:320px" placeholder="دلیل اصلاح…" disabled />
+        </div>
+    </div>
+}
+else if (Model.IsFinalized)
+{
+    <div class="alert alert-warning py-2 small mb-2"><i class="bi bi-lock"></i> نتایج نهایی قفل است؛ برای اصلاح نیازمند مجوز «اصلاح نتایج آزمون» هستید.</div>
+}
+<form id="scoresForm">
+@Html.AntiForgeryToken()
+<div class="card-sy p-0">
+<div class="table-responsive grid-scroll" style="max-height:70vh;">
+<table class="score-grid mb-0" id="scoreGrid" dir="rtl">
+<thead class="grid-head">
+<tr>
+    <th class="sticky-col c1">ردیف</th>
+    <th class="sticky-col c2">شماره داوطلبی</th>
+    <th class="sticky-col c3">نام و نام خانوادگی</th>
+    <th class="sticky-col c4">حضور</th>
+    @foreach (var h in Model.SubjectHeads)
+    {
+        <th class="subj-head" data-coef="@h.Coefficient.ToString("0.####", System.Globalization.CultureInfo.InvariantCulture)" title="@h.TitleFa — حداکثر @h.MaxScore.ToString("0.##") — ضریب @h.Coefficient.ToString("0.##")">@h.TitleFa<div class="text-muted fw-normal" style="font-size:.7rem">حداکثر @h.MaxScore.ToString("0.##") · ضریب @h.Coefficient.ToString("0.##")</div></th>
+    }
+    <th>درصد آزمون</th><th>کمترین نمره</th><th>وضعیت</th>
+</tr>
+</thead>
+<tbody id="scoreBody">
+@if (Model.Rows.Count == 0)
+{
+    <tr><td colspan="@(4 + Model.SubjectHeads.Count)" class="text-center text-muted py-4">هنوز داوطلبی برای این آزمون ثبت نشده است.</td></tr>
+}
+else
+{
+    var rIdx = 0;
+    var inv = System.Globalization.CultureInfo.InvariantCulture;
+    foreach (var row in Model.Rows)
+    {
+        var ri = rIdx++;
+        <tr data-reg="@row.RegistrationId">
+            <td class="sticky-col c1 text-center text-muted">@(ri + 1)</td>
+            <td class="sticky-col c2 fw-semibold">@(string.IsNullOrWhiteSpace(row.ExamNumber) ? "—" : row.ExamNumber)</td>
+            <td class="sticky-col c3" title="@row.TrackingCode">@row.ApplicantName</td>
+            <td class="sticky-col c4"><span class="status-badge @row.AttendanceClass">@row.AttendanceFa</span></td>
+            @for (var ci = 0; ci < row.Cells.Count; ci++)
+            {
+                var cell = row.Cells[ci];
+                var orig = cell.Score?.ToString("0.####", inv) ?? "";
+                var maxStr = cell.MaxScore.ToString("0.####", inv);
+                var maxLen = maxStr.Length + (cell.DecimalPlaces > 0 ? cell.DecimalPlaces + 1 : 0);
+                <td>
+                    <input type="text" inputmode="decimal" autocomplete="off" class="score-input"
+                           value="@orig" maxlength="@maxLen"
+                           data-reg="@row.RegistrationId" data-subj="@cell.SubjectId"
+                           data-max="@maxStr" data-dp="@cell.DecimalPlaces" data-orig="@orig"
+                           data-row="@ri" data-col="@ci" data-locked="@(cell.IsLocked ? "true" : "false")"
+                           title="@cell.SubjectTitleFa — حداکثر @maxStr"
+                           @(cell.IsLocked && !Model.CanCorrect ? "disabled" : "") />
+                    <div class="cell-msg text-danger" style="font-size:.7rem;display:none;"></div>
+                </td>
+            }
+            <td class="text-center pct-cell" data-row="@ri">@(row.TotalPercent is decimal tp ? tp.ToString("0.##", inv) : "—")</td>
+            <td class="text-center min-cell" data-row="@ri">—</td>
+            <td class="text-center"><span class="status-badge @row.ResultClass res-cell" data-row="@ri">@row.ResultFa</span></td>
+        </tr>
+    }
+}
+</tbody>
+</table>
+</div>
+</div>
+</form>
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mt-2">
+    <div class="small text-muted" id="saveStatus">آماده — برای ذخیره Ctrl+S را بزنید یا روی «ذخیره» کلیک کنید.</div>
+    <div class="d-flex gap-2">
+        <button type="button" class="btn btn-sm btn-outline-secondary" id="btnReload" title="بازخوانی از سرور"><i class="bi bi-arrow-clockwise"></i></button>
+        @if (Model.CanApprove && !Model.IsFinalized)
+        {
+            <form method="post" asp-action="FinalizeExamResults" asp-route-id="@Model.ExamId" onsubmit="return window.syFinalize ? window.syFinalize(this) : true;" class="d-inline">
+                @Html.AntiForgeryToken()
+                <button type="submit" class="btn btn-sm btn-success"><i class="bi bi-lock"></i> نهایی‌سازی نتایج</button>
+            </form>
+        }
+        <button type="button" class="btn btn-sm btn-primary" id="btnSave"><i class="bi bi-save"></i> ذخیرهٔ نمرات <span class="badge bg-light text-dark" id="dirtyCount" style="display:none">0</span></button>
+    </div>
+</div>
+<script>
+(function () {
+    var form = document.getElementById('scoresForm');
+    var grid = document.getElementById('scoreGrid');
+    var body = document.getElementById('scoreBody');
+    if (!grid || !body || !form) return;
+    var token = form.querySelector('input[name="__RequestVerificationToken"]').value;
+    var canEdit = @(Model.CanEnter ? "true" : "false") || @(Model.CanCorrect ? "true" : "false");
+    var isFinalized = @(Model.IsFinalized ? "true" : "false");
+    var inputs = Array.prototype.slice.call(grid.querySelectorAll('input.score-input'));
+    var rows = [], maxRow = -1, maxCol = -1;
+    inputs.forEach(function (inp) {
+        var r = parseInt(inp.dataset.row, 10), c = parseInt(inp.dataset.col, 10);
+        if (!rows[r]) rows[r] = [];
+        rows[r][c] = inp;
+        if (r > maxRow) maxRow = r;
+        if (c > maxCol) maxCol = c;
+    });
+    var totalRows = maxRow + 1, totalCols = maxCol + 1;
+    function editable(inp) { return inp && !inp.disabled; }
+    function cellAt(r, c) { return (r >= 0 && r < totalRows && c >= 0 && c < totalCols && rows[r]) ? rows[r][c] : null; }
+    function nextEditable(r, c, dr, dc) {
+        var nr = r + dr, nc = c + dc;
+        while (nr >= 0 && nr < totalRows && nc >= 0 && nc < totalCols) {
+            var cell = cellAt(nr, nc);
+            if (editable(cell)) return cell;
+            nr += dr; nc += dc;
+        }
+        return null;
+    }
+    var flat = inputs.filter(editable);
+    function reflat() { flat = inputs.filter(editable); }
+    var dirty = new Set();
+    function updateDirtyCount() {
+        var b = document.getElementById('dirtyCount');
+        if (b) { b.textContent = dirty.size; b.style.display = dirty.size > 0 ? '' : 'none'; }
+    }
+    function setDirty(inp, on) {
+        if (on) { inp.classList.add('dirty'); dirty.add(inp); }
+        else { inp.classList.remove('dirty'); dirty.delete(inp); }
+        updateDirtyCount();
+    }
+    function normNum(s) {
+        if (s == null) return '';
+        s = String(s);
+        s = s.replace(/[\u0660-\u0669]/g, function (c) { return String.fromCharCode(c.charCodeAt(0) - 0x0660 + 0x30); });
+        s = s.replace(/[\u06F0-\u06F9]/g, function (c) { return String.fromCharCode(c.charCodeAt(0) - 0x06F0 + 0x30); });
+        s = s.replace(/\u066B/g, '.');
+        s = s.replace(/[,\s\u00A0]/g, '');
+        return s.trim();
+    }
+    function validate(inp) {
+        var msgEl = inp.parentElement.querySelector('.cell-msg');
+        var raw = normNum(inp.value);
+        inp.value = raw;
+        inp.classList.remove('invalid');
+        if (msgEl) { msgEl.style.display = 'none'; msgEl.textContent = ''; }
+        if (raw === '') { setDirty(inp, (inp.dataset.orig || '') !== ''); return true; }
+        if (!/^-?\d*\.?\d*$/.test(raw) || raw === '.' || raw === '-') {
+            inp.classList.add('invalid'); if (msgEl) { msgEl.textContent = 'عدد نامعتبر'; msgEl.style.display = ''; } return false;
+        }
+        var v = parseFloat(raw), max = parseFloat(inp.dataset.max), dp = parseInt(inp.dataset.dp, 10) || 0;
+        if (isNaN(v) || v < 0) { inp.classList.add('invalid'); if (msgEl) { msgEl.textContent = 'نامعتبر'; msgEl.style.display = ''; } return false; }
+        if (v > max) { inp.classList.add('invalid'); if (msgEl) { msgEl.textContent = 'حداکثر ' + max; msgEl.style.display = ''; } return false; }
+        var dec = raw.indexOf('.') >= 0 ? raw.split('.')[1].length : 0;
+        if (dp > 0 && dec > dp) { inp.classList.add('invalid'); if (msgEl) { msgEl.textContent = 'بیش از ' + dp + ' رقم اعشار'; msgEl.style.display = ''; } return false; }
+        setDirty(inp, raw !== (inp.dataset.orig || ''));
+        return true;
+    }
+    window.__syGrid = { inputs: inputs, rows: rows, totalRows: totalRows, totalCols: totalCols, cellAt: cellAt, nextEditable: nextEditable, editable: editable, getFlat: function () { return flat; }, reflat: reflat, dirty: dirty, setDirty: setDirty, updateDirtyCount: updateDirtyCount, validate: validate, normNum: normNum, token: token, canEdit: canEdit, isFinalized: isFinalized, grid: grid, body: body };
+})();
+</script>
+<script>
+(function () {
+    var G = window.__syGrid;
+    if (!G) return;
+    var grid = G.grid, body = G.body;
+    function liveRow(rIdx) {
+        var r = parseInt(rIdx, 10);
+        if (isNaN(r) || !G.rows[r]) return;
+        var wSum = 0, cSum = 0, min = null;
+        for (var c = 0; c < G.totalCols; c++) {
+            var inp = G.cellAt(r, c);
+            if (!inp) continue;
+            var head = grid.tHead.rows[0].cells[4 + c];
+            var coef = head ? parseFloat(head.dataset.coef || '1') : 1;
+            var raw = G.normNum(inp.value);
+            if (raw === '' || inp.classList.contains('invalid')) continue;
+            var v = parseFloat(raw), max = parseFloat(inp.dataset.max);
+            if (!isNaN(v) && v >= 0 && max > 0 && v <= max) {
+                wSum += (v / max * 100) * coef; cSum += coef;
+                if (min === null || v < min) min = v;
+            }
+        }
+        var pctEl = body.querySelector('.pct-cell[data-row="' + r + '"]');
+        var minEl = body.querySelector('.min-cell[data-row="' + r + '"]');
+        if (pctEl) pctEl.textContent = cSum > 0 ? String(+(wSum / cSum).toFixed(2)) : '—';
+        if (minEl) minEl.textContent = min !== null ? String(min) : '—';
+    }
+    G.liveRow = liveRow;
+    G.inputs.forEach(function (inp) {
+        inp.addEventListener('input', function () { G.validate(inp); liveRow(inp.dataset.row); });
+        inp.addEventListener('blur', function () { G.validate(inp); });
+        inp.addEventListener('focus', function () {
+            grid.querySelectorAll('tr.active-row').forEach(function (t) { t.classList.remove('active-row'); });
+            var tr = inp.closest('tr'); if (tr) tr.classList.add('active-row');
+        });
+    });
+    var cm = document.getElementById('correctMode'), cr = document.getElementById('correctReason');
+    function applyLockState() {
+        if (!G.isFinalized) return;
+        var on = cm && cm.checked;
+        G.inputs.forEach(function (inp) { if (inp.dataset.locked === 'true') inp.disabled = !on; });
+        if (cr) cr.disabled = !on;
+        G.reflat();
+    }
+    if (cm) { cm.addEventListener('change', applyLockState); applyLockState(); }
+    if (!G.canEdit) G.inputs.forEach(function (inp) { inp.disabled = true; });
+    G.reflat();
+    for (var r0 = 0; r0 < G.totalRows; r0++) liveRow(r0);
+    window.addEventListener('beforeunload', function (e) { if (G.dirty.size > 0) { e.preventDefault(); e.returnValue = ''; } });
+    function focusCell(inp) { if (inp) { inp.focus(); inp.select(); } }
+    grid.addEventListener('keydown', function (e) {
+        var inp = e.target;
+        if (!inp.classList || !inp.classList.contains('score-input')) return;
+        var r = parseInt(inp.dataset.row, 10), c = parseInt(inp.dataset.col, 10);
+        if (e.key === 'Enter') {
+            e.preventDefault();
+            focusCell(e.shiftKey ? G.nextEditable(r, c, -1, 0) : G.nextEditable(r, c, 1, 0));
+        } else if (e.key === 'Tab') {
+            var flat = G.getFlat(); var idx = flat.indexOf(inp);
+            if (idx >= 0) { e.preventDefault(); var ni = e.shiftKey ? idx - 1 : idx + 1; if (ni >= 0 && ni < flat.length) focusCell(flat[ni]); }
+        } else if (e.key === 'ArrowUp') { e.preventDefault(); focusCell(G.nextEditable(r, c, -1, 0)); }
+        else if (e.key === 'ArrowDown') { e.preventDefault(); focusCell(G.nextEditable(r, c, 1, 0)); }
+        else if (e.key === 'ArrowLeft') { e.preventDefault(); focusCell(G.nextEditable(r, c, 0, 1)); }
+        else if (e.key === 'ArrowRight') { e.preventDefault(); focusCell(G.nextEditable(r, c, 0, -1)); }
+        else if (e.key === 'Escape') {
+            e.preventDefault();
+            inp.value = inp.dataset.orig || '';
+            G.validate(inp); liveRow(inp.dataset.row);
+            inp.blur();
+        } else if ((e.ctrlKey || e.metaKey) && (e.key === 's' || e.key === 'S')) {
+            e.preventDefault();
+            if (window.sySave) window.sySave();
+        }
+    });
+})();
+</script>
+<script>
+(function () {
+    var G = window.__syGrid;
+    if (!G) return;
+    var grid = G.grid;
+    grid.addEventListener('paste', function (e) {
+        var inp = e.target;
+        if (!inp.classList || !inp.classList.contains('score-input')) return;
+        var clip = (e.clipboardData || window.clipboardData).getData('text');
+        if (!clip || (clip.indexOf('\t') < 0 && clip.indexOf('\n') < 0)) return;
+        e.preventDefault();
+        var lines = clip.replace(/\r/g, '').split('\n').filter(function (l) { return l.length > 0; });
+        var r0 = parseInt(inp.dataset.row, 10), c0 = parseInt(inp.dataset.col, 10);
+        var applied = 0, skipped = 0;
+        for (var i = 0; i < lines.length; i++) {
+            var cols = lines[i].split('\t');
+            for (var j = 0; j < cols.length; j++) {
+                var target = G.cellAt(r0 + i, c0 + j);
+                var cellVal = G.normNum(cols[j]);
+                if (!target || target.disabled || cellVal === '') { if (cellVal !== '') skipped++; continue; }
+                target.value = cellVal;
+                if (G.validate(target)) { G.liveRow(target.dataset.row); applied++; } else skipped++;
+            }
+        }
+        var st = document.getElementById('saveStatus');
+        if (st) st.textContent = 'چسباندن: ' + applied + ' سلول معتبر، ' + skipped + ' مورد رد شد.';
+        if (applied > 0) G.updateDirtyCount();
+    });
+    var saving = false;
+    function sySave() {
+        if (saving) return;
+        var cells = [];
+        G.inputs.forEach(function (inp) {
+            if (!G.dirty.has(inp)) return;
+            if (!G.validate(inp)) return;
+            cells.push({ reg: inp.dataset.reg, subj: inp.dataset.subj, score: inp.value, orig: inp.dataset.orig || '', inp: inp });
+        });
+        var st = document.getElementById('saveStatus');
+        if (cells.length === 0) { if (st) st.textContent = 'تغییری برای ذخیره وجود ندارد.'; return; }
+        var correctFinal = false, reason = '';
+        var cm = document.getElementById('correctMode');
+        if (G.isFinalized) {
+            correctFinal = cm && cm.checked;
+            var crEl = document.getElementById('correctReason');
+            reason = crEl ? crEl.value.trim() : '';
+            if (correctFinal && !reason) { alert('برای اصلاح نتایج نهایی، ثبت دلیل الزامی است.'); return; }
+        }
+        if (!G.canEdit && !correctFinal) { if (st) st.textContent = 'مجوز ویرایش ندارید.'; return; }
+        saving = true;
+        if (st) st.textContent = 'در حال ذخیره…';
+        var formData = new URLSearchParams();
+        formData.append('__RequestVerificationToken', G.token);
+        cells.forEach(function (c) {
+            formData.append('registrationIds', c.reg);
+            formData.append('subjectIds', c.subj);
+            formData.append('scores', c.score);
+            formData.append('originals', c.orig);
+        });
+        formData.append('correctFinal', correctFinal ? 'true' : 'false');
+        if (reason) formData.append('correctionReason', reason);
+        fetch('/Admissions/Assessments/Exams/@Model.ExamId/Scores/Save', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/x-www-form-urlencoded', 'Request Verification Token': G.token },
+            body: formData.toString()
+        }).then(function (r) { return r.json(); }).then(function (data) {
+            saving = false;
+            if (data.ok) {
+                cells.forEach(function (c) { c.inp.dataset.orig = c.score; G.setDirty(c.inp, false); c.inp.classList.remove('invalid'); });
+                G.updateDirtyCount();
+                var ls = document.getElementById('lastSaved');
+                if (ls) ls.textContent = new Date().toLocaleTimeString('fa-IR');
+                if (st) st.textContent = data.message || 'ذخیره شد.';
+                if (correctFinal) { if (st) st.textContent = (data.message || '') + ' — در حال محاسبهٔ مجدد…'; setTimeout(function () { location.reload(); }, 900); }
+            } else {
+                if (st) st.textContent = data.message || 'خطا در ذخیره.';
+                alert(data.message || 'خطا در ذخیرهٔ نمرات.');
+            }
+        }).catch(function () {
+            saving = false;
+            if (st) st.textContent = 'خطای شبکه در ذخیره.';
+            alert('خطای شبکه در ذخیرهٔ نمرات.');
+        });
+    }
+    window.sySave = sySave;
+    var btnSave = document.getElementById('btnSave');
+    if (btnSave) btnSave.addEventListener('click', sySave);
+    var btnReload = document.getElementById('btnReload');
+    if (btnReload) btnReload.addEventListener('click', function () {
+        if (G.dirty.size > 0 && !confirm('تغییرات ذخیره‌نشده از بین خواهد رفت. بازخوانی شود؟')) return;
+        location.reload();
+    });
+    window.syFinalize = function (form) {
+        if (G.dirty.size > 0) return confirm('تغییرات ذخیره‌نشده دارید. قبل از نهایی‌سازی ذخیره نشده‌اند. ادامه؟');
+        return confirm('نتایج آزمون نهایی و قفل شود؟');
+    };
+})();
+</script>

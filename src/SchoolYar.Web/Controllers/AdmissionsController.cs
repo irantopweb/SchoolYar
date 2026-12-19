@@ -440,6 +440,48 @@ public class AdmissionsController(
         model.CanExempt = model.CanConduct;
         model.CanSeeExpertNotes = model.CanConduct || model.CanDecide;
         model.CanPolicy = perms.Contains("*") || perms.Contains(Permissions.AdmissionAssessmentPolicyManage);
+        // ثبت‌نام آزمون‌های ورودی (Phase 7.1.4.3 §13) — نمایش نمرات فقط برای کاربران دارای مجوز نتایج
+        var canSeeExamScores = perms.Contains("*") || perms.Contains(Permissions.AdmissionExamScoreEntry)
+            || perms.Contains(Permissions.AdmissionExamResultApprove) || perms.Contains(Permissions.AdmissionExamResultCorrect);
+        var myRegs = await db.AdmissionExamRegistrations.IgnoreQueryFilters().AsNoTracking()
+            .Include(r => r.Scores).Where(r => r.AdmissionRequestId == requestId && !r.IsDeleted).ToListAsync();
+        if (myRegs.Count > 0)
+        {
+            var examIds = myRegs.Select(r => r.ExamId).Distinct().ToList();
+            var exams = await db.AdmissionEntranceExams.IgnoreQueryFilters().AsNoTracking()
+                .Include(e => e.Subjects).Where(e => examIds.Contains(e.Id)).ToDictionaryAsync(e => e.Id, e => e);
+            model.Exams = myRegs.Select(r =>
+            {
+                exams.TryGetValue(r.ExamId, out var ex);
+                var row = new ExamRegistrationRow
+                {
+                    RegistrationId = r.Id, ExamId = r.ExamId,
+                    ExamTitleFa = ex?.TitleFa ?? "—",
+                    ExamDateJalali = ex?.ExamAtUtc is DateTime eeu ? PersianDateHelper.ToJalaliString(PersianDateHelper.UtcToLocal(eeu)) : null,
+                    ExamNumber = r.ExamNumber,
+                    AttendanceFa = AdmissionAssessmentRules.ToFa(r.AttendanceStatus),
+                    AttendanceClass = r.AttendanceStatus switch { AdmissionExamAttendance.Present => "status-active", AdmissionExamAttendance.NotMarked => "status-muted", _ => "status-danger" },
+                };
+                if (canSeeExamScores && ex is not null)
+                {
+                    var subs2 = ex.Subjects.Where(s => !s.IsDeleted).ToList();
+                    decimal wS = 0m, weighted2 = 0m;
+                    foreach (var sc in r.Scores.Where(s => !s.IsDeleted && s.Score != null))
+                    {
+                        var subj = subs2.FirstOrDefault(x => x.Id == sc.SubjectId);
+                        if (subj is null) continue;
+                        var norm = AdmissionAssessmentRules.NormalizePercent(sc.Score!.Value, subj.MaxScore);
+                        var effW = subj.Coefficient > 0 ? subj.Coefficient : 1m;
+                        weighted2 += norm * effW; wS += effW;
+                    }
+                    row.TotalPercent = wS > 0 ? Math.Round(weighted2 / wS, 2) : null;
+                    row.ResultFa = ex.Status == AdmissionExamStatus.Finalized
+                        ? (row.TotalPercent is not null ? "نتیجه نهایی" : "نامکمل") : "در جریان";
+                }
+                else row.ResultFa = "نمایش نمره نیازمند مجوز است";
+                return row;
+            }).ToList();
+        }
         return model;
     }
 

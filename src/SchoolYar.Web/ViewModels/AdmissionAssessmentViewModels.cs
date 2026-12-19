@@ -169,20 +169,36 @@ public sealed class EntranceExamRow
     public int? TargetGradeLevel { get; set; }
     public string? GradeFa { get; set; }
     public string? ExamDateJalali { get; set; }
+    public string? ExamTimeFa { get; set; }
     public string? LocationFa { get; set; }
     public int? SeatCapacity { get; set; }
     public int RegisteredCount { get; set; }
+    public int SubjectCount { get; set; }
+    public int PresentCount { get; set; }
+    public int AbsentCount { get; set; }
+    public decimal ScoreCompletionPercent { get; set; }
+    public AdmissionExamStatus Status { get; set; }
     public string StatusFa { get; set; } = string.Empty;
     public string StatusClass { get; set; } = "status-muted";
 }
 
-/// <summary>فهرست آزمون‌های ورودی (Phase 7.1.4 §6).</summary>
+/// <summary>فهرست آزمون‌های ورودی (Phase 7.1.4.3 §3).</summary>
 public sealed class EntranceExamListViewModel
 {
+    public List<AssessmentStatCard> Cards { get; set; } = [];
     public List<EntranceExamRow> Exams { get; set; } = [];
     public List<SelectListItem> YearOptions { get; set; } = [];
     public Guid? SelectedYearId { get; set; }
+    public List<int> Grades { get; set; } = [];
+    public int? SelectedGrade { get; set; }
+    public string? SelectedStatus { get; set; }
+    public DateTime? From { get; set; }
+    public DateTime? To { get; set; }
+    public string? Search { get; set; }
     public bool CanManage { get; set; }
+    public bool CanScore { get; set; }
+    public bool CanFinalize { get; set; }
+    public bool CanCorrect { get; set; }
 }
 
 /// <summary>ویرایشگر درس/بخش آزمون (Phase 7.1.4 §6).</summary>
@@ -194,6 +210,7 @@ public sealed class ExamSubjectEditor
     public decimal? MinPassScore { get; set; }
     public decimal Coefficient { get; set; } = 1m;
     public decimal Weight { get; set; }
+    public byte DecimalPlaces { get; set; } = 2;
     public bool IsRequired { get; set; } = true;
     public int OrderNo { get; set; }
 }
@@ -206,6 +223,8 @@ public sealed class EntranceExamEditorViewModel
     public Guid? AcademicYearId { get; set; }
     public int? TargetGradeLevel { get; set; }
     public DateTime? ExamAtUtc { get; set; }
+    public string? DateJalali { get; set; }
+    public string? StartTime { get; set; }
     public int DurationMinutes { get; set; } = 90;
     public string? LocationFa { get; set; }
     public int? SeatCapacity { get; set; }
@@ -216,6 +235,7 @@ public sealed class EntranceExamEditorViewModel
     public Guid? PolicyStageId { get; set; }
     public List<ExamSubjectEditor> Subjects { get; set; } = [];
     public List<SelectListItem> YearOptions { get; set; } = [];
+    public List<SelectListItem> GradeOptions { get; set; } = [];
     public List<SelectListItem> UserOptions { get; set; } = [];
     public List<SelectListItem> ExamStageOptions { get; set; } = [];
     public string? Error { get; set; }
@@ -227,6 +247,8 @@ public sealed class ExamSubjectHead
     public Guid SubjectId { get; set; }
     public string TitleFa { get; set; } = string.Empty;
     public decimal MaxScore { get; set; }
+    public decimal Coefficient { get; set; }
+    public byte DecimalPlaces { get; set; }
 }
 
 /// <summary>خانهٔ نمرهٔ یک درس برای یک داوطلب.</summary>
@@ -235,6 +257,7 @@ public sealed class ExamScoreCell
     public Guid SubjectId { get; set; }
     public string SubjectTitleFa { get; set; } = string.Empty;
     public decimal MaxScore { get; set; }
+    public byte DecimalPlaces { get; set; }
     public decimal? Score { get; set; }
     public bool IsLocked { get; set; }
 }
@@ -248,6 +271,7 @@ public sealed class ExamScoreRow
     public string TrackingCode { get; set; } = "—";
     public AdmissionExamAttendance Attendance { get; set; }
     public string AttendanceFa { get; set; } = string.Empty;
+    public string AttendanceClass { get; set; } = "status-muted";
     public List<ExamScoreCell> Cells { get; set; } = [];
     public decimal? TotalPercent { get; set; }
     public string ResultFa { get; set; } = string.Empty;
@@ -260,8 +284,16 @@ public sealed class ExamScoreGridViewModel
 {
     public Guid ExamId { get; set; }
     public string ExamTitleFa { get; set; } = string.Empty;
+    public string GradeFa { get; set; } = "—";
+    public string? ExamDateJalali { get; set; }
+    public string? ExamTimeFa { get; set; }
     public string StatusFa { get; set; } = string.Empty;
     public bool IsFinalized { get; set; }
+    public int CandidateCount { get; set; }
+    public int PresentCount { get; set; }
+    public int EnteredScoreCount { get; set; }
+    public int MissingScoreCount { get; set; }
+    public decimal ProgressPercent { get; set; }
     public bool CanEnter { get; set; }
     public bool CanApprove { get; set; }
     public bool CanCorrect { get; set; }
@@ -295,6 +327,7 @@ public sealed class ExamRegistrationRow
     public Guid ExamId { get; set; }
     public string ExamTitleFa { get; set; } = string.Empty;
     public string? ExamDateJalali { get; set; }
+    public string? ExamNumber { get; set; }
     public string AttendanceFa { get; set; } = string.Empty;
     public string AttendanceClass { get; set; } = "status-muted";
     public decimal? TotalPercent { get; set; }
@@ -351,6 +384,53 @@ public sealed class AssessmentTabViewModel
     public bool CanExempt { get; set; }
     public bool CanSeeExpertNotes { get; set; }
     public bool CanPolicy { get; set; }
+}
+
+// ===================== Phase 7.1.4.3 — مدیریت داوطلبان آزمون ورودی =====================
+
+/// <summary>ردیف داوطلب آزمون ورودی در صفحهٔ مدیریت داوطلبان (Phase 7.1.4.3 §5/§6).</summary>
+public sealed class ExamCandidateRow
+{
+    public Guid AdmissionRequestId { get; set; }
+    public string ApplicantName { get; set; } = string.Empty;
+    public string TrackingCode { get; set; } = "—";
+    public string? PhotoUrl { get; set; }
+    public string Initials { get; set; } = string.Empty;
+    public int GradeLevel { get; set; }
+    public string GradeFa { get; set; } = string.Empty;
+    public string AdmissionStatusFa { get; set; } = string.Empty;
+    public bool IsRegistered { get; set; }
+    public Guid? RegistrationId { get; set; }
+    public string? ExamNumber { get; set; }
+    public AdmissionExamAttendance Attendance { get; set; }
+    public string AttendanceFa { get; set; } = string.Empty;
+    public string AttendanceClass { get; set; } = "status-muted";
+    public int ScoredSubjectCount { get; set; }
+    public int TotalSubjects { get; set; }
+    public bool Eligible { get; set; }
+    public string? IneligibilityReason { get; set; }
+}
+
+/// <summary>صفحهٔ مدیریت داوطلبان آزمون ورودی (Phase 7.1.4.3 §5/§6).</summary>
+public sealed class ExamCandidatesViewModel
+{
+    public Guid ExamId { get; set; }
+    public string ExamTitleFa { get; set; } = string.Empty;
+    public string GradeFa { get; set; } = "—";
+    public string? ExamDateJalali { get; set; }
+    public string StatusFa { get; set; } = string.Empty;
+    public bool IsFinalized { get; set; }
+    public bool IsCancelled { get; set; }
+    public int SeatCapacity { get; set; }
+    public int RegisteredCount { get; set; }
+    public List<ExamCandidateRow> Candidates { get; set; } = [];
+    public List<int> Grades { get; set; } = [];
+    public int? SelectedGrade { get; set; }
+    public string? Search { get; set; }
+    public bool CanManage { get; set; }
+    public bool CanMarkAttendance { get; set; }
+    public bool CanRemoveScored { get; set; }
+    public string? Error { get; set; }
 }
 
 // ===================== Phase 7.1.4.2 — مدیریت مصاحبه، زمان‌بندی، حضور و ارزیابی =====================
@@ -440,6 +520,10 @@ public sealed class InterviewScheduleViewModel
     public string? FamilyNotesFa { get; set; }
     public List<SelectListItem> StageOptions { get; set; } = [];
     public List<SelectListItem> InterviewerOptions { get; set; } = [];
+    /// <summary>گزینه‌های انتخاب متقاضی وقتی شناسهٔ درخواست ارائه نشده (Phase 7.1.4.3 §TASK 01).</summary>
+    public List<SelectListItem> ApplicantOptions { get; set; } = [];
+    public string? NoPolicyMessage { get; set; }
+    public string? PolicyManageUrl { get; set; }
     public bool IsEdit { get; set; }
     public string? Error { get; set; }
 }

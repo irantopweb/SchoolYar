@@ -103,6 +103,8 @@ public enum AdmissionExamStatus
     ResultsEntered = 2,
     /// <summary>نتایج تأیید و قفل شده (اصلاح فقط با مجوز و دلیل + Audit)</summary>
     Finalized = 3,
+    /// <summary>لغو شده با دلیل (Phase 7.1.4.3)</summary>
+    Cancelled = 4,
 }
 
 /// <summary>وضعیت حضور در آزمون — غیبت، «نمره ثبت‌نشده» و «نمره صفر» سه وضعیت متفاوت‌اند (Phase 7.1.4 §7).</summary>
@@ -114,6 +116,10 @@ public enum AdmissionExamAttendance
     Present = 1,
     /// <summary>غایب (بدون نمره — متفاوت از صفر)</summary>
     Absent = 2,
+    /// <summary>غیبت موجه (Phase 7.1.4.3)</summary>
+    JustifiedAbsent = 3,
+    /// <summary>انصراف (Phase 7.1.4.3)</summary>
+    Withdrawn = 4,
 }
 
 /// <summary>نتیجهٔ یک مرحلهٔ ارزیابی برای متقاضی (Phase 7.1.4 §8).</summary>
@@ -215,6 +221,7 @@ public static class AdmissionAssessmentRules
         AdmissionExamStatus.Scheduled => "زمان‌بندی شده",
         AdmissionExamStatus.ResultsEntered => "نتایج ثبت شده",
         AdmissionExamStatus.Finalized => "تأیید نهایی",
+        AdmissionExamStatus.Cancelled => "لغو شده",
         _ => s.ToString(),
     };
 
@@ -223,6 +230,8 @@ public static class AdmissionAssessmentRules
         AdmissionExamAttendance.NotMarked => "تعیین‌نشده",
         AdmissionExamAttendance.Present => "حاضر",
         AdmissionExamAttendance.Absent => "غایب",
+        AdmissionExamAttendance.JustifiedAbsent => "غیبت موجه",
+        AdmissionExamAttendance.Withdrawn => "انصراف",
         _ => a.ToString(),
     };
 
@@ -431,9 +440,11 @@ public class AdmissionExamSubject : AuditableEntity, ISchoolScoped
     public string TitleFa { get; set; } = string.Empty;
     public decimal MaxScore { get; set; } = 20m;
     public decimal? MinPassScore { get; set; }
-    /// <summary>ضریب درس.</summary>
+    /// <summary>ضریب درس — تنها عامل وزن‌دهی در محاسبهٔ امتیاز آزمون (Phase 7.1.4.3). وزن مرحلهٔ آزمون در سیاست پذیرش مفهومی کاملاً مستقل است.</summary>
     public decimal Coefficient { get; set; } = 1m;
-    /// <summary>وزن درس در نمرهٔ نهایی آزمون (درصد).</summary>
+    /// <summary>تعداد ارقام اعشار مجاز نمرهٔ این درس.</summary>
+    public byte DecimalPlaces { get; set; } = 2;
+    /// <summary>فیلد تاریخی — در محاسبهٔ امتیاز آزمون استفاده نمی‌شود (جلوگیری از اعمال دوگانهٔ وزن؛ وزن‌دهی داخلی آزمون صرفاً با ضریب است).</summary>
     public decimal Weight { get; set; }
     public bool IsRequired { get; set; } = true;
     public int OrderNo { get; set; }
@@ -447,6 +458,8 @@ public class AdmissionExamRegistration : AuditableEntity, ISchoolScoped
     public AdmissionEntranceExam? Exam { get; set; }
     public Guid AdmissionRequestId { get; set; }
     public AdmissionRequest? AdmissionRequest { get; set; }
+    /// <summary>شماره داوطلبی یکتا در این آزمون (Phase 7.1.4.3).</summary>
+    public string? ExamNumber { get; set; }
     public AdmissionExamAttendance AttendanceStatus { get; set; } = AdmissionExamAttendance.NotMarked;
     public string? NotesFa { get; set; }
     public ICollection<AdmissionExamScore> Scores { get; set; } = new List<AdmissionExamScore>();

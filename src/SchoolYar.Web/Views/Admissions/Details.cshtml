@@ -508,6 +508,32 @@
                     </table>
                 </div>
             }
+            <h6 class="section-title mt-3"><i class="bi bi-pencil-square"></i> آزمون‌های ورودی</h6>
+            @if (at.Exams.Count == 0)
+            {
+                <p class="text-muted small">در هیچ‌یک از آزمون‌های ورودی ثبت‌نام نشده است.</p>
+            }
+            else
+            {
+                <div class="table-responsive">
+                    <table class="table-sy small">
+                        <thead><tr><th>عنوان آزمون</th><th>شماره داوطلبی</th><th>تاریخ</th><th>حضور</th><th>درصد آزمون</th><th>وضعیت</th></tr></thead>
+                        <tbody>
+                        @foreach (var exr in at.Exams)
+                        {
+                            <tr>
+                                <td>@exr.ExamTitleFa</td>
+                                <td class="bdi-ltr">@(exr.ExamNumber ?? "—")</td>
+                                <td class="bdi-ltr">@(exr.ExamDateJalali ?? "—")</td>
+                                <td><span class="status-badge @exr.AttendanceClass">@exr.AttendanceFa</span></td>
+                                <td>@(exr.TotalPercent is decimal pct ? pct.ToString("0.##") + "٪" : "—")</td>
+                                <td>@(exr.ResultFa ?? "—")</td>
+                            </tr>
+                        }
+                        </tbody>
+                    </table>
+                </div>
+            }
         }
     </div>
     @* ===== Phase 7.1.3 — ثبت‌نام نهایی، ظرفیت و آمادگی ===== *@

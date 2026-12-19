@@ -1,0 +1,159 @@
+@model EntranceExamListViewModel
+@using SchoolYar.Domain.Entities
+@{
+    ViewData["Title"] = "مدیریت آزمون‌های ورودی";
+    var todayIso = DateTime.UtcNow.ToString("yyyy-MM-dd");
+    var yesterdayIso = DateTime.UtcNow.AddDays(-1).ToString("yyyy-MM-dd");
+    string CardUrl(string key) => key switch
+    {
+        "upcoming" => Url.Action("Exams", new { yearId = Model.SelectedYearId, from = todayIso }),
+        "held" => Url.Action("Exams", new { yearId = Model.SelectedYearId, to = yesterdayIso }),
+        "finalized" => Url.Action("Exams", new { yearId = Model.SelectedYearId, status = "3" }),
+        _ => Url.Action("Exams", new { yearId = Model.SelectedYearId }),
+    };
+}
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+    <div>
+        <h4 class="mb-1 fw-bold"><i class="bi bi-file-earmark-text"></i> مدیریت آزمون‌های ورودی</h4>
+        <div class="text-muted small">تعریف آزمون، مدیریت داوطلبان و ثبت گروهی نمرات — مبتنی بر دادهٔ واقعی</div>
+    </div>
+    <div class="d-flex gap-2">
+        <a asp-action="Index" class="btn btn-sm btn-outline-secondary"><i class="bi bi-arrow-right"></i> میز کار ارزیابی</a>
+        @if (Model.CanManage)
+        {
+            <a asp-action="ExamEditor" class="btn btn-sm btn-primary"><i class="bi bi-plus-lg"></i> ایجاد آزمون جدید</a>
+        }
+    </div>
+</div>
+
+<div class="row g-3 mb-3">
+    @foreach (var c in Model.Cards)
+    {
+        <div class="col-6 col-lg">
+            <a href="@CardUrl(c.FilterKey)" class="card-sy p-3 text-center h-100 text-decoration-none text-reset d-block">
+                <div class="fs-4 fw-bold @c.ColorClass">@c.Count</div>
+                <div class="small text-muted">@c.LabelFa</div>
+            </a>
+        </div>
+    }
+</div>
+
+<form method="get" asp-action="Exams" class="card-sy p-3 mb-3">
+    <div class="row g-2 align-items-end">
+        <div class="col-md-3 col-lg-2">
+            <label class="form-label small mb-1">سال تحصیلی</label>
+            <select name="yearId" asp-items="Model.YearOptions" class="form-select form-select-sm"></select>
+        </div>
+        <div class="col-md-3 col-lg-2">
+            <label class="form-label small mb-1">پایه</label>
+            <select name="grade" class="form-select form-select-sm">
+                <option value="">همهٔ پایه‌ها</option>
+                @foreach (var g in Model.Grades) { <option value="@g" selected="@(Model.SelectedGrade == g)">پایه @g</option> }
+            </select>
+        </div>
+        <div class="col-md-3 col-lg-2">
+            <label class="form-label small mb-1">وضعیت</label>
+            <select name="status" class="form-select form-select-sm">
+                <option value="">همه</option>
+                <option value="0" selected="@(Model.SelectedStatus == "0")">پیش‌نویس</option>
+                <option value="1" selected="@(Model.SelectedStatus == "1")">زمان‌بندی شده</option>
+                <option value="2" selected="@(Model.SelectedStatus == "2")">نتایج ثبت شده</option>
+                <option value="3" selected="@(Model.SelectedStatus == "3")">تأیید نهایی</option>
+                <option value="4" selected="@(Model.SelectedStatus == "4")">لغو شده</option>
+            </select>
+        </div>
+        <div class="col-md-4 col-lg-2">
+            <label class="form-label small mb-1">جست‌وجو عنوان</label>
+            <input type="search" name="q" value="@Model.Search" class="form-control form-control-sm" placeholder="عنوان آزمون…" />
+        </div>
+        <div class="col-md-4 col-lg-2">
+            <label class="form-label small mb-1">از تاریخ</label>
+            <input type="date" name="from" value="@Model.From?.ToString("yyyy-MM-dd")" class="form-control form-control-sm" />
+        </div>
+        <div class="col-md-4 col-lg-2">
+            <label class="form-label small mb-1">تا تاریخ</label>
+            <input type="date" name="to" value="@Model.To?.ToString("yyyy-MM-dd")" class="form-control form-control-sm" />
+        </div>
+        <div class="col-md-12 col-lg-2 d-flex align-items-end">
+            <button type="submit" class="btn btn-sm btn-primary w-100"><i class="bi bi-funnel"></i> اعمال</button>
+        </div>
+    </div>
+</form>
+@if (Model.Exams.Count == 0)
+{
+    <div class="card-sy p-3">
+        <div class="empty-state text-center py-4">
+            <i class="bi bi-inbox fs-1 text-muted"></i>
+            <p class="text-muted mt-2 mb-0">هنوز آزمون ورودی تعریف نشده است.</p>
+            @if (Model.CanManage)
+            {
+                <a asp-action="ExamEditor" class="btn btn-sm btn-primary mt-2"><i class="bi bi-plus-lg"></i> ایجاد اولین آزمون</a>
+            }
+        </div>
+    </div>
+}
+else
+{
+    <div class="card-sy p-3">
+        <div class="table-responsive">
+            <table class="table-sy align-middle">
+                <thead>
+                    <tr>
+                        <th>عنوان آزمون</th><th>پایه</th><th>تاریخ</th><th>ساعت</th><th>محل</th>
+                        <th>دروس</th><th>ظرفیت</th><th>داوطلبان</th><th>حاضر</th><th>غایب</th>
+                        <th>تکمیل نمرات</th><th>وضعیت</th><th>عملیات</th>
+                    </tr>
+                </thead>
+                <tbody>
+                @foreach (var e in Model.Exams)
+                {
+                    <tr>
+                        <td><a asp-action="ExamScores" asp-route-id="@e.Id" class="text-decoration-none fw-semibold">@e.TitleFa</a></td>
+                        <td class="small">@e.GradeFa</td>
+                        <td class="small bdi-ltr">@(e.ExamDateJalali ?? "—")</td>
+                        <td class="small">@(e.ExamTimeFa ?? "—")</td>
+                        <td class="small">@(e.LocationFa ?? "—")</td>
+                        <td>@e.SubjectCount</td>
+                        <td>@(e.SeatCapacity?.ToString() ?? "—")</td>
+                        <td>@e.RegisteredCount</td>
+                        <td>@e.PresentCount</td>
+                        <td>@e.AbsentCount</td>
+                        <td>
+                            <div class="progress mb-1" style="height:6px;min-width:50px;">
+                                <div class="progress-bar" style="width:@(e.ScoreCompletionPercent.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture))%"></div>
+                            </div>
+                            <span class="small">@e.ScoreCompletionPercent.ToString("0.##")٪</span>
+                        </td>
+                        <td><span class="status-badge @e.StatusClass">@e.StatusFa</span></td>
+                        <td>
+                            <div class="d-flex gap-1 flex-wrap">
+                                <a asp-action="ExamScores" asp-route-id="@e.Id" class="btn btn-sm btn-outline-secondary" title="مشاهده نتایج / ورود نمرات"><i class="bi bi-table"></i></a>
+                                <a asp-action="ExamCandidates" asp-route-id="@e.Id" class="btn btn-sm btn-outline-secondary" title="مدیریت داوطلبان و حضور"><i class="bi bi-people"></i></a>
+                                @if (Model.CanManage && e.Status is not (AdmissionExamStatus.Finalized or AdmissionExamStatus.Cancelled))
+                                {
+                                    <a asp-action="ExamEditor" asp-route-id="@e.Id" class="btn btn-sm btn-outline-primary" title="ویرایش آزمون"><i class="bi bi-pencil"></i></a>
+                                }
+                                @if (Model.CanFinalize && e.Status is AdmissionExamStatus.Scheduled or AdmissionExamStatus.ResultsEntered)
+                                {
+                                    <form method="post" asp-action="FinalizeExamResults" asp-route-id="@e.Id" onsubmit="return confirm('نتایج آزمون نهایی و نمرات قفل شوند؟');" class="d-inline">
+                                        @Html.AntiForgeryToken()
+                                        <button type="submit" class="btn btn-sm btn-outline-success" title="نهایی‌سازی نتایج"><i class="bi bi-lock"></i></button>
+                                    </form>
+                                }
+                                @if (Model.CanManage && e.Status is not (AdmissionExamStatus.Finalized or AdmissionExamStatus.Cancelled))
+                                {
+                                    <form method="post" asp-action="CancelExam" asp-route-id="@e.Id" onsubmit="var r=prompt('دلیل لغو آزمون:'); if(!r){return false;} this.reason.value=r; return true;" class="d-inline">
+                                        @Html.AntiForgeryToken()
+                                        <input type="hidden" name="reason" value="" />
+                                        <button type="submit" class="btn btn-sm btn-outline-danger" title="لغو با دلیل"><i class="bi bi-x-circle"></i></button>
+                                    </form>
+                                }
+                            </div>
+                        </td>
+                    </tr>
+                }
+                </tbody>
+            </table>
+        </div>
+    </div>
+}
