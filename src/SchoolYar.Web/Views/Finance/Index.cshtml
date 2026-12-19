@@ -48,6 +48,22 @@
         </div>
     </div>
 </div>
+@* Phase 7.1.5.1.1 — اتصال داشبورد مالی: لینک‌ها + آمار واقعی زیرساخت تعرفه/تنظیمات (بدون آمار ساختگی) *@
+<div class="card-sy p-3 mb-3">
+    <div class="d-flex flex-wrap align-items-center justify-content-between gap-2">
+        <div class="d-flex flex-wrap gap-3 align-items-center small">
+            <span class="text-muted"><i class="bi bi-info-circle"></i> زیرساخت مالی:</span>
+            <span>تعرفه‌های فعال: <strong>@Model.ActiveTariffCount</strong></span>
+            <span>پایه‌های دارای تعرفه: <strong class="text-success">@Model.GradesWithTariffCount</strong></span>
+            <span>پایه‌های فاقد تعرفه: <strong class="@(Model.GradesWithoutTariffCount > 0 ? "text-danger" : "text-success")">@Model.GradesWithoutTariffCount</strong></span>
+            <span>تنظیمات مالی: <strong class="@(Model.SettingsConfigured ? "text-success" : "text-warning")">@(Model.SettingsConfigured ? "تکمیل شده" : "نیازمند تکمیل")</strong></span>
+        </div>
+        <div class="d-flex gap-2">
+            <a asp-action="Settings" class="btn btn-sm btn-outline-primary"><i class="bi bi-sliders"></i> تنظیمات مالی</a>
+            <a asp-action="Tariffs" class="btn btn-sm btn-outline-primary"><i class="bi bi-table"></i> تعرفه‌های شهریه</a>
+        </div>
+    </div>
+</div>
 
 <div class="card-sy p-3 mb-3">
     <form method="get" asp-action="Index" class="row g-2 align-items-end">

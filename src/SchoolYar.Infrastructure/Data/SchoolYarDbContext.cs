@@ -54,6 +54,9 @@ public class SchoolYarDbContext(
     public DbSet<Installment> Installments => Set<Installment>();
     public DbSet<Payment> Payments => Set<Payment>();
     public DbSet<Expense> Expenses => Set<Expense>();
+    // ===== Phase 7.1.5.1.1 — تنظیمات مالی و تعرفه‌های شهریه =====
+    public DbSet<SchoolFinancialSettings> SchoolFinancialSettings => Set<SchoolFinancialSettings>();
+    public DbSet<TuitionTariff> TuitionTariffs => Set<TuitionTariff>();
     public DbSet<Exam> Exams => Set<Exam>();
     public DbSet<Score> Scores => Set<Score>();
 

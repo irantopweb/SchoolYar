@@ -1,0 +1,159 @@
+@model List<TuitionTariff>
+@using SchoolYar.Domain.Entities
+@using SchoolYar.Domain.Security
+@using SchoolYar.Domain.Services
+@using Microsoft.AspNetCore.Mvc.Rendering
+@inject SchoolYar.Infrastructure.Services.IPermissionEvaluator PermEval
+@{
+    ViewData["Title"] = "مدیریت تعرفه‌های شهریه";
+    ViewData["PageDescription"] = "تعریف تعرفه شهریه بر پایهٔ سال تحصیلی، پایه و نوع درخواست پذیرش";
+    var userId = User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value;
+    var activeRole = User.FindFirst("active_role")?.Value;
+    var perms = Guid.TryParse(userId, out var pid) ? await PermEval.GetEffectivePermissionsAsync(pid, activeRole) : new HashSet<string>();
+    bool Can(string p) => perms.Contains("*") || perms.Contains(p);
+    var canManage = Can(Permissions.FinanceManage);
+    var stats = (List<(string Label, int Count)>)ViewBag.Stats;
+    var dc = (FinancialDisplayCurrency)ViewBag.DisplayCurrency;
+    var unitLabel = FinanceRules.UnitLabelFa(dc);
+    var years = (List<SelectListItem>)ViewBag.Years;
+    var grades = (List<int>)ViewBag.Grades;
+    string FaDate(DateTime? u) => u is null ? "—" : PersianDateHelper.ToJalaliString(PersianDateHelper.UtcToLocal(u.Value).Date);
+}
+
+<div class="row g-3 mb-3">
+    <div class="col-12">
+        @if (TempData["Success"] is string okMsg)
+        {
+            <div class="alert alert-success py-2 mb-2"><i class="bi bi-check-circle"></i> @okMsg</div>
+        }
+        @if (TempData["Error"] is string errMsag)
+        {
+            <div class="alert alert-danger py-2 mb-2"><i class="bi bi-exclamation-triangle"></i> @errMsag</div>
+        }
+    </div>
+    @foreach (var s in stats)
+    {
+        <div class="col-6 col-lg-3">
+            <div class="card-sy stat-card">
+                <div class="stat-icon"><i class="bi bi-table"></i></div>
+                <div>
+                    <div class="stat-value">@s.Count.ToString("#,0")</div>
+                    <div class="stat-label">@s.Label</div>
+                </div>
+            </div>
+        </div>
+    }
+</div>
+
+<div class="card-sy p-3 mb-3">
+    <form method="get" asp-action="Tariffs" class="row g-2 align-items-end">
+        <div class="col-md-3">
+            <label class="form-label small mb-1" for="yearId">سال تحصیلی</label>
+            <select id="yearId" name="yearId" class="form-select form-select-sm">
+                @foreach (var y in years)
+                {
+                    <option value="@y.Value" selected="@y.Selected">@y.Text</option>
+                }
+            </select>
+        </div>
+        <div class="col-md-2">
+            <label class="form-label small mb-1" for="grade">پایه</label>
+            <select id="grade" name="grade" class="form-select form-select-sm">
+                <option value="">همه</option>
+                @foreach (var g in grades)
+                {
+                    <option value="@g" selected="@((int?)ViewBag.SelectedGrade == g)">@g</option>
+                }
+            </select>
+        </div>
+        <div class="col-md-2">
+            <label class="form-label small mb-1" for="appType">نوع ثبت‌نام</label>
+            <select id="appType" name="appType" class="form-select form-select-sm">
+                <option value="">همه</option>
+                <option value="0" selected="@((int?)ViewBag.SelectedAppType == 0)">دانش‌آموز جدید</option>
+                <option value="1" selected="@((int?)ViewBag.SelectedAppType == 1)">ثبت‌نام مجدد</option>
+                <option value="2" selected="@((int?)ViewBag.SelectedAppType == 2)">انتقالی</option>
+            </select>
+        </div>
+        <div class="col-md-2">
+            <label class="form-label small mb-1" for="status">وضعیت</label>
+            <select id="status" name="status" class="form-select form-select-sm">
+                <option value="">همه</option>
+                <option value="active" selected="@(ViewBag.Status as string == "active")">فعال</option>
+                <option value="inactive" selected="@(ViewBag.Status as string == "inactive")">غیرفعال</option>
+            </select>
+        </div>
+        <div class="col-md-3">
+            <label class="form-label small mb-1" for="q">جست‌وجوی عنوان</label>
+            <input id="q" name="q" type="search" value="@ViewBag.Q" class="form-control form-control-sm" placeholder="عنوان تعرفه…" />
+        </div>
+        <div class="col-12 d-flex gap-2 justify-content-end mt-2">
+            <button type="submit" class="btn btn-sm btn-primary"><i class="bi bi-search"></i> اعمال فیلتر</button>
+            @if (canManage)
+            {
+                <a asp-action="TariffEditor" class="btn btn-sm btn-success"><i class="bi bi-plus-lg"></i> ایجاد تعرفه</a>
+            }
+        </div>
+    </form>
+</div>
+<div class="card-sy">
+    @if (Model.Count == 0)
+    {
+        <div class="empty-state">
+            <i class="bi bi-table"></i>
+            <div>تعرفه‌ای برای این فیلتر یافت نشد.</div>
+            @if (canManage)
+            {
+                <a asp-action="TariffEditor" class="btn btn-primary btn-sm mt-2"><i class="bi bi-plus-lg"></i> ایجاد اولین تعرفه</a>
+            }
+        </div>
+    }
+    else
+    {
+        <div class="table-responsive">
+            <table class="table-sy">
+                <thead>
+                    <tr>
+                        <th>عنوان تعرفه</th>
+                        <th>سال تحصیلی</th>
+                        <th>پایه</th>
+                        <th>نوع ثبت‌نام</th>
+                        <th>مبلغ (@unitLabel)</th>
+                        <th>تاریخ اعتبار</th>
+                        <th>وضعیت</th>
+                        <th>عملیات</th>
+                    </tr>
+                </thead>
+                <tbody>
+                @foreach (var t in Model)
+                {
+                    <tr>
+                        <td>@t.TitleFa</td>
+                        <td>@(t.AcademicYear?.Title ?? "—")</td>
+                        <td>@t.GradeLevel</td>
+                        <td>@(t.ApplicationType is null ? "مشترک" : AdmissionApplicationTypeRules.ToFa(t.ApplicationType.Value))</td>
+                        <td class="fw-bold">@FinanceRules.FormatAmount(FinanceRules.ConvertToDisplayUnit(t.Amount, dc))</td>
+                        <td class="small">@FaDate(t.ValidFromUtc) — @FaDate(t.ValidToUtc)</td>
+                        <td><span class="status-badge @(t.IsActive ? "status-active" : "status-info")">@(t.IsActive ? "فعال" : "غیرفعال")</span></td>
+                        <td class="actions-cell">
+                            <a asp-action="TariffEditor" asp-route-id="@t.Id" class="btn btn-sm btn-outline-primary" title="مشاهده / ویرایش">
+                                <i class="bi bi-pencil"></i>
+                            </a>
+                            @if (t.IsActive && canManage)
+                            {
+                                <form method="post" asp-action="TariffDeactivate" asp-route-id="@t.Id" class="d-inline"
+                                      onsubmit="return confirm('آیا از غیرفعال‌سازی این تعرفه مطمئن هستید؟ رکورد حفظ می‌شود.');">
+                                    @Html.AntiForgeryToken()
+                                    <button type="submit" class="btn btn-sm btn-outline-danger" title="غیرفعال‌سازی">
+                                        <i class="bi bi-slash-circle"></i>
+                                    </button>
+                                </form>
+                            }
+                        </td>
+                    </tr>
+                }
+                </tbody>
+            </table>
+        </div>
+    }
+</div>

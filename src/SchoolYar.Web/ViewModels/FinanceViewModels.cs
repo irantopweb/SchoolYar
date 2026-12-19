@@ -15,6 +15,15 @@ public class FinanceIndexViewModel
     /// <summary>مبلغ معوق (اقساط سررسیدگذشته پرداخت‌نشده).</summary>
     public decimal OverdueAmount { get; set; }
     public int OverdueInvoiceCount { get; set; }
+    // ===== Phase 7.1.5.1.1 — آمار زیرساخت تعرفه/تنظیمات برای داشبورد مالی =====
+    /// <summary>تعداد کل تعرفه‌های فعال مدرسه.</summary>
+    public int ActiveTariffCount { get; set; }
+    /// <summary>تعداد پایه‌های دارای تعرفهٔ فعال (سال تحصیلی جاری).</summary>
+    public int GradesWithTariffCount { get; set; }
+    /// <summary>تعداد پایه‌های فاقد تعرفهٔ فعال.</summary>
+    public int GradesWithoutTariffCount { get; set; }
+    /// <summary>آیا تنظیمات مالی مدرسه پیکربندی شده است.</summary>
+    public bool SettingsConfigured { get; set; }
     public List<SelectListItem> StatusOptions { get; set; } = [];
     public string? Status { get; set; }
     public string? Search { get; set; }

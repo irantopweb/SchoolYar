@@ -6,6 +6,36 @@ namespace SchoolYar.Domain.Entities;
 /// </summary>
 public static class FinanceRules
 {
+    /// <summary>تنها محل تبدیل واحد پول: مبلغ ذخیره‌شده (ریال) را به واحد نمایش انتخاب‌شده تبدیل می‌کند (۱ تومان = ۱۰ ریال). مبلغ ذخیره‌شده تغییر نمی‌کند.</summary>
+    public static decimal ConvertToDisplayUnit(decimal amountInBaseRial, FinancialDisplayCurrency displayUnit) =>
+        displayUnit == FinancialDisplayCurrency.Toman ? amountInBaseRial / 10m : amountInBaseRial;
+
+    /// <summary>تنها محل تبدیل معکوس: مبلغ واردشده در واحد نمایش را به واحد پایهٔ ذخیره (ریال) تبدیل می‌کند (۱ تومان = ۱۰ ریال).</summary>
+    public static decimal ToBaseUnit(decimal displayAmount, FinancialDisplayCurrency displayUnit) =>
+        displayUnit == FinancialDisplayCurrency.Toman ? displayAmount * 10m : displayAmount;
+
+    /// <summary>برچسب واحد پول فارسی برای نمایش در فرم‌ها/جدول‌ها/پیام‌ها.</summary>
+    public static string UnitLabelFa(FinancialDisplayCurrency displayUnit) =>
+        displayUnit == FinancialDisplayCurrency.Toman ? "تومان" : "ریال";
+
+    /// <summary>قالب‌بندی مبلغ با جداکننده هزارگان برای نمایش یکدست.</summary>
+    public static string FormatAmount(decimal amount) =>
+        amount.ToString("N0", System.Globalization.CultureInfo.InvariantCulture);
+
+    /// <summary>تجزیهٔ ورودی مبلغ کاربر: پشتیبانی از ارقام فارسی/عربی و حذف جداکننده‌ها (خرج‌کاراکترها)؛ خروجی مبلغ ریال (ورودی نامعتبر = 0).</summary>
+    public static decimal ParseAmount(string? input)
+    {
+        if (string.IsNullOrWhiteSpace(input)) return 0m;
+        var sb = new System.Text.StringBuilder();
+        foreach (var ch in input.Trim())
+        {
+            if (ch >= '\u06F0' && ch <= '\u06F9') sb.Append((char)(ch - '\u06F0' + '0'));
+            else if (ch >= '\u0660' && ch <= '\u0669') sb.Append((char)(ch - '\u0660' + '0'));
+            else if (ch is not (',' or '\u066C' or ' ' or '\u00A0')) sb.Append(ch);
+        }
+        var text = sb.ToString();
+        return decimal.TryParse(text, System.Globalization.NumberStyles.Number, System.Globalization.CultureInfo.InvariantCulture, out var value) ? value : 0m;
+    }
     /// <summary>
     /// تقسیم مجموع شهریه به <paramref name="count"/> قسط؛ مبنای هر قسط = total/count
     /// (گرد به نزدیک‌ترین unit) و باقیمانده اختلاف به最后一个 قسط اضافه می‌شود تا جمع دقیقاً برابر total شود.

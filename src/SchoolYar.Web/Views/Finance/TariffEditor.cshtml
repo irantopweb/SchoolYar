@@ -1,0 +1,113 @@
+@model TuitionTariffForm
+@using SchoolYar.Domain.Security
+@using Microsoft.AspNetCore.Mvc.Rendering
+@inject SchoolYar.Infrastructure.Services.IPermissionEvaluator PermEval
+@{
+    var isNew = ViewBag.IsNew is true;
+    ViewData["Title"] = isNew ? "ایجاد تعرفهٔ شهریه" : "ویرایش تعرفهٔ شهریه";
+    ViewData["PageDescription"] = "تعرفه شهریه بر پایهٔ سال تحصیلی، پایه و نوع درخواست پذیرش";
+    var userId = User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value;
+    var activeRole = User.FindFirst("active_role")?.Value;
+    var perms = Guid.TryParse(userId, out var pid) ? await PermEval.GetEffectivePermissionsAsync(pid, activeRole) : new HashSet<string>();
+    bool Can(string p) => perms.Contains("*") || perms.Contains(p);
+    var canManage = Can(Permissions.FinanceManage);
+    var activeChecked = ViewBag.IsActiveOriginal is bool b ? b : true;
+    var unitLabel = (string)ViewBag.UnitLabel;
+}
+
+@if (ViewBag.Error is string errMsg)
+{
+    <div class="alert alert-danger py-2"><i class="bi bi-exclamation-triangle"></i> @errMsg</div>
+}
+
+<div class="card-sy p-4">
+    <form method="post" asp-action="TariffSave" data-dirty-guard>
+        @Html.AntiForgeryToken()
+        <input type="hidden" name="Id" value="@Model.Id" />
+        <div class="row g-3">
+            <div class="col-md-4">
+                <label class="form-label" for="AcademicYearId">سال تحصیلی</label>
+                <select class="form-select" id="AcademicYearId" name="AcademicYearId">
+                    @foreach (var y in (List<SelectListItem>)ViewBag.Years)
+                    {
+                        <option value="@y.Value" selected="@(y.Value == Model.AcademicYearId.ToString())">@y.Text</option>
+                    }
+                </select>
+            </div>
+            <div class="col-md-4">
+                <label class="form-label" for="GradeLevel">پایه</label>
+                <select class="form-select" id="GradeLevel" name="GradeLevel">
+                    <option value="0">انتخاب پایه…</option>
+                    @foreach (var g in (List<int>)ViewBag.Grades)
+                    {
+                        <option value="@g" selected="@(Model.GradeLevel == g)">@g</option>
+                    }
+                </select>
+                <div class="form-text">پایه‌ها از ساختار واقعی مدرسه دریافت می‌شوند.</div>
+            </div>
+            <div class="col-md-4">
+                <label class="form-label" for="ApplicationType">نوع ثبت‌نام</label>
+                <select class="form-select" id="ApplicationType" name="ApplicationType">
+                    @foreach (var opt in (List<SelectListItem>)ViewBag.AppTypes)
+                    {
+                        <option value="@opt.Value" selected="@(opt.Value == (Model.ApplicationType ?? ""))">@opt.Text</option>
+                    }
+                </select>
+            </div>
+            <div class="col-12">
+                <label class="form-label" for="TitleFa">عنوان تعرفه</label>
+                <input asp-for="TitleFa" class="form-control" maxlength="200" placeholder="مثلاً شهریه پایه هفتم — دانش‌آموز جدید" />
+            </div>
+            <div class="col-md-4">
+                <label class="form-label" for="Amount">مبلغ (@unitLabel)</label>
+                <div class="input-group">
+                    <input asp-for="Amount" data-amount class="form-control" inputmode="numeric" />
+                    <span class="input-group-text">@unitLabel</span>
+                </div>
+                <div class="form-text">تعرفهٔ رایگان با مبلغ صفر مجاز است؛ مبلغ منفی پذیرفته نمی‌شود.</div>
+            </div>
+            <div class="col-md-4">
+                <label class="form-label" for="ValidFromJalali">شروع اعتبار (شمسی)</label>
+                <input asp-for="ValidFromJalali" class="form-control" data-pdatepicker placeholder="1404/06/01" />
+            </div>
+            <div class="col-md-4">
+                <label class="form-label" for="ValidToJalali">پایان اعتبار (شمسی)</label>
+                <input asp-for="ValidToJalali" class="form-control" data-pdatepicker placeholder="1405/06/01" />
+            </div>
+            <div class="col-12">
+                <div class="form-check form-switch">
+                    <input class="form-check-input" type="checkbox" role="switch" id="isActive" name="isActive" value="true" checked="@activeChecked" />
+                    <label class="form-check-label" for="isActive">تعرفه فعال باشد</label>
+                </div>
+            </div>
+            <div class="col-12">
+                <label class="form-label" for="DescriptionFa">توضیحات</label>
+                <textarea asp-for="DescriptionFa" class="form-control" rows="2" maxlength="1000"></textarea>
+            </div>
+        </div>
+        <div class="d-flex gap-2 mt-3 align-items-center">
+            @if (canManage)
+            {
+                <button type="submit" class="btn btn-primary"><i class="bi bi-check-lg"></i> ذخیره تعرفه</button>
+            }
+            else
+            {
+                <div class="alert alert-warning py-2 mb-0 small"><i class="bi bi-lock"></i> برای ذخیرهٔ تعرفه به مجوز مدیریت مالی نیاز است.</div>
+            }
+            <a asp-action="Tariffs" class="btn btn-link">انصراف</a>
+        </div>
+    </form>
+</div>
+
+<script>
+    document.querySelectorAll('input[data-amount]').forEach(function (el) {
+        el.addEventListener('blur', function () {
+            var t = el.value.trim()
+                .replace(/[۰-۹]/g, function (d) { return String(d.charCodeAt(0) - 0x06F0); })
+                .replace(/[٠-٩]/g, function (d) { return String(d.charCodeAt(0) - 0x0660); })
+                .replace(/[,،]/g, '');
+            var n = parseFloat(t);
+            el.value = isNaN(n) ? '' : n.toLocaleString('en-US', { maximumFractionDigits: 0 });
+        });
+    });
+</script>

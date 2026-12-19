@@ -72,12 +72,28 @@ public class FinanceController(
             })
             .ToListAsync();
 
+        // Phase 7.1.5.1.1 — آمار زیرساخت تعرفه و وضعیت تنظیمات مالی برای داشبورد (آمار واقعی)
+        var finYears = await db.AcademicYears.Where(y => y.SchoolId == sid && !y.IsDeleted)
+            .OrderByDescending(y => y.StartJalaliYear).ToListAsync();
+        var curFinYear = finYears.FirstOrDefault(y => y.IsCurrent) ?? finYears.FirstOrDefault();
+        var finGrades = await db.Classrooms.Where(c => c.SchoolId == sid && !c.IsDeleted)
+            .Select(c => c.GradeLevel).Distinct().OrderBy(g => g).ToListAsync();
+        var yearTariffGrades = curFinYear is null ? new List<int>()
+            : await db.TuitionTariffs.Where(t => t.SchoolId == sid && !t.IsDeleted && t.IsActive && t.AcademicYearId == curFinYear.Id)
+              .Select(t => t.GradeLevel).Distinct().ToListAsync();
+        var activeTariffCount = await db.TuitionTariffs.CountAsync(t => t.SchoolId == sid && !t.IsDeleted && t.IsActive);
+        var settingsConfigured = await db.SchoolFinancialSettings.AnyAsync(s => s.SchoolId == sid && !s.IsDeleted);
+
         var model = new FinanceIndexViewModel
         {
             TotalCollected = totalCollected,
             TotalReceivable = Math.Max(0, totalBilled - totalCollected),
             OverdueAmount = overdueAmount,
             OverdueInvoiceCount = overdueInvoiceCount,
+            ActiveTariffCount = activeTariffCount,
+            GradesWithTariffCount = yearTariffGrades.Count,
+            GradesWithoutTariffCount = finGrades.Count(g => !yearTariffGrades.Contains(g)),
+            SettingsConfigured = settingsConfigured,
             Status = status,
             Search = search,
             Page = page,
@@ -333,5 +349,300 @@ public class FinanceController(
 
         TempData["Success"] = "پرداخت ثبت و اقساط مربوطه به‌روزرسانی شد.";
         return RedirectToAction(nameof(Details), new { id = invoice.Id });
+    }
+
+    // ===== Phase 7.1.5.1.1 — تنظیمات مالی و مدیریت تعرفه‌های شهریه =====
+    private async Task<List<SelectListItem>> YearOptionsAsync(Guid sid)
+    {
+        var years = await db.AcademicYears.Where(y => y.SchoolId == sid && !y.IsDeleted)
+            .OrderByDescending(y => y.StartJalaliYear).ToListAsync();
+        return years.Select(y => new SelectListItem($"{y.Title} ({y.StartJalaliYear})", y.Id.ToString()) { Selected = y.IsCurrent }).ToList();
+    }
+
+    private async Task<List<int>> SchoolGradesAsync(Guid sid) =>
+        await db.Classrooms.Where(c => c.SchoolId == sid && !c.IsDeleted)
+            .Select(c => c.GradeLevel).Distinct().OrderBy(g => g).ToListAsync();
+
+    private static List<SelectListItem> ApplicationTypeOptions()
+    {
+        var list = new List<SelectListItem> { new("همهٔ انواع (تعرفهٔ مشترک)", "") { Selected = true } };
+        foreach (var t in Enum.GetValues<AdmissionApplicationType>())
+            list.Add(new SelectListItem(AdmissionApplicationTypeRules.ToFa(t), t.ToString()));
+        return list;
+    }
+
+    private static AdmissionApplicationType? ParseApplicationType(string? value) =>
+        Enum.TryParse<AdmissionApplicationType>(value, out var parsed) ? parsed : null;
+
+    private static DateTime? JalaliToUtcDate(string? jalali) =>
+        PersianDateHelper.TryParseJalali(jalali, out var g) ? DateTime.SpecifyKind(g.Date, DateTimeKind.Utc) : null;
+
+    private static string? JalaliDateToDisplay(DateTime? utc) =>
+        utc is null ? null : PersianDateHelper.ToJalaliString(utc.Value);
+
+    private async Task<SchoolFinancialSettings> LoadOrDraftSettingsAsync(Guid sid)
+    {
+        var existing = await db.SchoolFinancialSettings.Where(s => s.SchoolId == sid && !s.IsDeleted).FirstOrDefaultAsync();
+        // در GET فقط یک نمونهٔ موقت برمی‌گردانیم تا ردیف واقعیِ ذخیره‌نشده ایجاد نشود (Audit ایجاد/تغییر در POST دقیق است)
+        return existing ?? new SchoolFinancialSettings { SchoolId = sid };
+    }
+
+    /// <summary>تنظیمات مالی مدرسه (TASK 02/03) — ذخیره همیشه به ریال؛ واحد نمایش فقط لایهٔ نمایش را تغییر می‌دهد.</summary>
+    [HttpGet]
+    [HasPermission(Permissions.FinanceView)]
+    public async Task<IActionResult> Settings()
+    {
+        if (SchoolId is not Guid sid) return NotFound();
+        return View(await LoadOrDraftSettingsAsync(sid));
+    }
+
+    [HttpPost]
+    [HasPermission(Permissions.FinanceManage)]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> Settings(
+        FinancialDisplayCurrency displayCurrency, AmountRoundingMethod roundingMethod,
+        bool installmentsAllowed, bool discountsAllowed, bool discountApprovalRequired,
+        bool receiptApprovalRequired, bool allowEnrollWithDebt, bool financeApprovalRequired,
+        string? minEnrollPrepayment, string? maxEnrollDebt, string? familyNotesFa)
+    {
+        if (SchoolId is not Guid sid) return NotFound();
+        var min = FinanceRules.ToBaseUnit(FinanceRules.ParseAmount(minEnrollPrepayment), displayCurrency);
+        var max = string.IsNullOrWhiteSpace(maxEnrollDebt) ? (decimal?)null : FinanceRules.ToBaseUnit(FinanceRules.ParseAmount(maxEnrollDebt), displayCurrency);
+        var errors = new List<string>();
+        if (min < 0) errors.Add("حداقل پیش‌پرداخت نمی‌تواند منفی باشد.");
+        if (max is < 0) errors.Add("حداکثر بدهی مجاز نمی‌تواند منفی باشد.");
+        var draft = new SchoolFinancialSettings
+        {
+            SchoolId = sid,
+            DisplayCurrency = displayCurrency,
+            RoundingMethod = roundingMethod,
+            InstallmentsAllowed = installmentsAllowed,
+            DiscountsAllowed = discountsAllowed,
+            DiscountApprovalRequired = discountApprovalRequired,
+            ReceiptApprovalRequired = receiptApprovalRequired,
+            AllowEnrollWithDebt = allowEnrollWithDebt,
+            FinanceApprovalRequired = financeApprovalRequired,
+            MinEnrollPrepayment = min,
+            MaxEnrollDebt = max,
+            FamilyNotesFa = familyNotesFa?.Trim(),
+        };
+        if (errors.Count > 0)
+        {
+            ViewBag.Error = string.Join(" | ", errors);
+            return View(nameof(Settings), draft);
+        }
+        var entity = await db.SchoolFinancialSettings.Where(s => s.SchoolId == sid && !s.IsDeleted).FirstOrDefaultAsync();
+        var isNew = entity is null;
+        if (isNew)
+        {
+            entity = draft;
+            db.SchoolFinancialSettings.Add(entity);
+        }
+        else
+        {
+            entity.DisplayCurrency = draft.DisplayCurrency;
+            entity.RoundingMethod = draft.RoundingMethod;
+            entity.InstallmentsAllowed = draft.InstallmentsAllowed;
+            entity.DiscountsAllowed = draft.DiscountsAllowed;
+            entity.DiscountApprovalRequired = draft.DiscountApprovalRequired;
+            entity.ReceiptApprovalRequired = draft.ReceiptApprovalRequired;
+            entity.AllowEnrollWithDebt = draft.AllowEnrollWithDebt;
+            entity.FinanceApprovalRequired = draft.FinanceApprovalRequired;
+            entity.MinEnrollPrepayment = draft.MinEnrollPrepayment;
+            entity.MaxEnrollDebt = draft.MaxEnrollDebt;
+            entity.FamilyNotesFa = draft.FamilyNotesFa;
+        }
+        await db.SaveChangesAsync();
+        await auditService.LogAsync(nameof(SchoolFinancialSettings), entity.Id.ToString(),
+            isNew ? AuditAction.Create : AuditAction.Update,
+            summaryFa: isNew ? "تنظیمات مالی مدرسه ایجاد شد." : "تنظیمات مالی مدرسه به‌روزرسانی شد.",
+            schoolId: sid);
+        TempData["Success"] = "تنظیمات مالی ذخیره شد.";
+        return RedirectToAction(nameof(Settings));
+    }
+    /// <summary>مدیریت تعرفه‌های شهریه (TASK 04/05) — فهرست + فیلترها + کارت‌های آماری واقعی.</summary>
+    [HttpGet]
+    [HasPermission(Permissions.FinanceView)]
+    public async Task<IActionResult> Tariffs(Guid? yearId, int? grade, int? appType, string? status, string? q)
+    {
+        if (SchoolId is not Guid sid) return NotFound();
+        var settings = await LoadOrDraftSettingsAsync(sid);
+        var years = await db.AcademicYears.Where(y => y.SchoolId == sid && !y.IsDeleted)
+            .OrderByDescending(y => y.StartJalaliYear).ToListAsync();
+        var selected = yearId is Guid yid ? years.FirstOrDefault(y => y.Id == yid)
+            : years.FirstOrDefault(y => y.IsCurrent) ?? years.FirstOrDefault();
+        var grades = await SchoolGradesAsync(sid);
+        IQueryable<TuitionTariff> query = db.TuitionTariffs.Where(t => t.SchoolId == sid && !t.IsDeleted);
+        if (selected is not null) query = query.Where(t => t.AcademicYearId == selected.Id);
+        if (grade is int g) query = query.Where(t => t.GradeLevel == g);
+        if (appType is int at) query = query.Where(t => t.ApplicationType == (AdmissionApplicationType)at);
+        if (status == "active") query = query.Where(t => t.IsActive);
+        else if (status == "inactive") query = query.Where(t => !t.IsActive);
+        if (!string.IsNullOrWhiteSpace(q)) query = query.Where(t => t.TitleFa.Contains(q.Trim()));
+        var rows = await query.Include(t => t.AcademicYear).OrderByDescending(t => t.AcademicYear!.StartJalaliYear).ThenBy(t => t.GradeLevel).ToListAsync();
+        // کارت‌های آماری — دادهٔ واقعی (بدون آمار ساختگی)
+        var allCount = await db.TuitionTariffs.CountAsync(t => t.SchoolId == sid && !t.IsDeleted);
+        var activeCount = await db.TuitionTariffs.CountAsync(t => t.SchoolId == sid && !t.IsDeleted && t.IsActive);
+        var yearTariffGrades = selected is null ? new List<int>()
+            : await db.TuitionTariffs.Where(t => t.SchoolId == sid && !t.IsDeleted && t.IsActive && t.AcademicYearId == selected.Id)
+              .Select(t => t.GradeLevel).Distinct().ToListAsync();
+        ViewBag.Stats = new List<(string Label, int Count)>
+        {
+            ("کل تعرفه‌ها", allCount),
+            ("تعرفه‌های فعال", activeCount),
+            ("پایه‌های دارای تعرفه", yearTariffGrades.Count),
+            ("پایه‌های فاقد تعرفه", grades.Count(x => !yearTariffGrades.Contains(x))),
+        };
+        ViewBag.Years = years.Select(y => new SelectListItem($"{y.Title} ({y.StartJalaliYear})", y.Id.ToString()) { Selected = y.Id == selected?.Id }).ToList();
+        ViewBag.Grades = grades;
+        ViewBag.SelectedGrade = grade;
+        ViewBag.SelectedAppType = appType;
+        ViewBag.Status = status;
+        ViewBag.Q = q;
+        ViewBag.DisplayCurrency = settings.DisplayCurrency;
+        return View(rows);
+    }
+
+    /// <summary>فرم ایجاد/ویرایش تعرفه — قرارداد فرم: Id=null یعنی ایجاد (TASK 01).</summary>
+    [HttpGet]
+    [HasPermission(Permissions.FinanceView)]
+    public async Task<IActionResult> TariffEditor(Guid? id)
+    {
+        if (SchoolId is not Guid sid) return NotFound();
+        var settings = await LoadOrDraftSettingsAsync(sid);
+        TuitionTariffForm model;
+        var origActive = true;
+        if (id is Guid tid)
+        {
+            var entity = await db.TuitionTariffs.Where(t => t.Id == tid && t.SchoolId == sid && !t.IsDeleted).FirstOrDefaultAsync();
+            if (entity is null) return NotFound();
+            origActive = entity.IsActive;
+            model = new TuitionTariffForm
+            {
+                Id = entity.Id,
+                AcademicYearId = entity.AcademicYearId,
+                GradeLevel = entity.GradeLevel,
+                ApplicationType = entity.ApplicationType?.ToString(),
+                TitleFa = entity.TitleFa,
+                Amount = FinanceRules.FormatAmount(FinanceRules.ConvertToDisplayUnit(entity.Amount, settings.DisplayCurrency)),
+                ValidFromJalali = JalaliDateToDisplay(entity.ValidFromUtc),
+                ValidToJalali = JalaliDateToDisplay(entity.ValidToUtc),
+                DescriptionFa = entity.DescriptionFa,
+            };
+        }
+        else
+        {
+            model = new TuitionTariffForm();
+        }
+        ViewBag.Years = await YearOptionsAsync(sid);
+        ViewBag.Grades = await SchoolGradesAsync(sid);
+        ViewBag.AppTypes = ApplicationTypeOptions();
+        ViewBag.IsNew = id is null;
+        ViewBag.IsActiveOriginal = origActive;
+        ViewBag.UnitLabel = FinanceRules.UnitLabelFa(settings.DisplayCurrency);
+        return View(model);
+    }
+    [HttpPost]
+    [HasPermission(Permissions.FinanceManage)]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> TariffSave(TuitionTariffForm form, bool isActive)
+    {
+        if (SchoolId is not Guid sid) return NotFound();
+        var errors = new List<string>();
+        if (string.IsNullOrWhiteSpace(form.TitleFa)) errors.Add("عنوان تعرفه الزامی است.");
+        if (form.AcademicYearId == Guid.Empty) errors.Add("سال تحصیلی را انتخاب کنید.");
+        var grades = await SchoolGradesAsync(sid);
+        if (!grades.Contains(form.GradeLevel)) errors.Add("پایه را از ساختار واقعی مدرسه انتخاب کنید.");
+        var settingsForAmount = await LoadOrDraftSettingsAsync(sid);
+        var amount = FinanceRules.ToBaseUnit(FinanceRules.ParseAmount(form.Amount), settingsForAmount.DisplayCurrency);
+        if (amount < 0) errors.Add("مبلغ تعرفه نمی‌تواند منفی باشد (تعرفهٔ رایگان با مبلغ صفر مجاز است).");
+        var from = JalaliToUtcDate(form.ValidFromJalali);
+        var to = JalaliToUtcDate(form.ValidToJalali);
+        if (from is not null && to is not null && to.Value.Date < from.Value.Date) errors.Add("تاریخ پایان اعتبار نباید قبل از تاریخ شروع باشد.");
+        var appType = ParseApplicationType(form.ApplicationType);
+        TuitionTariff? entity = null;
+        if (form.Id is Guid tid)
+        {
+            entity = await db.TuitionTariffs.Where(t => t.Id == tid && t.SchoolId == sid && !t.IsDeleted).FirstOrDefaultAsync();
+            if (entity is null) return NotFound();
+        }
+        // رد تعرفه‌های فعال هم‌پوشان برای دامنهٔ یکسان (TASK 04) — تعرفهٔ عام و اختصاصی نتیجهٔ مبهم ایجاد نمی‌کنند
+        if (errors.Count == 0 && isActive)
+        {
+            var candidates = await db.TuitionTariffs
+                .Where(t => t.SchoolId == sid && !t.IsDeleted && t.IsActive && t.AcademicYearId == form.AcademicYearId && t.GradeLevel == form.GradeLevel)
+                .ToListAsync();
+            foreach (var c in candidates)
+            {
+                if (form.Id is Guid cid && c.Id == cid) continue;
+                if (!(c.ApplicationType == appType || c.ApplicationType is null || appType is null)) continue;
+                var cFrom = c.ValidFromUtc ?? DateTime.MinValue;
+                var cTo = c.ValidToUtc ?? DateTime.MaxValue;
+                var nFrom = from ?? DateTime.MinValue;
+                var nTo = to ?? DateTime.MaxValue;
+                if (nFrom <= cTo && cFrom <= nTo)
+                {
+                    errors.Add("تعرفهٔ فعال هم‌پوشان برای این سال/پایه/نوع درخواست وجود دارد؛ بازهٔ اعتبار یا دامنه را شفاف کنید.");
+                    break;
+                }
+            }
+        }
+        if (errors.Count > 0)
+        {
+            ViewBag.Years = await YearOptionsAsync(sid);
+            ViewBag.Grades = grades;
+            ViewBag.AppTypes = ApplicationTypeOptions();
+            ViewBag.IsNew = form.Id is null;
+            ViewBag.IsActiveOriginal = isActive;
+            ViewBag.Error = string.Join(" | ", errors);
+            var settings = await LoadOrDraftSettingsAsync(sid);
+            ViewBag.UnitLabel = FinanceRules.UnitLabelFa(settings.DisplayCurrency);
+            return View(nameof(TariffEditor), form);
+        }
+        if (entity is null)
+        {
+            entity = new TuitionTariff { SchoolId = sid, Version = 1 };
+            db.TuitionTariffs.Add(entity);
+        }
+        entity.AcademicYearId = form.AcademicYearId;
+        entity.GradeLevel = form.GradeLevel;
+        entity.ApplicationType = appType;
+        entity.TitleFa = form.TitleFa.Trim();
+        entity.Amount = amount;
+        entity.ValidFromUtc = from;
+        entity.ValidToUtc = to;
+        entity.IsActive = isActive;
+        entity.DescriptionFa = form.DescriptionFa?.Trim();
+        if (form.Id is not null) entity.Version++;
+        await db.SaveChangesAsync();
+        await auditService.LogAsync(nameof(TuitionTariff), entity.Id.ToString(),
+            form.Id is null ? AuditAction.Create : AuditAction.Update,
+            summaryFa: $"تعرفهٔ شهریه «{entity.TitleFa}» (پایهٔ {entity.GradeLevel}) ذخیره شد — مبلغ {FinanceRules.FormatAmount(entity.Amount)} ریال.",
+            schoolId: sid);
+        TempData["Success"] = "تعرفه ذخیره شد.";
+        return RedirectToAction(nameof(Tariffs), new { yearId = entity.AcademicYearId });
+    }
+
+    /// <summary>غیرفعال‌سازی تعرفه — حذف نرم؛ رکورد و سوابق حفظ می‌شوند (TASK 04).</summary>
+    [HttpPost]
+    [HasPermission(Permissions.FinanceManage)]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> TariffDeactivate(Guid id)
+    {
+        if (SchoolId is not Guid sid) return NotFound();
+        var entity = await db.TuitionTariffs.Where(t => t.Id == id && t.SchoolId == sid && !t.IsDeleted).FirstOrDefaultAsync();
+        if (entity is null) return NotFound();
+        if (!entity.IsActive)
+        {
+            TempData["Error"] = "این تعرفه قبلاً غیرفعال شده است.";
+            return RedirectToAction(nameof(Tariffs));
+        }
+        entity.IsActive = false;
+        await db.SaveChangesAsync();
+        await auditService.LogAsync(nameof(TuitionTariff), entity.Id.ToString(), AuditAction.Update,
+            summaryFa: $"تعرفهٔ شهریه «{entity.TitleFa}» غیرفعال شد (رکورد حفظ شد).",
+            schoolId: sid);
+        TempData["Success"] = "تعرفه غیرفعال شد.";
+        return RedirectToAction(nameof(Tariffs));
     }
 }
