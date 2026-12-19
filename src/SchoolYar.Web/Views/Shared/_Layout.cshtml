@@ -101,6 +101,10 @@
                             {
                                 <a href="/Admissions" class="nav-subitem" data-key="پذیرش ثبت‌نام پیش‌ثبت‌نام"><i class="bi bi-clipboard-check"></i><span>پذیرش و ثبت‌نام</span></a>
                             }
+                            @if (Can(Permissions.AdmissionAssessmentView))
+                            {
+                                <a href="/Admissions/Assessments" class="nav-subitem" data-key="ارزیابی مصاحبه آزمون ورودی میز کار"><i class="bi bi-clipboard2-check"></i><span>مدیریت ارزیابی</span></a>
+                            }
                             @if (Can(Permissions.GuardianView))
                             {
                                 <a href="/Guardians" class="nav-subitem" data-key="والدین اولیا سرپرست"><i class="bi bi-person-hearts"></i><span>والدین</span></a>

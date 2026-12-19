@@ -63,20 +63,34 @@ public class AdmissionsAssessmentsController(
     /// <summary>میز کار ارزیابی پذیرش (Phase 7.1.4 §3) — کارت‌های آماری لینک‌شده + فیلتر + جدول از دادهٔ واقعی.</summary>
     [HttpGet("")]
     [HasPermission(Permissions.AdmissionAssessmentView)]
-    public async Task<IActionResult> Index(Guid? yearId, int? grade, string? card = "", string? status = "")
+    public async Task<IActionResult> Index(Guid? yearId, int? grade, string? stageType, Guid? evaluator, string? status,
+        DateTime? from, DateTime? to, string? q, string? sortBy, bool sortDesc, int page = 1, int pageSize = 25, string card = "")
     {
         var sid = SchoolId;
         if (sid == Guid.Empty) return View(new AssessmentDashboardViewModel());
         var yid = yearId ?? await AcademicYearContext.ResolveDisplayYearAsync(Request.Cookies, sid, db);
-        var model = new AssessmentDashboardViewModel { SelectedYearId = yid, SelectedGrade = grade };
+        pageSize = PagedListViewModel<AssessmentRow>.AllowedPageSizes.Contains(pageSize) ? pageSize : 25;
+        page = Math.Max(1, page);
+        var model = new AssessmentDashboardViewModel
+        {
+            SelectedYearId = yid, SelectedGrade = grade, SelectedStageType = stageType, SelectedEvaluator = evaluator,
+            SelectedStatus = status, Search = q, From = from, To = to, SortBy = sortBy ?? "", SortDescending = sortDesc,
+            Page = page, PageSize = pageSize,
+        };
         model.YearOptions = await db.AcademicYears.Where(y => y.SchoolId == sid).OrderByDescending(y => y.StartJalaliYear)
             .Select(y => new SelectListItem(y.Title, y.Id.ToString(), y.Id == yid)).ToListAsync();
+        model.StageTypeOptions = Enum.GetValues<AdmissionAssessmentStageType>()
+            .Select(t => new SelectListItem(AdmissionAssessmentRules.ToFa(t), ((int)t).ToString())).ToList();
         if (yid is not Guid y) return View(model);
+
+        model.HasPolicyForYear = await db.AdmissionAssessmentPolicies.IgnoreQueryFilters().AsNoTracking()
+            .AnyAsync(p => p.SchoolId == sid && p.AcademicYearId == y && p.IsActive && !p.IsDeleted);
 
         var reqQuery = db.AdmissionRequests.IgnoreQueryFilters().AsNoTracking()
             .Where(a => a.SchoolId == sid && a.AcademicYearId == y && !a.IsDeleted);
         if (grade is int g) reqQuery = reqQuery.Where(a => a.DesiredGrade == g);
         var requests = await reqQuery.OrderBy(a => a.ApplicantFirstName).ToListAsync();
+        model.TotalApplicants = requests.Count;
         model.Grades = requests.Select(r => r.DesiredGrade).Where(x => x > 0).Distinct().OrderBy(x => x).ToList();
 
         var reqIds = requests.Select(r => r.Id).ToList();
@@ -88,7 +102,13 @@ public class AdmissionsAssessmentsController(
         var upcomingExams = await db.AdmissionEntranceExams.IgnoreQueryFilters().AsNoTracking()
             .Where(e => e.SchoolId == sid && e.ExamAtUtc >= DateTime.UtcNow && !e.IsDeleted).CountAsync();
 
+        var interviewerIds = sessions.Select(s => s.InterviewerUserId).Where(i => i.HasValue).Select(i => i!.Value).Distinct().ToList();
+        if (interviewerIds.Count > 0)
+            model.EvaluatorOptions = await userManager.Users.AsNoTracking().Where(u => interviewerIds.Contains(u.Id))
+                .OrderBy(u => u.FullName).Select(u => new SelectListItem(u.FullName, u.Id.ToString(), u.Id == evaluator)).ToListAsync();
+
         var rows = new List<AssessmentRow>();
+        var rowStageTypes = new Dictionary<Guid, HashSet<AdmissionAssessmentStageType>>();
         foreach (var req in requests)
         {
             var score = await assessment.ComputeAssessmentAsync(req);
@@ -99,6 +119,7 @@ public class AdmissionsAssessmentsController(
             else if (!score.IsComplete) { statusFa = "ارزیابی ناقص"; statusClass = "status-danger"; nextActionFa = "تکمیل ارزیابی"; }
             else if (decidedIds.Contains(req.Id)) { statusFa = "تصمیم ثبت شده"; statusClass = "status-info"; nextActionFa = "مشاهده"; }
             else { statusFa = "آماده تصمیم‌گیری"; statusClass = "status-active"; nextActionFa = "ثبت تصمیم"; }
+            rowStageTypes[req.Id] = score.Stages.Select(s => s.StageType).ToHashSet();
             rows.Add(new AssessmentRow
             {
                 AdmissionRequestId = req.Id,
@@ -107,8 +128,9 @@ public class AdmissionsAssessmentsController(
                 PhotoUrl = string.IsNullOrEmpty(req.PhotoPath) ? null : PhotoUrlFor(DocumentOwnerType.AdmissionRequest, req.Id),
                 Initials = InitialsOf(req.ApplicantFirstName, req.ApplicantLastName),
                 GradeLevel = req.DesiredGrade, GradeFa = GradeFa(req.DesiredGrade),
-                AssessmentTypeFa = score.Stages.Count > 0 ? score.Stages.Count + " مرحله" : "—",
+                AssessmentTypeFa = score.Stages.Count > 0 ? string.Join("، ", score.Stages.Select(s => AdmissionAssessmentRules.ToFa(s.StageType)).Distinct()) : "—",
                 NextEventJalali = nextInterview?.ScheduledAtUtc is DateTime ne ? PersianDateHelper.ToJalaliDateTimeString(ne) : null,
+                EvaluatorName = nextInterview?.InterviewerUserId is Guid iv ? model.EvaluatorOptions.FirstOrDefault(o => o.Value == iv.ToString())?.Text : null,
                 StatusFa = statusFa, StatusClass = statusClass,
                 ScorePercent = score.HasPolicy && score.IsComplete ? score.TotalPercent : null,
                 NextActionFa = nextActionFa,
@@ -125,7 +147,23 @@ public class AdmissionsAssessmentsController(
             _ => rows,
         };
         if (!string.IsNullOrWhiteSpace(status)) filtered = filtered.Where(r => r.StatusFa == status);
-        model.Rows = filtered.ToList();
+        if (!string.IsNullOrWhiteSpace(stageType) && int.TryParse(stageType, out var stInt))
+        { var st = (AdmissionAssessmentStageType)stInt; filtered = filtered.Where(r => rowStageTypes.GetValueOrDefault(r.AdmissionRequestId, []).Contains(st)); }
+        if (evaluator is Guid ev) filtered = filtered.Where(r => sessions.Any(s => s.AdmissionRequestId == r.AdmissionRequestId && s.InterviewerUserId == ev));
+        if (from is not null || to is not null)
+            filtered = filtered.Where(r => sessions.Any(s => s.AdmissionRequestId == r.AdmissionRequestId && s.ScheduledAtUtc is DateTime sd && (from == null || sd >= from.Value) && (to == null || sd <= to.Value)));
+        if (!string.IsNullOrWhiteSpace(q))
+        { var ql = q.Trim().ToLower(); filtered = filtered.Where(r => r.ApplicantName.ToLower().Contains(ql) || r.TrackingCode.ToLower().Contains(ql)); }
+
+        filtered = (sortBy ?? "") switch
+        {
+            "name" => sortDesc ? filtered.OrderByDescending(r => r.ApplicantName) : filtered.OrderBy(r => r.ApplicantName),
+            "grade" => sortDesc ? filtered.OrderByDescending(r => r.GradeLevel) : filtered.OrderBy(r => r.GradeLevel),
+            "score" => sortDesc ? filtered.OrderByDescending(r => r.ScorePercent ?? -1) : filtered.OrderBy(r => r.ScorePercent ?? -1),
+            _ => filtered.OrderBy(r => r.ApplicantName),
+        };
+        model.TotalCount = filtered.Count();
+        model.Rows = filtered.Skip((page - 1) * pageSize).Take(pageSize).ToList();
         model.Cards =
         [
             new() { LabelFa = "در انتظار ارزیابی", Count = rows.Count(r => r.HasPolicy && !r.IsComplete), FilterKey = "awaiting", ColorClass = "text-warning" },
@@ -152,33 +190,44 @@ public class AdmissionsAssessmentsController(
             .Select(p => new SelectListItem(p.TitleFa + " (نسخه " + p.Version + ")", p.Id.ToString())).ToListAsync();
         model.StageTypeOptions = Enum.GetValues<AdmissionAssessmentStageType>()
             .Select(t => new SelectListItem(AdmissionAssessmentRules.ToFa(t), ((int)t).ToString())).ToList();
+        // پایه‌ها از ساختار واقعی مدرسه (کلاس‌ها) دریافت می‌شوند
+        var grades = await db.Classrooms.IgnoreQueryFilters().AsNoTracking()
+            .Where(c => c.SchoolId == sid && !c.IsDeleted && c.GradeLevel > 0)
+            .Select(c => c.GradeLevel).Distinct().OrderBy(g => g).ToListAsync();
+        model.GradeOptions = grades.Select(g => new SelectListItem(GradeFa(g), g.ToString())).ToList();
+        model.ApplicationTypeOptions = Enum.GetValues<AdmissionApplicationType>()
+            .Select(t => new SelectListItem(AdmissionApplicationTypeRules.ToFa(t), ((int)t).ToString())).ToList();
     }
 
-    /// <summary>ویرایشگر سیاست ارزیابی (Phase 7.1.4 §2) — مراحل و معیارها قابل تنظیم.</summary>
+    /// <summary>ویرایشگر سیاست ارزیابی (Phase 7.1.4 §2) — مراحل و معیارها قابل تنظیم. با copyFrom یک سیاست جدید از روی سیاست موجود کپی می‌شود.</summary>
     [HttpGet("Policy")]
     [HasPermission(Permissions.AdmissionAssessmentPolicyManage)]
-    public async Task<IActionResult> Policy(Guid? id)
+    public async Task<IActionResult> Policy(Guid? id, Guid? copyFrom)
     {
         var sid = SchoolId;
         if (sid == Guid.Empty) return View(new AssessmentPolicyEditorViewModel());
         var model = new AssessmentPolicyEditorViewModel();
         await LoadPolicyOptionsAsync(sid, model);
-        if (id is Guid pid)
+        var loadId = id ?? copyFrom;
+        if (loadId is Guid pid)
         {
             var p = await db.AdmissionAssessmentPolicies.IgnoreQueryFilters().AsNoTracking()
                 .Include(x => x.Stages).ThenInclude(s => s.Criteria)
                 .FirstOrDefaultAsync(x => x.Id == pid && x.SchoolId == sid && !x.IsDeleted);
             if (p is null) return NotFound();
-            model.PolicyId = p.Id; model.AcademicYearId = p.AcademicYearId; model.GradeLevel = p.GradeLevel;
-            model.ApplicationType = p.ApplicationType; model.TitleFa = p.TitleFa; model.IsActive = p.IsActive; model.Version = p.Version;
+            var isEdit = id is Guid; // ویرایش سیاست موجود، در غیر این صورت کپی در سیاست جدید
+            if (isEdit) { model.PolicyId = p.Id; model.Version = p.Version; }
+            model.AcademicYearId = p.AcademicYearId; model.GradeLevel = p.GradeLevel;
+            model.ApplicationType = p.ApplicationType; model.TitleFa = p.TitleFa;
+            model.IsActive = isEdit ? p.IsActive : true;
             model.Stages = p.Stages.Where(s => !s.IsDeleted).OrderBy(s => s.OrderNo).Select(s => new PolicyStageEditor
             {
-                Id = s.Id, StageType = s.StageType, TitleFa = s.TitleFa, OrderNo = s.OrderNo, IsActive = s.IsActive, IsRequired = s.IsRequired,
+                Id = isEdit ? s.Id : (Guid?)null, StageType = s.StageType, TitleFa = s.TitleFa, OrderNo = s.OrderNo, IsActive = s.IsActive, IsRequired = s.IsRequired,
                 MaxScore = s.MaxScore, Weight = s.Weight, MinPassScore = s.MinPassScore, AllowsRetake = s.AllowsRetake,
                 ResponsibleRoleFa = s.ResponsibleRoleFa, DescriptionFa = s.DescriptionFa,
                 Criteria = s.Criteria.Where(c => !c.IsDeleted).Select(c => new CriterionEditor
                 {
-                    Id = c.Id, TitleFa = c.TitleFa, GuidanceFa = c.GuidanceFa, MaxScore = c.MaxScore,
+                    Id = isEdit ? c.Id : (Guid?)null, TitleFa = c.TitleFa, GuidanceFa = c.GuidanceFa, MaxScore = c.MaxScore,
                     Weight = c.Weight, DescriptionFa = c.DescriptionFa, IsRequired = c.IsRequired,
                 }).ToList(),
             }).ToList();
@@ -198,11 +247,34 @@ public class AdmissionsAssessmentsController(
     {
         var sid = SchoolId;
         if (sid == Guid.Empty) return Forbid();
+        var errors = new List<string>();
+        if (string.IsNullOrWhiteSpace(model.TitleFa)) errors.Add("عنوان سیاست الزامی است.");
+        if (model.AcademicYearId is not Guid ayid || !await db.AcademicYears.IgnoreQueryFilters().AsNoTracking().AnyAsync(y => y.Id == ayid && y.SchoolId == sid && !y.IsDeleted))
+            errors.Add("سال تحصیلی معتبر انتخاب شود.");
+        if (model.GradeLevel is int gl && gl > 0 && !await db.Classrooms.IgnoreQueryFilters().AsNoTracking().AnyAsync(c => c.SchoolId == sid && c.GradeLevel == gl && !c.IsDeleted))
+            errors.Add($"پایهٔ {GradeFa(gl)} در این مدرسه کلاسی ندارد؛ پایه را از ساختار مدرسه انتخاب کنید.");
+        foreach (var s in model.Stages)
+        {
+            if (s.MaxScore <= 0) { errors.Add("حداکثر امتیاز هر مرحله باید عددی مثبت باشد."); break; }
+            if (s.Weight < 0) { errors.Add("وزن مرحله نمی‌تواند منفی باشد."); break; }
+            if (s.MinPassScore is decimal mp && (mp < 0 || mp > s.MaxScore)) { errors.Add($"حداقل امتیاز قبولی «{s.TitleFa}» باید بین ۰ و حداکثر امتیاز ({s.MaxScore:0.##}) باشد."); break; }
+        }
         var activeStages = model.Stages.Where(s => s.IsActive).ToList();
         var weightSum = activeStages.Sum(s => s.Weight);
         if (activeStages.Count > 0 && Math.Abs(weightSum - 100m) > 0.01m)
+            errors.Add($"مجموع وزن مراحل فعال باید ۱۰۰ باشد (در حال حاضر {weightSum:0.##}).");
+        // جلوگیری از سیاست‌های فعال متداخل (همان مدرسه/سال/پایه/نوع) — مقایسه در حافظه برای تطابق صحیح null
+        if (model.IsActive && model.AcademicYearId is Guid ayOverlap)
         {
-            model.WeightSumError = $"مجموع وزن مراحل فعال باید ۱۰۰ باشد (در حال حاضر {weightSum:0.##}).";
+            var candidates = await db.AdmissionAssessmentPolicies.IgnoreQueryFilters().AsNoTracking()
+                .Where(p => p.SchoolId == sid && p.AcademicYearId == ayOverlap && p.IsActive && !p.IsDeleted && p.Id != (model.PolicyId ?? Guid.Empty))
+                .Select(p => new { p.GradeLevel, p.ApplicationType }).ToListAsync();
+            if (candidates.Any(c => c.GradeLevel == model.GradeLevel && c.ApplicationType == model.ApplicationType))
+                errors.Add("سیاست فعال دیگری با همین سال/پایه/نوع درخواست وجود دارد؛ از تداخل سیاست‌های فعال بکاهید.");
+        }
+        if (errors.Count > 0)
+        {
+            model.Errors = errors;
             await LoadPolicyOptionsAsync(sid, model);
             return View(nameof(Policy), model);
         }
@@ -240,6 +312,66 @@ public class AdmissionsAssessmentsController(
             summaryFa: $"سیاست ارزیابی «{policy.TitleFa}» (نسخه {policy.Version}) ذخیره شد.");
         TempData["Success"] = "سیاست ارزیابی ذخیره شد.";
         return RedirectToAction(nameof(Policy), new { id = policy.Id });
+    }
+
+    /// <summary>فهرست و مدیریت سیاست‌های ارزیابی (Phase 7.1.4.1 §4).</summary>
+    [HttpGet("Policies")]
+    [HasPermission(Permissions.AdmissionAssessmentPolicyManage)]
+    public async Task<IActionResult> Policies(Guid? yearId)
+    {
+        var sid = SchoolId;
+        if (sid == Guid.Empty) return View(new AssessmentPolicyListViewModel());
+        var yid = yearId ?? await AcademicYearContext.ResolveDisplayYearAsync(Request.Cookies, sid, db);
+        var model = new AssessmentPolicyListViewModel { SelectedYearId = yid };
+        model.YearOptions = await db.AcademicYears.Where(y => y.SchoolId == sid).OrderByDescending(y => y.StartJalaliYear)
+            .Select(y => new SelectListItem(y.Title, y.Id.ToString(), y.Id == yid)).ToListAsync();
+        var schoolName = await db.Schools.IgnoreQueryFilters().AsNoTracking().Where(s => s.SchoolId == sid).Select(s => s.DisplayName ?? s.Name).FirstOrDefaultAsync();
+        model.SchoolName = schoolName;
+        var yearTitles = await db.AcademicYears.IgnoreQueryFilters().AsNoTracking().Where(y => y.SchoolId == sid)
+            .ToDictionaryAsync(y => y.Id, y => y.Title);
+        var policies = await db.AdmissionAssessmentPolicies.IgnoreQueryFilters().AsNoTracking()
+            .Include(p => p.Stages)
+            .Where(p => p.SchoolId == sid && !p.IsDeleted && (yearId == null || p.AcademicYearId == yearId))
+            .OrderByDescending(p => p.CreatedAt).ToListAsync();
+        model.Policies = policies.Select(p =>
+        {
+            var stages = p.Stages.Where(s => !s.IsDeleted).ToList();
+            var active = stages.Where(s => s.IsActive).ToList();
+            var minPassVals = stages.Where(s => s.MinPassScore.HasValue).Select(s => s.MinPassScore!.Value).ToList();
+            return new AssessmentPolicyRow
+            {
+                PolicyId = p.Id, TitleFa = p.TitleFa, SchoolName = schoolName ?? "—",
+                YearTitle = yearTitles.GetValueOrDefault(p.AcademicYearId, "—"),
+                GradeFa = p.GradeLevel is int gl ? GradeFa(gl) : "همهٔ پایه‌ها",
+                ApplicationTypeFa = p.ApplicationType is AdmissionApplicationType at ? AdmissionApplicationTypeRules.ToFa(at) : "همهٔ انواع",
+                StageCount = active.Count,
+                RequiredStageCount = active.Count(s => s.IsRequired),
+                WeightSum = active.Sum(s => s.Weight),
+                MinPassFa = minPassVals.Count > 0 ? minPassVals.Min().ToString("0.##") : "—",
+                IsActive = p.IsActive, StatusFa = p.IsActive ? "فعال" : "غیرفعال", Version = p.Version,
+            };
+        }).ToList();
+        var perms = await PermsAsync();
+        model.CanManage = perms.Contains("*") || perms.Contains(Permissions.AdmissionAssessmentPolicyManage);
+        return View(model);
+    }
+
+    /// <summary>غیرفعال‌سازی سیاست ارزیابی (با مجوز + Audit) — نتایج تاریخی دست‌نخورده می‌مانند.</summary>
+    [HttpPost("Policies/Disable")]
+    [HasPermission(Permissions.AdmissionAssessmentPolicyManage)]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> DisablePolicy(Guid id)
+    {
+        var sid = SchoolId;
+        if (sid == Guid.Empty) return Forbid();
+        var policy = await db.AdmissionAssessmentPolicies.IgnoreQueryFilters().FirstOrDefaultAsync(p => p.Id == id && p.SchoolId == sid && !p.IsDeleted);
+        if (policy is null) return NotFound();
+        if (!policy.IsActive) { TempData["Error"] = "این سیاست قبلاً غیرفعال است."; return RedirectToAction(nameof(Policies)); }
+        policy.IsActive = false;
+        await db.SaveChangesAsync();
+        await auditService.LogAsync(nameof(AdmissionAssessmentPolicy), policy.Id.ToString(), AuditAction.Update, summaryFa: $"سیاست ارزیابی «{policy.TitleFa}» غیرفعال شد.");
+        TempData["Success"] = "سیاست ارزیابی غیرفعال شد.";
+        return RedirectToAction(nameof(Policies));
     }
 
     private IActionResult BackToAssessment(Guid requestId, bool ok, string msg)

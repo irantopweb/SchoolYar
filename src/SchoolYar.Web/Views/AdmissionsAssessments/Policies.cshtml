@@ -1,0 +1,84 @@
+@model AssessmentPolicyListViewModel
+@{
+    ViewData["Title"] = "مدیریت سیاست‌های ارزیابی";
+}
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+    <div>
+        <h4 class="mb-1 fw-bold"><i class="bi bi-sliders"></i> مدیریت سیاست‌های ارزیابی</h4>
+        <div class="text-muted small">تعریف و تنظیم مراحل و معیارهای ارزیابی پذیرش@(Model.SchoolName is not null ? $" — {Model.SchoolName}" : "")</div>
+    </div>
+    <div class="d-flex gap-2">
+        <a asp-action="Index" class="btn btn-sm btn-outline-secondary"><i class="bi bi-arrow-right"></i> میز کار ارزیابی</a>
+        @if (Model.CanManage)
+        {
+            <a asp-action="Policy" class="btn btn-sm btn-primary"><i class="bi bi-plus-lg"></i> ایجاد سیاست</a>
+        }
+    </div>
+</div>
+
+<form method="get" asp-action="Policies" class="card-sy p-3 mb-3">
+    <div class="row g-2 align-items-end">
+        <div class="col-md-4">
+            <label class="form-label small mb-1">سال تحصیلی</label>
+            <select name="yearId" asp-items="Model.YearOptions" class="form-select form-select-sm" onchange="this.form.submit()"></select>
+        </div>
+        <div class="col-md-2"><button type="submit" class="btn btn-sm btn-primary w-100"><i class="bi bi-funnel"></i> اعمال</button></div>
+    </div>
+</form>
+
+<div class="card-sy p-3">
+    @if (Model.Policies.Count == 0)
+    {
+        <div class="empty-state text-center py-4">
+            <i class="bi bi-inbox fs-1 text-muted"></i>
+            <p class="text-muted mt-2 mb-0">هنوز سیاست ارزیابی تعریف نشده است.</p>
+            @if (Model.CanManage)
+            {
+                <a asp-action="Policy" class="btn btn-sm btn-primary mt-2"><i class="bi bi-plus-lg"></i> تعریف اولین سیاست ارزیابی</a>
+            }
+        </div>
+    }
+    else
+    {
+        <div class="table-responsive">
+            <table class="table-sy align-middle">
+                <thead>
+                    <tr>
+                        <th>عنوان سیاست</th><th>سال تحصیلی</th><th>پایه</th><th>نوع درخواست</th>
+                        <th>مراحل</th><th>الزامی</th><th>مجموع وزن</th><th>حداقل قبولی</th><th>وضعیت</th><th>نسخه</th><th>عملیات</th>
+                    </tr>
+                </thead>
+                <tbody>
+                @foreach (var p in Model.Policies)
+                {
+                    <tr>
+                        <td><a asp-action="Policy" asp-route-id="@p.PolicyId" class="text-decoration-none fw-semibold">@p.TitleFa</a></td>
+                        <td class="small">@p.YearTitle</td>
+                        <td class="small">@p.GradeFa</td>
+                        <td class="small">@p.ApplicationTypeFa</td>
+                        <td>@p.StageCount</td>
+                        <td>@p.RequiredStageCount</td>
+                        <td><span class="badge @(p.IsActive && Math.Abs(p.WeightSum - 100m) > 0.01m ? "status-danger" : "status-active")">@p.WeightSum.ToString("0.##")</span></td>
+                        <td class="small">@p.MinPassFa</td>
+                        <td><span class="status-badge @(p.IsActive ? "status-active" : "status-muted")">@p.StatusFa</span></td>
+                        <td>@p.Version</td>
+                        <td>
+                            <div class="d-flex gap-1 flex-wrap">
+                                <a asp-action="Policy" asp-route-id="@p.PolicyId" class="btn btn-sm btn-outline-secondary" title="ویرایش (ذخیره، نسخهٔ جدید ایجاد می‌کند)"><i class="bi bi-pencil"></i></a>
+                                <a asp-action="Policy" asp-route-copyFrom="@p.PolicyId" class="btn btn-sm btn-outline-secondary" title="کپی تنظیمات در سیاست جدید"><i class="bi bi-files"></i></a>
+                                @if (p.IsActive && Model.CanManage)
+                                {
+                                    <form method="post" asp-action="DisablePolicy" asp-route-id="@p.PolicyId" onsubmit="return confirm('این سیاست غیرفعال شود؟ نتایج تاریخی حفظ می‌شوند.');" class="d-inline">
+                                        @Html.AntiForgeryToken()
+                                        <button type="submit" class="btn btn-sm btn-outline-danger" title="غیرفعال‌سازی"><i class="bi bi-x-circle"></i></button>
+                                    </form>
+                                }
+                            </div>
+                        </td>
+                    </tr>
+                }
+                </tbody>
+            </table>
+        </div>
+    }
+</div>

@@ -1,0 +1,281 @@
+@model AssessmentPolicyEditorViewModel
+@using SchoolYar.Domain.Entities
+@{
+    ViewData["Title"] = Model.PolicyId is null ? "ایجاد سیاست ارزیابی" : "ویرایش سیاست ارزیابی";
+}
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+    <div>
+        <h4 class="mb-1 fw-bold"><i class="bi bi-clipboard2-data"></i> @(Model.PolicyId is null ? "ایجاد سیاست ارزیابی" : "ویرایش سیاست ارزیابی")</h4>
+        <div class="text-muted small">مراحل و معیارهای ارزیابی پذیرش را تعریف کنید@(Model.PolicyId is not null ? $" — نسخهٔ فعلی: {Model.Version}" : "")</div>
+    </div>
+    <a asp-action="Policies" class="btn btn-sm btn-outline-secondary"><i class="bi bi-arrow-right"></i> فهرست سیاست‌ها</a>
+</div>
+
+@if (Model.Errors.Count > 0)
+{
+    <div class="alert alert-danger">
+        <strong><i class="bi bi-exclamation-triangle"></i>خطاهای اعتبارسنجی:</strong>
+        <ul class="mb-0 mt-1">@foreach (var err in Model.Errors) { <li>@err</li> }</ul>
+    </div>
+}
+
+<form method="post" asp-action="SavePolicy" id="policyForm">
+    @Html.AntiForgeryToken()
+    <input type="hidden" name="PolicyId" value="@Model.PolicyId" />
+    <div class="row g-3">
+        <div class="col-lg-8">
+            @* ===== بخش ۱: اطلاعات عمومی ===== *@
+            <div class="card-sy p-3 mb-3">
+                <h6 class="section-title"><i class="bi bi-info-circle"></i> اطلاعات عمومی</h6>
+                <div class="row g-2">
+                    <div class="col-md-6">
+                        <label class="form-label small mb-1">عنوان سیاست <span class="text-danger">*</span></label>
+                        <input name="TitleFa" value="@Model.TitleFa" class="form-control form-control-sm" maxlength="200" required />
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label small mb-1">سال تحصیلی</label>
+                        <select name="AcademicYearId" asp-items="Model.YearOptions" class="form-select form-select-sm"></select>
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label small mb-1">پایه هدف</label>
+                        <select name="GradeLevel" class="form-select form-select-sm">
+                            <option value="">همهٔ پایه‌ها</option>
+                            @foreach (var g in Model.GradeOptions)
+                            { <option value="@g.Value" selected="@(Model.GradeLevel is int gl && gl.ToString() == g.Value)">@g.Text</option> }
+                        </select>
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label small mb-1">نوع درخواست پذیرش</label>
+                        <select name="ApplicationType" class="form-select form-select-sm">
+                            <option value="">همهٔ انواع</option>
+                            @foreach (var t in Model.ApplicationTypeOptions)
+                            { <option value="@t.Value" selected="@(Model.ApplicationType is AdmissionApplicationType at && ((int)at).ToString() == t.Value)">@t.Text</option> }
+                        </select>
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label small mb-1">وضعیت</label>
+                        <select name="IsActive" class="form-select form-select-sm">
+                            <option value="true" selected="@Model.IsActive">فعال</option>
+                            <option value="false" selected="@(!Model.IsActive)">غیرفعال</option>
+                        </select>
+                    </div>
+                </div>
+                <div class="small text-muted mt-2"><i class="bi bi-lightbulb"></i> با ذخیرهٔ یک سیاست موجود، نسخهٔ جدید ایجاد می‌شود و نتایج تاریخی بازنویسی نمی‌شوند.</div>
+            </div>
+
+            @* ===== بخش ۲: مراحل ارزیابی ===== *@
+            <div class="card-sy p-3 mb-3">
+                <div class="d-flex justify-content-between align-items-center mb-2">
+                    <h6 class="section-title mb-0"><i class="bi bi-list-ol"></i> مراحل ارزیابی</h6>
+                    <button type="button" class="btn btn-sm btn-outline-primary" onclick="addStage()"><i class="bi bi-plus-lg"></i> افزودن مرحله</button>
+                </div>
+                <div id="stagesContainer">
+@for (var si = 0; si < Model.Stages.Count; si++)
+{
+    var stage = Model.Stages[si];
+    <div class="stage-block border rounded p-2 mb-2">
+        <div class="d-flex justify-content-between align-items-center mb-2">
+            <strong class="small">مرحله <span class="stage-num">@(si + 1)</span></strong>
+            <div class="btn-group btn-group-sm">
+                <button type="button" class="btn btn-outline-secondary" onclick="moveStage(this,-1)" title="به بالا"><i class="bi bi-arrow-up"></i></button>
+                <button type="button" class="btn btn-outline-secondary" onclick="moveStage(this,1)" title="به پایین"><i class="bi bi-arrow-down"></i></button>
+                <button type="button" class="btn btn-outline-danger" onclick="removeStage(this)" title="حذف مرحله"><i class="bi bi-trash"></i></button>
+            </div>
+        </div>
+        <input type="hidden" data-field="Id" name="Stages[@si].Id" value="@stage.Id" />
+        <div class="row g-2">
+            <div class="col-md-6"><label class="form-label small mb-1">عنوان مرحله</label><input class="form-control form-control-sm" data-field="TitleFa" name="Stages[@si].TitleFa" value="@stage.TitleFa" /></div>
+            <div class="col-md-6"><label class="form-label small mb-1">نوع مرحله</label>
+                <select class="form-select form-select-sm" data-field="StageType" name="Stages[@si].StageType">
+                    @foreach (var o in Model.StageTypeOptions)
+                    { <option value="@o.Value" selected="@(((int)stage.StageType).ToString() == o.Value)">@o.Text</option> }
+                </select>
+            </div>
+            <div class="col-md-3"><label class="form-label small mb-1">ترتیب</label><input type="number" min="1" class="form-control form-control-sm" data-field="OrderNo" name="Stages[@si].OrderNo" value="@stage.OrderNo" /></div>
+            <div class="col-md-3"><label class="form-label small mb-1">حداکثر امتیاز</label><input type="number" step="0.01" min="0.01" class="form-control form-control-sm" data-field="MaxScore" name="Stages[@si].MaxScore" value="@stage.MaxScore" /></div>
+            <div class="col-md-3"><label class="form-label small mb-1">وزن (٪)</label><input type="number" step="0.01" min="0" class="form-control form-control-sm weight-input" data-field="Weight" name="Stages[@si].Weight" value="@stage.Weight" onchange="updateSummary()" /></div>
+            <div class="col-md-3"><label class="form-label small mb-1">حداقل قبولی</label><input type="number" step="0.01" class="form-control form-control-sm" data-field="MinPassScore" name="Stages[@si].MinPassScore" value="@stage.MinPassScore" /></div>
+            <div class="col-md-4"><label class="form-label small mb-1">وضعیت</label>
+                <select class="form-select form-select-sm active-input" data-field="IsActive" name="Stages[@si].IsActive" onchange="updateSummary()">
+                    <option value="true" selected="@stage.IsActive">فعال</option><option value="false" selected="@(!stage.IsActive)">غیرفعال</option>
+                </select>
+            </div>
+            <div class="col-md-4"><label class="form-label small mb-1">الزامی</label>
+                <select class="form-select form-select-sm required-input" data-field="IsRequired" name="Stages[@si].IsRequired" onchange="updateSummary()">
+                    <option value="true" selected="@stage.IsRequired">الزامی</option><option value="false" selected="@(!stage.IsRequired)">اختیاری</option>
+                </select>
+            </div>
+            <div class="col-md-4"><label class="form-label small mb-1">تجدید ارزیابی</label>
+                <select class="form-select form-select-sm" data-field="AllowsRetake" name="Stages[@si].AllowsRetake">
+                    <option value="true" selected="@stage.AllowsRetake">مجاز</option><option value="false" selected="@(!stage.AllowsRetake)">ممنوع</option>
+                </select>
+            </div>
+            <div class="col-md-6"><label class="form-label small mb-1">مسئول ارزیابی</label><input class="form-control form-control-sm" data-field="ResponsibleRoleFa" name="Stages[@si].ResponsibleRoleFa" value="@stage.ResponsibleRoleFa" /></div>
+            <div class="col-md-6"><label class="form-label small mb-1">توضیحات</label><input class="form-control form-control-sm" data-field="DescriptionFa" name="Stages[@si].DescriptionFa" value="@stage.DescriptionFa" /></div>
+        </div>
+        <div class="mt-2 criteria-container" data-criteria>
+            <div class="small text-muted mb-1">معیارهای امتیازدهی (اختیاری — مناسب مراحل مصاحبه)</div>
+@for (var ci = 0; ci < stage.Criteria.Count; ci++)
+{
+    var crit = stage.Criteria[ci];
+            <div class="criterion-block border rounded p-2 mb-1">
+                <div class="d-flex justify-content-between align-items-center">
+                    <strong class="small">معیار</strong>
+                    <button type="button" class="btn btn-outline-danger btn-sm" onclick="removeCriterion(this)" title="حذف معیار"><i class="bi bi-trash"></i></button>
+                </div>
+                <input type="hidden" data-field="Id" name="Stages[@si].Criteria[@ci].Id" value="@crit.Id" />
+                <div class="row g-2">
+                    <div class="col-md-6"><label class="form-label small mb-1">عنوان معیار</label><input class="form-control form-control-sm" data-field="TitleFa" name="Stages[@si].Criteria[@ci].TitleFa" value="@crit.TitleFa" /></div>
+                    <div class="col-md-2"><label class="form-label small mb-1">حداکثر امتیاز</label><input type="number" step="0.01" min="0.01" class="form-control form-control-sm" data-field="MaxScore" name="Stages[@si].Criteria[@ci].MaxScore" value="@crit.MaxScore" /></div>
+                    <div class="col-md-2"><label class="form-label small mb-1">وزن</label><input type="number" step="0.01" min="0" class="form-control form-control-sm" data-field="Weight" name="Stages[@si].Criteria[@ci].Weight" value="@crit.Weight" /></div>
+                    <div class="col-md-2"><label class="form-label small mb-1">الزامی</label>
+                        <select class="form-select form-select-sm" data-field="IsRequired" name="Stages[@si].Criteria[@ci].IsRequired">
+                            <option value="true" selected="@crit.IsRequired">الزامی</option><option value="false" selected="@(!crit.IsRequired)">اختیاری</option>
+                        </select>
+                    </div>
+                    <div class="col-md-12"><label class="form-label small mb-1">راهنمای ارزیاب</label><input class="form-control form-control-sm" data-field="GuidanceFa" name="Stages[@si].Criteria[@ci].GuidanceFa" value="@crit.GuidanceFa" /></div>
+                </div>
+            </div>
+}
+        </div>
+        <button type="button" class="btn btn-sm btn-outline-secondary mt-1" onclick="addCriterion(this)"><i class="bi bi-plus-lg"></i> افزودن معیار</button>
+    </div>
+}
+                </div>
+            </div>
+        </div>
+        <div class="col-lg-4">
+            <div class="card-sy p-3">
+                <h6 class="section-title"><i class="bi bi-clipboard-data"></i> خلاصه سیاست</h6>
+                <table class="table table-sm small mb-2">
+                    <tr><td>مراحل فعال</td><td class="fw-bold text-end" id="sumActive">0</td></tr>
+                    <tr><td>مراحل الزامی</td><td class="fw-bold text-end" id="sumRequired">0</td></tr>
+                    <tr><td>مجموع وزن مراحل مؤثر</td><td class="fw-bold text-end" id="sumWeight">0</td></tr>
+                </table>
+                <div id="weightAlert" class="small"></div>
+                <div class="small text-muted mt-2"><i class="bi bi-info-circle"></i> مجموع وزن مراحل فعال باید ۱۰۰ باشد (هم‌راستا با موتور امتیازدهی).</div>
+            </div>
+        </div>
+    </div>
+    <div class="mt-3 d-flex gap-2">
+        <button type="submit" class="btn btn-primary"><i class="bi bi-check2"></i> ذخیرهٔ سیاست</button>
+        <a asp-action="Policies" class="btn btn-outline-secondary">انصراف</a>
+    </div>
+</form>
+
+<template id="stageTemplate">
+    <div class="stage-block border rounded p-2 mb-2">
+        <div class="d-flex justify-content-between align-items-center mb-2">
+            <strong class="small">مرحله <span class="stage-num"></span></strong>
+            <div class="btn-group btn-group-sm">
+                <button type="button" class="btn btn-outline-secondary" onclick="moveStage(this,-1)" title="به بالا"><i class="bi bi-arrow-up"></i></button>
+                <button type="button" class="btn btn-outline-secondary" onclick="moveStage(this,1)" title="به پایین"><i class="bi bi-arrow-down"></i></button>
+                <button type="button" class="btn btn-outline-danger" onclick="removeStage(this)" title="حذف مرحله"><i class="bi bi-trash"></i></button>
+            </div>
+        </div>
+        <input type="hidden" data-field="Id" value="" />
+        <div class="row g-2">
+            <div class="col-md-6"><label class="form-label small mb-1">عنوان مرحله</label><input class="form-control form-control-sm" data-field="TitleFa" value="" /></div>
+            <div class="col-md-6"><label class="form-label small mb-1">نوع مرحله</label>
+                <select class="form-select form-select-sm" data-field="StageType">
+                    <option value="0">مصاحبه دانش‌آموز</option><option value="1">مصاحبه والدین</option><option value="2">مصاحبه مشترک</option>
+                    <option value="3">آزمون علمی</option><option value="4">ارزیابی مهارت</option><option value="5">بررسی سوابق تحصیلی</option>
+                    <option value="6">ارزیابی تکمیلی</option><option value="7">بررسی کمیته پذیرش</option>
+                </select>
+            </div>
+            <div class="col-md-3"><label class="form-label small mb-1">ترتیب</label><input type="number" min="1" class="form-control form-control-sm" data-field="OrderNo" value="1" /></div>
+            <div class="col-md-3"><label class="form-label small mb-1">حداکثر امتیاز</label><input type="number" step="0.01" min="0.01" class="form-control form-control-sm" data-field="MaxScore" value="20" /></div>
+            <div class="col-md-3"><label class="form-label small mb-1">وزن (٪)</label><input type="number" step="0.01" min="0" class="form-control form-control-sm weight-input" data-field="Weight" value="0" onchange="updateSummary()" /></div>
+            <div class="col-md-3"><label class="form-label small mb-1">حداقل قبولی</label><input type="number" step="0.01" class="form-control form-control-sm" data-field="MinPassScore" value="" /></div>
+            <div class="col-md-4"><label class="form-label small mb-1">وضعیت</label>
+                <select class="form-select form-select-sm active-input" data-field="IsActive" onchange="updateSummary()"><option value="true" selected>فعال</option><option value="false">غیرفعال</option></select>
+            </div>
+            <div class="col-md-4"><label class="form-label small mb-1">الزامی</label>
+                <select class="form-select form-select-sm required-input" data-field="IsRequired" onchange="updateSummary()"><option value="false" selected>اختیاری</option><option value="true">الزامی</option></select>
+            </div>
+            <div class="col-md-4"><label class="form-label small mb-1">تجدید ارزیابی</label>
+                <select class="form-select form-select-sm" data-field="AllowsRetake"><option value="false" selected>ممنوع</option><option value="true">مجاز</option></select>
+            </div>
+            <div class="col-md-6"><label class="form-label small mb-1">مسئول ارزیابی</label><input class="form-control form-control-sm" data-field="ResponsibleRoleFa" value="" /></div>
+            <div class="col-md-6"><label class="form-label small mb-1">توضیحات</label><input class="form-control form-control-sm" data-field="DescriptionFa" value="" /></div>
+        </div>
+        <div class="mt-2 criteria-container" data-criteria><div class="small text-muted mb-1">معیارهای امتیازدهی (اختیاری — مناسب مراحل مصاحبه)</div></div>
+        <button type="button" class="btn btn-sm btn-outline-secondary mt-1" onclick="addCriterion(this)"><i class="bi bi-plus-lg"></i> افزودن معیار</button>
+    </div>
+</template>
+
+<template id="criterionTemplate">
+    <div class="criterion-block border rounded p-2 mb-1">
+        <div class="d-flex justify-content-between align-items-center">
+            <strong class="small">معیار</strong>
+            <button type="button" class="btn btn-outline-danger btn-sm" onclick="removeCriterion(this)" title="حذف معیار"><i class="bi bi-trash"></i></button>
+        </div>
+        <input type="hidden" data-field="Id" value="" />
+        <div class="row g-2">
+            <div class="col-md-6"><label class="form-label small mb-1">عنوان معیار</label><input class="form-control form-control-sm" data-field="TitleFa" value="" /></div>
+            <div class="col-md-2"><label class="form-label small mb-1">حداکثر امتیاز</label><input type="number" step="0.01" min="0.01" class="form-control form-control-sm" data-field="MaxScore" value="20" /></div>
+            <div class="col-md-2"><label class="form-label small mb-1">وزن</label><input type="number" step="0.01" min="0" class="form-control form-control-sm" data-field="Weight" value="1" /></div>
+            <div class="col-md-2"><label class="form-label small mb-1">الزامی</label>
+                <select class="form-select form-select-sm" data-field="IsRequired"><option value="true" selected>الزامی</option><option value="false">اختیاری</option></select>
+            </div>
+            <div class="col-md-12"><label class="form-label small mb-1">راهنمای ارزیاب</label><input class="form-control form-control-sm" data-field="GuidanceFa" value="" /></div>
+        </div>
+    </div>
+</template>
+<script>
+    function reindexPolicy() {
+        document.querySelectorAll('#stagesContainer .stage-block').forEach(function (stage, si) {
+            var num = stage.querySelector('.stage-num'); if (num) num.textContent = (si + 1);
+            stage.querySelectorAll('[data-field]').forEach(function (el) {
+                if (el.closest('.criterion-block')) return;
+                el.name = 'Stages[' + si + '].' + el.dataset.field;
+            });
+            stage.querySelectorAll('.criterion-block').forEach(function (crit, ci) {
+                crit.querySelectorAll('[data-field]').forEach(function (el) {
+                    el.name = 'Stages[' + si + '].Criteria[' + ci + '].' + el.dataset.field;
+                });
+            });
+        });
+        updateSummary();
+    }
+    function updateSummary() {
+        var active = 0, required = 0, weight = 0;
+        document.querySelectorAll('#stagesContainer .stage-block').forEach(function (stage) {
+            var act = stage.querySelector('.active-input'), req = stage.querySelector('.required-input'), w = stage.querySelector('.weight-input');
+            if (act && act.value === 'true') {
+                active++;
+                if (req && req.value === 'true') required++;
+                weight += parseFloat(w && w.value ? w.value : '0') || 0;
+            }
+        });
+        var r2 = Math.round(weight * 100) / 100;
+        var sa = document.getElementById('sumActive'), sr = document.getElementById('sumRequired'), sw = document.getElementById('sumWeight'), wa = document.getElementById('weightAlert');
+        if (sa) sa.textContent = active;
+        if (sr) sr.textContent = required;
+        if (sw) sw.textContent = r2;
+        if (wa) {
+            if (active === 0) wa.innerHTML = '';
+            else if (Math.abs(weight - 100) > 0.01) wa.innerHTML = '<div class="text-danger mt-1"><i class="bi bi-exclamation-triangle"></i> مجموع وزن مراحل فعال باید ۱۰۰ باشد (اکنون ' + r2 + ').</div>';
+            else wa.innerHTML = '<div class="text-success mt-1"><i class="bi bi-check2"></i> مجموع وزن مراحل فعال ۱۰۰ است.</div>';
+        }
+    }
+    function addStage() {
+        var clone = document.getElementById('stageTemplate').content.firstElementChild.cloneNode(true);
+        document.getElementById('stagesContainer').appendChild(clone);
+        reindexPolicy();
+    }
+    function removeStage(btn) { var b = btn.closest('.stage-block'); if (b) { b.remove(); reindexPolicy(); } }
+    function moveStage(btn, dir) {
+        var b = btn.closest('.stage-block'), c = document.getElementById('stagesContainer');
+        if (dir === -1 && b.previousElementSibling) c.insertBefore(b, b.previousElementSibling);
+        else if (dir === 1 && b.nextElementSibling) c.insertBefore(b.nextElementSibling, b);
+        reindexPolicy();
+    }
+    function addCriterion(btn) {
+        var clone = document.getElementById('criterionTemplate').content.firstElementChild.cloneNode(true);
+        btn.closest('.stage-block').querySelector('[data-criteria]').appendChild(clone);
+        reindexPolicy();
+    }
+    function removeCriterion(btn) { var b = btn.closest('.criterion-block'); if (b) { b.remove(); reindexPolicy(); } }
+    document.addEventListener('DOMContentLoaded', reindexPolicy);
+</script>

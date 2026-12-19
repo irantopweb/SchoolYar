@@ -37,7 +37,7 @@ public sealed class AssessmentRow
     public bool IsComplete { get; set; }
 }
 
-/// <summary>میز کار ارزیابی پذیرش (Phase 7.1.4 §3).</summary>
+/// <summary>میز کار ارزیابی پذیرش (Phase 7.1.4 §3 / 7.1.4.1 §2).</summary>
 public sealed class AssessmentDashboardViewModel
 {
     public List<AssessmentStatCard> Cards { get; set; } = [];
@@ -50,6 +50,22 @@ public sealed class AssessmentDashboardViewModel
     public Guid? SelectedEvaluator { get; set; }
     public string? SelectedStatus { get; set; }
     public List<AssessmentRow> Rows { get; set; } = [];
+    // ===== Phase 7.1.4.1 — فیلترها، جست‌وجو، مرتب‌سازی و صفحه‌بندی =====
+    public string? Search { get; set; }
+    public DateTime? From { get; set; }
+    public DateTime? To { get; set; }
+    public string SortBy { get; set; } = string.Empty;
+    public bool SortDescending { get; set; }
+    public int Page { get; set; } = 1;
+    public int PageSize { get; set; } = 25;
+    public int TotalCount { get; set; }
+    public int TotalPages => PageSize <= 0 ? 1 : (int)Math.Ceiling(TotalCount / (double)PageSize);
+    public List<SelectListItem> StageTypeOptions { get; set; } = [];
+    public List<SelectListItem> EvaluatorOptions { get; set; } = [];
+    /// <summary>آیا برای سال جاری هیچ سیاست ارزیابی تعریف شده؟ (Empty State)</summary>
+    public bool HasPolicyForYear { get; set; }
+    /// <summary>تعداد کل متقاضیان واجد شرایط در سال/مدرسه (برای تفکیک Empty State).</summary>
+    public int TotalApplicants { get; set; }
     public bool CanManage { get; set; }
     public bool CanSchedule { get; set; }
     public bool CanConduct { get; set; }
@@ -101,8 +117,39 @@ public sealed class AssessmentPolicyEditorViewModel
     public List<PolicyStageEditor> Stages { get; set; } = [];
     public List<SelectListItem> YearOptions { get; set; } = [];
     public List<SelectListItem> PolicyOptions { get; set; } = [];
-    public string? WeightSumError { get; set; }
+    public List<SelectListItem> GradeOptions { get; set; } = [];
+    public List<SelectListItem> ApplicationTypeOptions { get; set; } = [];
     public List<SelectListItem> StageTypeOptions { get; set; } = [];
+    /// <summary>پیام‌های اعتبارسنجی فارسی — در صورت خطا، ورودی‌های کاربر حفظ و همراه پیام‌ها بازگردانده می‌شوند.</summary>
+    public List<string> Errors { get; set; } = [];
+}
+
+/// <summary>ردیف فهرست سیاست‌های ارزیابی (Phase 7.1.4.1 §4).</summary>
+public sealed class AssessmentPolicyRow
+{
+    public Guid PolicyId { get; set; }
+    public string TitleFa { get; set; } = string.Empty;
+    public string SchoolName { get; set; } = string.Empty;
+    public string YearTitle { get; set; } = string.Empty;
+    public string GradeFa { get; set; } = "—";
+    public string ApplicationTypeFa { get; set; } = "—";
+    public int StageCount { get; set; }
+    public int RequiredStageCount { get; set; }
+    public decimal WeightSum { get; set; }
+    public string MinPassFa { get; set; } = "—";
+    public bool IsActive { get; set; }
+    public string StatusFa { get; set; } = string.Empty;
+    public int Version { get; set; }
+}
+
+/// <summary>صفحهٔ فهرست و مدیریت سیاست‌های ارزیابی (Phase 7.1.4.1 §4).</summary>
+public sealed class AssessmentPolicyListViewModel
+{
+    public List<AssessmentPolicyRow> Policies { get; set; } = [];
+    public List<SelectListItem> YearOptions { get; set; } = [];
+    public Guid? SelectedYearId { get; set; }
+    public string? SchoolName { get; set; }
+    public bool CanManage { get; set; }
 }
 
 // ===================== آزمون ورودی (Phase 7.1.4 §6/§7) =====================
