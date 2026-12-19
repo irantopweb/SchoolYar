@@ -3273,7 +3273,10 @@ namespace SchoolYar.Infrastructure.Migrations
 
                     b.HasIndex("ClassroomId");
 
-                    b.HasIndex("StudentId", "AcademicYearId");
+                    b.HasIndex("StudentId", "AcademicYearId")
+                        .IsUnique()
+                        .HasDatabaseName("UX_StudentEnrollments_CurrentPerStudentYear")
+                        .HasFilter("[IsCurrent] = 1 AND [IsDeleted] = 0");
 
                     b.ToTable("StudentEnrollments", (string)null);
                 });

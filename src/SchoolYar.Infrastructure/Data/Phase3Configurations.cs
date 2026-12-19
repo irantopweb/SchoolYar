@@ -220,7 +220,10 @@ public class StudentEnrollmentConfiguration : IEntityTypeConfiguration<StudentEn
         b.HasOne(x => x.Student).WithMany().HasForeignKey(x => x.StudentId).OnDelete(DeleteBehavior.Cascade);
         b.HasOne(x => x.AcademicYear).WithMany().HasForeignKey(x => x.AcademicYearId).OnDelete(DeleteBehavior.Restrict);
         b.HasOne(x => x.Classroom).WithMany().HasForeignKey(x => x.ClassroomId).OnDelete(DeleteBehavior.SetNull);
-        b.HasIndex(x => new { x.StudentId, x.AcademicYearId });
+        // Phase 7.1.3.1 §5 — جلوگیری از ثبت‌نام قطعی تکراری دانش‌آموز در یک سال تحصیلی (ایندکس یکتای filtreshold؛ سازگار با سوابق تاریخی IsCurrent=0 و رکوردهای حذف‌شده)
+        b.HasIndex(x => new { x.StudentId, x.AcademicYearId }).IsUnique()
+            .HasFilter("[IsCurrent] = 1 AND [IsDeleted] = 0")
+            .HasDatabaseName("UX_StudentEnrollments_CurrentPerStudentYear");
         b.Property(x => x.RowVersion).IsRowVersion();
     }
 }

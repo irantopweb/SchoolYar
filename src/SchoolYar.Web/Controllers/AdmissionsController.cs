@@ -1690,69 +1690,6 @@ public class AdmissionsController(
         return false;
     }
 
-    // ===== Phase 7.1.2 — سرپرستان =====
-
-    /// <summary>اتصال سرپرستان به پروندهٔ دانش‌آموز در ثبت‌نام نهایی — بدون ایجاد سرپرست تکراری.</summary>
-    private async Task LinkGuardiansAsync(AdmissionRequest request, Student student)
-    {
-        var primary = await EnsureGuardianAsync(request.SchoolId, request.GuardianFullName, request.GuardianMobile, null);
-        if (!await db.StudentGuardians.IgnoreQueryFilters()
-                .AnyAsync(l => l.StudentId == student.Id && l.GuardianId == primary.Id && !l.IsDeleted))
-            db.StudentGuardians.Add(new StudentGuardian
-            {
-                SchoolId = request.SchoolId,
-                StudentId = student.Id,
-                GuardianId = primary.Id,
-                Relationship = request.GuardianRelationship,
-                IsPrimary = true,
-            });
-
-        var rows = await db.AdmissionGuardians.IgnoreQueryFilters()
-            .Where(g => g.AdmissionRequestId == request.Id && !g.IsDeleted)
-            .ToListAsync();
-        foreach (var row in rows)
-        {
-            var guardian = await EnsureGuardianAsync(request.SchoolId, row.FullName, row.Mobile, row.GuardianId);
-            if (await db.StudentGuardians.IgnoreQueryFilters()
-                    .AnyAsync(l => l.StudentId == student.Id && l.GuardianId == guardian.Id && !l.IsDeleted))
-                continue;
-            db.StudentGuardians.Add(new StudentGuardian
-            {
-                SchoolId = request.SchoolId,
-                StudentId = student.Id,
-                GuardianId = guardian.Id,
-                Relationship = row.Relationship,
-                IsPrimary = false,
-                ContactPriority = row.ContactPriority,
-            });
-        }
-        await db.SaveChangesAsync();
-    }
-
-    /// <summary>یافت یا ایجاد سرپرست (جست‌وجوی موجود با موبایل برای جلوگیری از تکراری).</summary>
-    private async Task<Guardian> EnsureGuardianAsync(Guid schoolId, string fullName, string mobile, Guid? linkedGuardianId)
-    {
-        if (linkedGuardianId is Guid gid)
-        {
-            var linked = await db.Guardians.IgnoreQueryFilters().FirstOrDefaultAsync(g => g.Id == gid && !g.IsDeleted);
-            if (linked is not null) return linked;
-        }
-        var existing = await db.Guardians.IgnoreQueryFilters().AsNoTracking()
-            .FirstOrDefaultAsync(g => g.SchoolId == schoolId && g.Mobile == mobile && !g.IsDeleted);
-        if (existing is not null) return existing;
-        var created = new Guardian
-        {
-            SchoolId = schoolId,
-            FirstName = fullName.Contains(' ') ? fullName.Split(' ')[0] : fullName,
-            LastName = fullName.Contains(' ') ? fullName.Split(' ')[^1] : string.Empty,
-            Mobile = mobile,
-            IsActive = true,
-        };
-        db.Guardians.Add(created);
-        await db.SaveChangesAsync();
-        return created;
-    }
-
     private async Task<IActionResult> FormWithErrorAsync(AdmissionFormViewModel model)
     {
         var fresh = await BuildFormModelAsync(null);
@@ -1783,27 +1720,6 @@ public class AdmissionsController(
         fresh.HasPhoto = model.HasPhoto;
         if (fresh.Id is not null) await FillExistingStudentInfoAsync(fresh);
         return View("Wizard", fresh);
-    }
-
-    // ===== Phase 7.1.2 — تصویر متقاضی =====
-
-    /// <summary>کپی تصویر متقاضی به پروندهٔ دانش‌آموز در ثبت‌نام نهایی (در صورت نداشتن تصویر).</summary>
-    private async Task TransferPhotoAsync(AdmissionRequest request, Student student)
-    {
-        if (string.IsNullOrEmpty(request.PhotoPath) || !string.IsNullOrEmpty(student.PhotoPath)) return;
-        var stream = await fileStorage.OpenReadAsync(request.PhotoPath);
-        if (stream is null) return;
-        var stored = await fileStorage.SaveAsync(stream, "photo.jpg", "photos/Student", request.SchoolId, 4 * 1024 * 1024);
-        student.PhotoPath = stored.RelativePath;
-        if (!string.IsNullOrEmpty(request.PhotoThumbnailPath))
-        {
-            var thumbStream = await fileStorage.OpenReadAsync(request.PhotoThumbnailPath);
-            if (thumbStream is not null)
-            {
-                var thumb = await fileStorage.SaveAsync(thumbStream, "thumb.jpg", "photos-thumbs/Student", request.SchoolId, 1024 * 1024);
-                student.PhotoThumbnailPath = thumb.RelativePath;
-            }
-        }
     }
 
     /// <summary>اعمال تصویر متقاضی از ویجت (base64 برش‌خورده) — پردازش امن سمت سرور + Thumbnail.</summary>

@@ -38,53 +38,71 @@ public class FinalEnrollmentService(
         var ve = await ValidateEnrollmentAsync(request, classroomId!.Value);
         if (ve.Count > 0) return Fail(string.Join(" | ", ve));
 
-        await using var tx = await db.Database.BeginTransactionAsync(System.Data.IsolationLevel.Serializable);
-        try
+        // حلقهٔ تلاش مجدد: در Deadlock/خطای گذرا یک بار تلاش مجدد (Idempotency از ثبت تکراری جلوگیری می‌کند)
+        for (var attempt = 0; ; attempt++)
         {
-            // کنترل ظرفیت داخل تراکنش (بررسی پیش از تراکنش کافی نیست)
-            if (!await capacity.HasCapacityAsync(classroomId!.Value, excludeAdmissionRequestId: admissionRequestId))
-            { await tx.RollbackAsync(); return Fail("ظرفیت این کلاس تکمیل شده است. کلاس دیگری انتخاب کنید یا به لیست انتظار منتقل شوید."); }
-
-            Student student;
-            if (request.ExistingStudentId is Guid eid)
+            await using var tx = await db.Database.BeginTransactionAsync(System.Data.IsolationLevel.Serializable);
+            try
             {
-                // ثبت‌نام مجدد: پروندهٔ قبلی حفظ و استفاده می‌شود (سوابق سال قبل بازنویسی نمی‌شود)
-                var ex = await db.Students.FirstOrDefaultAsync(s => s.Id == eid && s.SchoolId == request.SchoolId && !s.IsDeleted);
-                if (ex is null) { await tx.RollbackAsync(); return Fail("پروندهٔ دانش‌آموز متصل یافت نشد."); }
-                student = ex; student.ClassroomId = classroomId; student.AcademicYearId = request.AcademicYearId; student.Status = StudentStatus.Active;
+                // کنترل ظرفیت داخل تراکنش (بررسی پیش از تراکنش کافی نیست)
+                if (!await capacity.HasCapacityAsync(classroomId!.Value, excludeAdmissionRequestId: admissionRequestId))
+                { await tx.RollbackAsync(); return Fail("ظرفیت این کلاس تکمیل شده است. کلاس دیگری انتخاب کنید یا به لیست انتظار منتقل شوید."); }
+
+                Student student;
+                if (request.ExistingStudentId is Guid eid)
+                {
+                    // ثبت‌نام مجدد: پروندهٔ قبلی حفظ و استفاده می‌شود (سوابق سال قبل بازنویسی نمی‌شود)
+                    var ex = await db.Students.FirstOrDefaultAsync(s => s.Id == eid && s.SchoolId == request.SchoolId && !s.IsDeleted);
+                    if (ex is null) { await tx.RollbackAsync(); return Fail("پروندهٔ دانش‌آموز متصل یافت نشد."); }
+                    student = ex; student.ClassroomId = classroomId; student.AcademicYearId = request.AcademicYearId; student.Status = StudentStatus.Active;
+                }
+                else
+                {
+                    var created = await CreateStudentAsync(request, classroomId!.Value);
+                    if (created.Error is not null) { await tx.RollbackAsync(); return Fail(created.Error); }
+                    student = created.Student!;
+                }
+                request.StudentId = student.Id;
+
+                var classroom = await db.Classrooms.IgnoreQueryFilters().FirstOrDefaultAsync(c => c.Id == classroomId);
+                await EnsureCurrentEnrollmentAsync(request, student, classroom);
+
+                await LinkGuardiansAsync(request, student);
+                await TransferPhotoAsync(request, student);
+                await LinkVerifiedDocumentsAsync(request, student);
+                await ConvertReservationAsync(request, classroomId.Value);
+                await MarkWaitlistEnrolledAsync(request, actorUserId);
+
+                var from = request.Status;
+                request.Status = AdmissionStatus.Enrolled; request.StatusChangedAt = DateTime.UtcNow; request.StatusChangedBy = actorUserId; request.AssignedClassroomId = classroomId;
+                await db.SaveChangesAsync();
+
+                var year = await db.AcademicYears.IgnoreQueryFilters().AsNoTracking().Where(y => y.Id == request.AcademicYearId).Select(y => y.StartJalaliYear).FirstOrDefaultAsync();
+                var enrollmentNumber = $"ENR-{year}-{student.FileNumber}";
+
+                // Audit و اعلان هم‌زمان با تراکنش اصلی (اتومی) ثبت می‌شوند — ثبت‌نام هرگز بدون سابقهٔ معتبر باقی نمی‌ماند
+                await audit.LogStatusChangeAsync(nameof(AdmissionRequest), admissionRequestId.ToString(), AdmissionWorkflow.ToFa(from), AdmissionWorkflow.ToFa(AdmissionStatus.Enrolled), summaryFa: $"ثبت‌نام نهایی «{request.ApplicantFirstName} {request.ApplicantLastName}» در کلاس «{classroom?.Name}» انجام شد (شمارهٔ ثبت‌نام {enrollmentNumber}).");
+                await NotifyAdminsAsync(request, "ثبت‌نام نهایی انجام شد", $"درخواست پذیرش «{request.ApplicantFirstName} {request.ApplicantLastName}» ثبت‌نام نهایی شد.", $"/Admissions/EnrollmentResult/{admissionRequestId}", $"admission-enrolled-{admissionRequestId}");
+
+                await tx.CommitAsync();
+                return new FinalEnrollmentResult(true, "ثبت‌نام نهایی با موفقیت انجام شد.", student.Id, student.FileNumber, enrollmentNumber, classroomId);
             }
-            else
+            catch (Exception ex)
             {
-                var created = await CreateStudentAsync(request, classroomId!.Value);
-                if (created.Error is not null) { await tx.RollbackAsync(); return Fail(created.Error); }
-                student = created.Student!;
+                try { await tx.RollbackAsync(); } catch { /* rollback پس از commit ناموفق — نادیده */ }
+                if (IsTransientConcurrency(ex) && attempt < 1) continue; // Deadlock/خطای گذرا → یک بار تلاش مجدد
+                return ex is DbUpdateException
+                    ? Fail("تداخل هم‌زمان یا تکمیل ظرفیت هنگام ثبت‌نام نهایی؛ عملیات بازگردانی شد. لطفاً وضعیت کلاس را بررسی و دوباره تلاش کنید.")
+                    : Fail("ثبت‌نام نهایی به دلیل خطایی انجام نشد و رکورد نیمه‌کاره‌ای باقی نماند. لطفاً دوباره تلاش کنید.");
             }
-            request.StudentId = student.Id;
-
-            var classroom = await db.Classrooms.IgnoreQueryFilters().FirstOrDefaultAsync(c => c.Id == classroomId);
-            await EnsureCurrentEnrollmentAsync(request, student, classroom);
-
-            await LinkGuardiansAsync(request, student);
-            await TransferPhotoAsync(request, student);
-            await LinkVerifiedDocumentsAsync(request, student);
-            await ConvertReservationAsync(request, classroomId.Value);
-            await MarkWaitlistEnrolledAsync(request, actorUserId);
-
-            var from = request.Status;
-            request.Status = AdmissionStatus.Enrolled; request.StatusChangedAt = DateTime.UtcNow; request.StatusChangedBy = actorUserId; request.AssignedClassroomId = classroomId;
-            await db.SaveChangesAsync();
-
-            var year = await db.AcademicYears.IgnoreQueryFilters().AsNoTracking().Where(y => y.Id == request.AcademicYearId).Select(y => y.StartJalaliYear).FirstOrDefaultAsync();
-            var enrollmentNumber = $"ENR-{year}-{student.FileNumber}";
-            await tx.CommitAsync();
-
-            await audit.LogStatusChangeAsync(nameof(AdmissionRequest), admissionRequestId.ToString(), AdmissionWorkflow.ToFa(from), AdmissionWorkflow.ToFa(AdmissionStatus.Enrolled), summaryFa: $"ثبت‌نام نهایی «{request.ApplicantFirstName} {request.ApplicantLastName}» در کلاس «{classroom?.Name}» انجام شد (شمارهٔ ثبت‌نام {enrollmentNumber}).");
-            await NotifyAdminsAsync(request, "ثبت‌نام نهایی انجام شد", $"درخواست پذیرش «{request.ApplicantFirstName} {request.ApplicantLastName}» ثبت‌نام نهایی شد.", $"/Admissions/EnrollmentResult/{admissionRequestId}", $"admission-enrolled-{admissionRequestId}");
-            return new FinalEnrollmentResult(true, "ثبت‌نام نهایی با موفقیت انجام شد.", student.Id, student.FileNumber, enrollmentNumber, classroomId);
         }
-        catch (DbUpdateException) { await tx.RollbackAsync(); return Fail("تداخل هم‌زمان یا تکمیل ظرفیت هنگام ثبت‌نام نهایی؛ عملیات بازگردانی شد. لطفاً وضعیت کلاس را بررسی و دوباره تلاش کنید."); }
-        catch (Exception) { await tx.RollbackAsync(); return Fail("ثبت‌نام نهایی به دلیل خطایی انجام نشد و رکورد نیمه‌کاره‌ای باقی نماند. لطفاً دوباره تلاش کنید."); }
     }
+
+    /// <summary>آیا خطا هم‌زمانی/گذرا است (Deadlock) که ارزش تلاش مجدد دارد؟</summary>
+    private static bool IsTransientConcurrency(Exception ex) =>
+        ex.Message.Contains("deadlock", StringComparison.OrdinalIgnoreCase)
+        || ex.Message.Contains("1205", StringComparison.Ordinal)
+        || ex.Message.Contains("transient fault", StringComparison.OrdinalIgnoreCase);
     private async Task<(Student? Student, string? Error)> CreateStudentAsync(AdmissionRequest request, Guid classroomId)
     {
         if (!string.IsNullOrWhiteSpace(request.NationalId) &&
@@ -209,21 +227,33 @@ public class FinalEnrollmentService(
         await db.SaveChangesAsync();
     }
 
+    /// <summary>
+    /// یافت یا ایجاد سرپرست — Phase 7.1.3.1 §4.
+    /// شمارهٔ موبایل به‌تنهایی شناسهٔ قطعی یک شخص نیست (پدر/مادر با شمارهٔ مشترک، اشخاص متفاوت با شمارهٔ تکراری)؛
+    /// بنابراین ادغام خودکار فقط با تطبیق «موبایل + نام دقیق» انجام می‌شود. در موارد مبهم سرپرست جدید ایجاد می‌شود
+    /// (یا اتصال صریح از طریق linkedGuardianId که انتخاب/تأیید کاربر مجاز است). سوابق و ارتباطات قبلی والدین تغییر نمی‌کنند.
+    /// </summary>
     private async Task<Guardian> EnsureGuardianAsync(Guid schoolId, string fullName, string mobile, Guid? linkedGuardianId)
     {
+        // ۱) اتصال صریح به سرپرست موجود (انتخاب/تأیید کاربر مجاز) — اولویت بالاتر
         if (linkedGuardianId is Guid gid)
         {
             var linked = await db.Guardians.IgnoreQueryFilters().FirstOrDefaultAsync(g => g.Id == gid && !g.IsDeleted);
             if (linked is not null) return linked;
         }
+        var first = fullName.Contains(' ') ? fullName.Split(' ')[0] : fullName;
+        var last = fullName.Contains(' ') ? fullName.Split(' ')[^1] : string.Empty;
+        // ۲) تطبیق ایمن: موبایل + نام دقیق (جلوگیری از ادغام نادرست اشخاص متفاوت با شمارهٔ مشترک)
         var existing = await db.Guardians.IgnoreQueryFilters().AsNoTracking()
-            .FirstOrDefaultAsync(g => g.SchoolId == schoolId && g.Mobile == mobile && !g.IsDeleted);
+            .FirstOrDefaultAsync(g => g.SchoolId == schoolId && g.Mobile == mobile
+                && g.FirstName == first && g.LastName == last && !g.IsDeleted);
         if (existing is not null) return existing;
+        // ۳) در غیر این صورت سرپرست جدید ایجاد می‌شود (بدون تغییر سوابق قبلی)
         var created = new Guardian
         {
             SchoolId = schoolId,
-            FirstName = fullName.Contains(' ') ? fullName.Split(' ')[0] : fullName,
-            LastName = fullName.Contains(' ') ? fullName.Split(' ')[^1] : string.Empty,
+            FirstName = first,
+            LastName = last,
             Mobile = mobile,
             IsActive = true,
         };
