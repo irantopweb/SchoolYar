@@ -5438,7 +5438,7 @@ namespace SchoolYar.Infrastructure.Migrations
                     b.HasOne("SchoolYar.Domain.Entities.AdmissionRequest", "AdmissionRequest")
                         .WithMany()
                         .HasForeignKey("AdmissionRequestId")
-                        .OnDelete(DeleteBehavior.Cascade)
+                        .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
                     b.HasOne("SchoolYar.Domain.Entities.AdmissionAssessmentPolicyStage", "PolicyStage")

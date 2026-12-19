@@ -75,7 +75,9 @@ public class AdmissionInterviewEvaluationConfiguration : IEntityTypeConfiguratio
         b.Property(x => x.ExpertNotesFa).HasMaxLength(2000);
         b.HasIndex(x => new { x.AdmissionRequestId, x.PolicyStageId, x.Status });
         b.HasIndex(x => x.SessionId);
-        b.HasOne(x => x.AdmissionRequest).WithMany().HasForeignKey(x => x.AdmissionRequestId).OnDelete(DeleteBehavior.Cascade);
+        // Restrict (نه Cascade) — جلوگیری از «مسیرهای آبشاری چندگانه» در SQL Server (خطای 1785)،
+        // زیرا AdmissionInterviewSessions نیز از AdmissionRequests آبشاری است. اپلیکیشن Soft-delete دارد.
+        b.HasOne(x => x.AdmissionRequest).WithMany().HasForeignKey(x => x.AdmissionRequestId).OnDelete(DeleteBehavior.Restrict);
         b.HasOne(x => x.Session).WithMany().HasForeignKey(x => x.SessionId).OnDelete(DeleteBehavior.SetNull);
         b.HasOne(x => x.PolicyStage).WithMany().HasForeignKey(x => x.PolicyStageId).OnDelete(DeleteBehavior.SetNull);
         b.Property(x => x.RowVersion).IsRowVersion();

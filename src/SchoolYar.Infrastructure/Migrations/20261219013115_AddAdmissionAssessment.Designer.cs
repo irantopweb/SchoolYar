@@ -12,7 +12,7 @@ using SchoolYar.Infrastructure.Data;
 namespace SchoolYar.Infrastructure.Migrations
 {
     [DbContext(typeof(SchoolYarDbContext))]
-    [Migration("20261219011422_AddAdmissionAssessment")]
+    [Migration("20261219013115_AddAdmissionAssessment")]
     partial class AddAdmissionAssessment
     {
         /// <inheritdoc />
@@ -5441,7 +5441,7 @@ namespace SchoolYar.Infrastructure.Migrations
                     b.HasOne("SchoolYar.Domain.Entities.AdmissionRequest", "AdmissionRequest")
                         .WithMany()
                         .HasForeignKey("AdmissionRequestId")
-                        .OnDelete(DeleteBehavior.Cascade)
+                        .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
                     b.HasOne("SchoolYar.Domain.Entities.AdmissionAssessmentPolicyStage", "PolicyStage")

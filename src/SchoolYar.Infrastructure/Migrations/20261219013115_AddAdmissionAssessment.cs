@@ -429,7 +429,7 @@ namespace SchoolYar.Infrastructure.Migrations
                         column: x => x.AdmissionRequestId,
                         principalTable: "AdmissionRequests",
                         principalColumn: "Id",
-                        onDelete: ReferentialAction.Cascade);
+                        onDelete: ReferentialAction.Restrict);
                 });
 
             migrationBuilder.CreateTable(
