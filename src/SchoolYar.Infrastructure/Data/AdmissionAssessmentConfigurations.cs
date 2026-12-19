@@ -191,9 +191,26 @@ public class AdmissionDecisionConfiguration : IEntityTypeConfiguration<Admission
         b.Property(x => x.ConditionsFa).HasMaxLength(1000);
         b.Property(x => x.ReasonFa).HasMaxLength(1000);
         b.Property(x => x.NotesFa).HasMaxLength(1000);
+        b.Property(x => x.FamilyNotesFa).HasMaxLength(1000);
         b.Property(x => x.AssessmentSnapshotFa).HasMaxLength(2000);
         b.HasIndex(x => x.AdmissionRequestId);
         b.HasOne(x => x.AdmissionRequest).WithMany().HasForeignKey(x => x.AdmissionRequestId).OnDelete(DeleteBehavior.Cascade);
+        b.Property(x => x.RowVersion).IsRowVersion();
+    }
+}
+
+public class AdmissionDecisionConditionConfiguration : IEntityTypeConfiguration<AdmissionDecisionCondition>
+{
+    public void Configure(EntityTypeBuilder<AdmissionDecisionCondition> b)
+    {
+        b.ToTable("AdmissionDecisionConditions");
+        b.Property(x => x.TitleFa).IsRequired().HasMaxLength(200);
+        b.Property(x => x.DescriptionFa).HasMaxLength(1000);
+        b.Property(x => x.VerificationNotesFa).HasMaxLength(1000);
+        b.HasIndex(x => x.AdmissionRequestId);
+        b.HasIndex(x => x.AdmissionDecisionId);
+        b.HasOne(x => x.AdmissionDecision).WithMany().HasForeignKey(x => x.AdmissionDecisionId).OnDelete(DeleteBehavior.Cascade);
+        b.HasOne(x => x.AdmissionRequest).WithMany().HasForeignKey(x => x.AdmissionRequestId).OnDelete(DeleteBehavior.Restrict);
         b.Property(x => x.RowVersion).IsRowVersion();
     }
 }

@@ -99,6 +99,11 @@
             if (i < Model.Stages.Count - 1) { <span class="stage-line"></span> }
         }
     </div>
+    @{ var atDecVd = ViewData["AssessmentTab"] as SchoolYar.Web.ViewModels.AssessmentTabViewModel; }
+    @if (atDecVd is not null && !string.IsNullOrWhiteSpace(atDecVd.DecisionFa))
+    {
+        <div class="mt-2 small">تصمیم پذیرش: <span class="status-badge @atDecVd.DecisionClass">@atDecVd.DecisionFa</span> <span class="text-muted bdi-ltr">@atDecVd.DecisionDateFa</span></div>
+    }
 </div>
 <ul class="nav nav-tabs admission-tabs admission-actions" id="admissionTabs" role="tablist">
     <li class="nav-item" role="presentation"><button class="nav-link @tabActive("overview")" data-bs-toggle="tab" data-bs-target="#tab-overview" type="button"><i class="bi bi-speedometer2"></i> نمای کلی</button></li>
@@ -533,6 +538,30 @@
                         </tbody>
                     </table>
                 </div>
+            }
+            <h6 class="section-title mt-3"><i class="bi bi-signpost-split"></i> تصمیم پذیرش</h6>
+            @if (string.IsNullOrWhiteSpace(at.DecisionFa))
+            {
+                <p class="text-muted small">تصمیم پذیرشی ثبت نشده است.</p>
+            }
+            else
+            {
+                <div class="d-flex flex-wrap gap-2 align-items-center mb-2">
+                    <span class="status-badge @at.DecisionClass">@at.DecisionFa</span>
+                    <span class="text-muted small bdi-ltr">@at.DecisionDateFa</span>
+                    <span class="text-muted small">توسط: @at.DecisionByFa</span>
+                    @if (at.HistoryCount > 1) { <span class="badge bg-light text-dark border">@at.HistoryCount تصمیم — تاریخچه در مرکز تصمیم‌گیری</span> }
+                </div>
+                @if (!string.IsNullOrWhiteSpace(at.DecisionReasonFa)) { <div class="small mb-1"><strong>دلیل:</strong> @at.DecisionReasonFa</div> }
+                @if (!string.IsNullOrWhiteSpace(at.DecisionFamilyNotesFa)) { <div class="small mb-1"><strong>قابل ارائه به خانواده:</strong> @at.DecisionFamilyNotesFa</div> }
+                @if (!string.IsNullOrWhiteSpace(at.ConditionsSummaryFa))
+                {
+                    <div class="small mb-1"><strong>شروط:</strong> @at.ConditionsSummaryFa @(at.ConditionsUnmetCount > 0 ? "(" + at.ConditionsUnmetCount + " شرط الزامی تأییدنشده — مانع ثبت‌نام نهایی)" : "(شروط ثبت شده)")</div>
+                }
+            }
+            @if (at.CanDecide)
+            {
+                <a href="@at.WorkspaceUrl" class="btn btn-sm btn-outline-primary mt-1"><i class="bi bi-box-arrow-in-left"></i> ورود به مرکز تصمیم‌گیری — ثبت/تغییر تصمیم، مدیریت شروط، بررسی مجدد، اسناد و ثبت‌نام نهایی</a>
             }
         }
     </div>

@@ -375,6 +375,17 @@ public sealed class AssessmentTabViewModel
     public List<ExamRegistrationRow> Exams { get; set; } = [];
     public List<EvaluationRow> Evaluations { get; set; } = [];
     public AssessmentDecisionRow? Decision { get; set; }
+    // ===== Phase 7.1.4.4 — تصمیم پذیرش در تب ارزیابی (TASK 08) =====
+    public string? DecisionFa { get; set; }
+    public string DecisionClass { get; set; } = "status-muted";
+    public string? DecisionDateFa { get; set; }
+    public string? DecisionByFa { get; set; }
+    public string? DecisionReasonFa { get; set; }
+    public string? DecisionFamilyNotesFa { get; set; }
+    public string? ConditionsSummaryFa { get; set; }
+    public int ConditionsUnmetCount { get; set; }
+    public int HistoryCount { get; set; }
+    public string WorkspaceUrl { get; set; } = string.Empty;
     public List<SelectListItem> InterviewerOptions { get; set; } = [];
     public List<SelectListItem> StageOptions { get; set; } = [];
     public List<SelectListItem> ExamOptions { get; set; } = [];

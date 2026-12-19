@@ -482,6 +482,34 @@ public class AdmissionsController(
                 return row;
             }).ToList();
         }
+        // ===== Phase 7.1.4.4 — تصمیم پذیرش در تب ارزیابی =====
+        var latestDec = await db.AdmissionDecisions.IgnoreQueryFilters().AsNoTracking()
+            .Where(d => d.AdmissionRequestId == requestId && !d.IsDeleted).OrderByDescending(d => d.DecidedAtUtc).FirstOrDefaultAsync();
+        model.HistoryCount = await db.AdmissionDecisions.IgnoreQueryFilters().AsNoTracking().CountAsync(d => d.AdmissionRequestId == requestId && !d.IsDeleted);
+        model.WorkspaceUrl = $"/Admissions/Assessments/Decisions/{requestId}";
+        if (latestDec is not null)
+        {
+            model.DecisionFa = AdmissionAssessmentRules.ToFa(latestDec.DecisionType);
+            model.DecisionClass = latestDec.DecisionType switch
+            {
+                AdmissionDecisionType.Admit => "status-active",
+                AdmissionDecisionType.ConditionalAdmit => "status-info",
+                AdmissionDecisionType.NeedsReview => "status-warning",
+                AdmissionDecisionType.Waitlist => "status-muted",
+                AdmissionDecisionType.Reject => "status-danger",
+                _ => "status-muted",
+            };
+            model.DecisionDateFa = PersianDateHelper.ToJalaliDateTimeString(PersianDateHelper.UtcToLocal(latestDec.DecidedAtUtc));
+            model.DecisionByFa = latestDec.DecidedByUserId is Guid decUid
+                ? (await userManager.Users.AsNoTracking().Where(u => u.Id == decUid).Select(u => (u.FirstName + " " + u.LastName).Trim()).FirstOrDefaultAsync() ?? "—")
+                : "—";
+            model.DecisionReasonFa = model.CanDecide ? latestDec.ReasonFa : null;
+            model.DecisionFamilyNotesFa = latestDec.FamilyNotesFa;
+            model.ConditionsSummaryFa = latestDec.ConditionsFa;
+            if (latestDec.DecisionType == AdmissionDecisionType.ConditionalAdmit)
+                model.ConditionsUnmetCount = await db.AdmissionDecisionConditions.IgnoreQueryFilters().AsNoTracking()
+                    .CountAsync(c => c.AdmissionDecisionId == latestDec.Id && c.IsRequired && c.Status != AdmissionConditionStatus.Verified && !c.IsDeleted);
+        }
         return model;
     }
 

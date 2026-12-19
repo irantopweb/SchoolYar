@@ -60,6 +60,8 @@ public static class Permissions
     public const string AdmissionExamResultCorrect = "admission.exam.correct";
     /// <summary>ثبت تصمیم نهایی پذیرش</summary>
     public const string AdmissionDecisionMake = "admission.decision";
+    /// <summary>مجوز مستقل عدول مجاز از حداقل‌های سیاست ارزیابی (Phase 7.1.4.4 §11).</summary>
+    public const string AdmissionDecisionWaive = "admission.decision.waive";
 
     // کارکنان
     public const string StaffView = "staff.view";
@@ -119,7 +121,7 @@ public static class Permissions
             DocumentView, DocumentManage, HomeworkManage, ContentManage,
             VirtualClassManage, VirtualClassServerManage, CalendarView, CalendarManage, ReportPrint,
             AdmissionAssessmentView, AdmissionAssessmentPolicyManage, AdmissionInterviewSchedule, AdmissionInterviewConduct,
-            AdmissionExamManage, AdmissionExamScoreEntry, AdmissionExamResultApprove, AdmissionExamResultCorrect, AdmissionDecisionMake,
+            AdmissionExamManage, AdmissionExamScoreEntry, AdmissionExamResultApprove, AdmissionExamResultCorrect, AdmissionDecisionMake, AdmissionDecisionWaive,
         ],
         [AppRoles.Principal] =
         [
@@ -134,7 +136,7 @@ public static class Permissions
             FinanceView, FinanceManage, ExpenseApprove,
             DocumentView, DocumentManage, HomeworkManage, ContentManage,
             VirtualClassManage, CalendarView, CalendarManage, ReportPrint,
-            AdmissionAssessmentView, AdmissionInterviewConduct, AdmissionDecisionMake,
+            AdmissionAssessmentView, AdmissionInterviewConduct, AdmissionDecisionMake, AdmissionDecisionWaive,
         ],
         [AppRoles.DeputyEducation] =
         [

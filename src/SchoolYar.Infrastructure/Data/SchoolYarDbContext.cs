@@ -41,6 +41,7 @@ public class SchoolYarDbContext(
     public DbSet<AdmissionStageExemption> AdmissionStageExemptions => Set<AdmissionStageExemption>();
     public DbSet<AdmissionStageResult> AdmissionStageResults => Set<AdmissionStageResult>();
     public DbSet<AdmissionDecision> AdmissionDecisions => Set<AdmissionDecision>();
+    public DbSet<AdmissionDecisionCondition> AdmissionDecisionConditions => Set<AdmissionDecisionCondition>();
     public DbSet<AppMessage> Messages => Set<AppMessage>();
     public DbSet<AuditLog> AuditLogs => Set<AuditLog>();
     public DbSet<ErrorLog> ErrorLogs => Set<ErrorLog>();

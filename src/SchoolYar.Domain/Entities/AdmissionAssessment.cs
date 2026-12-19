@@ -276,6 +276,8 @@ public class AdmissionAssessmentPolicy : AuditableEntity, ISchoolScoped
     public string? DescriptionFa { get; set; }
     /// <summary>حداقل امتیاز نهایی قبولی بر مقیاس ۰..۱۰۰ (null = بدون حد نهایی) — Phase 7.1.4.2. سیاست‌های قبلی با مقدار null معتبر می‌مانند.</summary>
     public decimal? MinFinalScore { get; set; }
+    /// <summary>آیا عدول مجاز از حداقل‌های قبولی (با مجوز مستقل و ثبت دلیل) در این سیاست ممکن است؟ (Phase 7.1.4.4 §5)</summary>
+    public bool AllowMinScoreWaiver { get; set; }
     public ICollection<AdmissionAssessmentPolicyStage> Stages { get; set; } = new List<AdmissionAssessmentPolicyStage>();
 }
 
@@ -535,4 +537,46 @@ public class AdmissionDecision : AuditableEntity, ISchoolScoped
     /// <summary>زمان تحقق شروط پذیرش مشروط (کنترل در چک‌لیست ثبت‌نام نهایی).</summary>
     public DateTime? ConditionsMetAtUtc { get; set; }
     public Guid? ConditionsMetByUserId { get; set; }
+    /// <summary>عدول مجاز از حداقل‌های سیاست (فقط با فعال بودن در تنظیمات سیاست + مجوز مستقل + دلیل).</summary>
+    public bool MinScoreWaived { get; set; }
+    /// <summary>توضیحات قابل ارائه به خانواده (جدا از دلایل و یادداشت‌های داخلی).</summary>
+    public string? FamilyNotesFa { get; set; }
+}
+
+/// <summary>وضعیت شرط پذیرش مشروط (Phase 7.1.4.4 §6) — انقضا هرگز موجب حذف/رد خودکار متقاضی نمی‌شود.</summary>
+public enum AdmissionConditionStatus
+{
+    /// <summary>در انتظار</summary>
+    Pending = 0,
+    /// <summary>انجام‌شده (به‌وسط توسط متقاضی یا مسئول پیگیری)</summary>
+    Fulfilled = 1,
+    /// <summary>تأییدشده (توسط کاربر مجاز — مانع ثبت‌نام تا این مرحله برداشته می‌شود)</summary>
+    Verified = 2,
+    /// <summary>ردشده (با دلیل)</summary>
+    Rejected = 3,
+    /// <summary>منقضی‌شده (فقط informational)</summary>
+    Expired = 4,
+    /// <summary>لغوشده (با دلیل)</summary>
+    Cancelled = 5,
+}
+
+/// <summary>شرط ساختاریافتهٔ پذیرش مشروط (Phase 7.1.4.4 §6) — به تصمیم متصل، مستقل از متن آزاد ConditionsFa.</summary>
+public class AdmissionDecisionCondition : AuditableEntity, ISchoolScoped
+{
+    public Guid SchoolId { get; set; }
+    public Guid AdmissionDecisionId { get; set; }
+    public AdmissionDecision? AdmissionDecision { get; set; }
+    public Guid AdmissionRequestId { get; set; }
+    public AdmissionRequest? AdmissionRequest { get; set; }
+    public string TitleFa { get; set; } = string.Empty;
+    public string? DescriptionFa { get; set; }
+    public DateTime? DeadlineUtc { get; set; }
+    public Guid? ResponsibleUserId { get; set; }
+    public bool IsRequired { get; set; }
+    public AdmissionConditionStatus Status { get; set; } = AdmissionConditionStatus.Pending;
+    public DateTime? FulfilledAtUtc { get; set; }
+    public Guid? FulfilledByUserId { get; set; }
+    public DateTime? VerifiedAtUtc { get; set; }
+    public Guid? VerifiedByUserId { get; set; }
+    public string? VerificationNotesFa { get; set; }
 }

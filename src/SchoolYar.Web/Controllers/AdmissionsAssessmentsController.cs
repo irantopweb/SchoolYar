@@ -29,7 +29,8 @@ public class AdmissionsAssessmentsController(
     ICalendarSyncService calendarSync,
     IPdfReportService pdfReportService,
     IPermissionEvaluator permissionEvaluator,
-    IFileStorage fileStorage) : Controller
+    IFileStorage fileStorage,
+    AdmissionCapacityService capacityService) : Controller
 {
     private Guid SchoolId => Guid.TryParse(User.FindFirst("school_id")?.Value, out var id) ? id : Guid.Empty;
     private Guid? UserId() => Guid.TryParse(User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value, out var id) ? id : null;
@@ -1636,5 +1637,820 @@ public class AdmissionsAssessmentsController(
         await auditService.LogAsync(nameof(AdmissionEntranceExam), exam.Id.ToString(), AuditAction.Update, summaryFa: $"آزمون «{exam.TitleFa}» لغو شد. دلیل: {reason.Trim()}");
         TempData["Success"] = "آزمون لغو شد و رویداد تقویم اصلاح گردید.";
         return RedirectToAction(nameof(Exams));
+    }
+
+    // ===== Phase 7.1.4.4 — مرکز تصمیم‌گیری پذیرش و اسناد رسمی =====
+
+    private static string DecisionTypeFa(AdmissionDecisionType t) => AdmissionAssessmentRules.ToFa(t);
+    private static string DecisionClassOf(AdmissionDecisionType t) => t switch
+    {
+        AdmissionDecisionType.Admit => "status-active",
+        AdmissionDecisionType.ConditionalAdmit => "status-info",
+        AdmissionDecisionType.NeedsReview => "status-warning",
+        AdmissionDecisionType.Waitlist => "status-muted",
+        AdmissionDecisionType.Reject => "status-danger",
+        _ => "status-muted",
+    };
+    private static string AppTypeFa(AdmissionApplicationType t) => t switch
+    {
+        AdmissionApplicationType.NewStudent => "دانش‌آموز جدید",
+        AdmissionApplicationType.ReEnrollment => "ثبت‌نام مجدد",
+        AdmissionApplicationType.Transfer => "انتقالی",
+        _ => t.ToString(),
+    };
+    private static string ConditionStatusFa(AdmissionConditionStatus s) => s switch
+    {
+        AdmissionConditionStatus.Pending => "در انتظار",
+        AdmissionConditionStatus.Fulfilled => "انجام‌شده",
+        AdmissionConditionStatus.Verified => "تأییدشده",
+        AdmissionConditionStatus.Rejected => "ردشده",
+        AdmissionConditionStatus.Expired => "منقضی‌شده",
+        AdmissionConditionStatus.Cancelled => "لغوشده",
+        _ => s.ToString(),
+    };
+    private static string ConditionStatusClass(AdmissionConditionStatus s) => s switch
+    {
+        AdmissionConditionStatus.Pending => "status-muted",
+        AdmissionConditionStatus.Fulfilled => "status-info",
+        AdmissionConditionStatus.Verified => "status-active",
+        AdmissionConditionStatus.Rejected => "status-danger",
+        AdmissionConditionStatus.Expired => "status-warning",
+        AdmissionConditionStatus.Cancelled => "status-muted",
+        _ => "status-muted",
+    };
+    private static bool IsInterviewStage(AdmissionAssessmentStageType t) =>
+        t is AdmissionAssessmentStageType.StudentInterview or AdmissionAssessmentStageType.ParentInterview or AdmissionAssessmentStageType.JointInterview;
+    /// <summary>مرکز تصمیم‌گیری پذیرش (Phase 7.1.4.4 §2) — کارت‌های داده‌محور، فیلترها و جدول قابل مرتب‌سازی.</summary>
+    [HttpGet("Decisions")]
+    [HasPermission(Permissions.AdmissionAssessmentView)]
+    public async Task<IActionResult> Decisions(Guid? yearId, int? grade, Guid? policyId, string? decision, string? doc, string? capacity, string? sort, string? q, decimal? minScore, decimal? maxScore, DateTime? from, DateTime? to)
+    {
+        var sid = SchoolId;
+        if (sid == Guid.Empty) return NotFound();
+        var model = new DecisionDashboardViewModel { SelectedYearId = yearId, SelectedGrade = grade, SelectedPolicyId = policyId, SelectedDecision = decision, SelectedDoc = doc, SelectedCapacity = capacity, Sort = sort, Search = q, MinScore = minScore, MaxScore = maxScore, From = from, To = to };
+        var years = await db.AcademicYears.IgnoreQueryFilters().AsNoTracking().Where(y => y.SchoolId == sid && !y.IsDeleted).OrderByDescending(y => y.StartJalaliYear).ToListAsync();
+        model.YearOptions = years.Select(y => new SelectListItem(y.StartJalaliYear.ToString(), y.Id.ToString())).ToList();
+        var yid = yearId ?? await AcademicYearContext.ResolveDisplayYearAsync(Request.Cookies, sid, db);
+        model.SelectedYearId = yid;
+        model.Grades = await db.Classrooms.IgnoreQueryFilters().AsNoTracking().Where(c => c.SchoolId == sid && !c.IsDeleted).Select(c => c.GradeLevel).Distinct().OrderBy(g => g).ToListAsync();
+        var policies = await db.AdmissionAssessmentPolicies.IgnoreQueryFilters().AsNoTracking().Where(p => p.SchoolId == sid && !p.IsDeleted).OrderByDescending(p => p.Version).ToListAsync();
+        model.PolicyOptions = policies.Select(p => new SelectListItem(p.TitleFa, p.Id.ToString())).ToList();
+        var perms = await PermsAsync();
+        model.CanDecide = perms.Contains("*") || perms.Contains(Permissions.AdmissionDecisionMake);
+        var query = db.AdmissionRequests.IgnoreQueryFilters().AsNoTracking().Where(a => a.SchoolId == sid && !a.IsDeleted);
+        if (yid is Guid fy) query = query.Where(a => a.AcademicYearId == fy);
+        if (grade is int fg) query = query.Where(a => a.DesiredGrade == fg);
+        if (!string.IsNullOrWhiteSpace(q)) query = query.Where(a => (a.ApplicantFirstName + " " + a.ApplicantLastName).Contains(q) || (a.TrackingCode != null && a.TrackingCode.Contains(q)));
+        if (from is DateTime f) query = query.Where(a => a.CreatedAt >= DateTime.SpecifyKind(f, DateTimeKind.Utc));
+        if (to is DateTime t2) query = query.Where(a => a.CreatedAt <= DateTime.SpecifyKind(t2, DateTimeKind.Utc).AddDays(1));
+        var reqs = await query.OrderByDescending(a => a.CreatedAt).Take(300).ToListAsync();
+        var allRows = new List<DecisionRow>();
+        if (reqs.Count > 0)
+        {
+            var reqIds = reqs.Select(r => r.Id).ToList();
+            var decisions = await db.AdmissionDecisions.IgnoreQueryFilters().AsNoTracking()
+                .Where(d => reqIds.Contains(d.AdmissionRequestId) && !d.IsDeleted).OrderByDescending(d => d.DecidedAtUtc).ToListAsync();
+            var latestDecision = decisions.GroupBy(d => d.AdmissionRequestId).ToDictionary(g => g.Key, g => g.First());
+            var stageMeta = await db.AdmissionAssessmentPolicyStages.IgnoreQueryFilters().AsNoTracking()
+                .Where(s => s.SchoolId == sid && !s.IsDeleted).ToDictionaryAsync(s => s.Id, s => s);
+            var stageResults = await db.AdmissionStageResults.IgnoreQueryFilters().AsNoTracking()
+                .Where(r => reqIds.Contains(r.AdmissionRequestId) && !r.IsDeleted).OrderByDescending(r => r.RecordedAtUtc).ToListAsync();
+            var requiredTypeIds = await db.DocumentTypes.IgnoreQueryFilters().AsNoTracking()
+                .Where(t => t.SchoolId == sid && t.IsDefaultRequired && !t.IsDeleted).Select(t => t.Id).ToListAsync();
+            var reqDocs = await db.Documents.IgnoreQueryFilters().AsNoTracking()
+                .Where(d => d.OwnerType == DocumentOwnerType.AdmissionRequest && reqIds.Contains(d.OwnerId ?? Guid.Empty) && !d.IsDeleted).ToListAsync();
+            var capByGrade = new Dictionary<int, (int Total, int Remaining)>();
+            if (yid is Guid cy)
+                foreach (var g in reqs.Select(r => r.DesiredGrade).Where(g => g > 0).Distinct())
+                {
+                    var infos = await capacityService.GetYearCapacityAsync(sid, cy, g);
+                    capByGrade[g] = (infos.Sum(i => i.Capacity), infos.Sum(i => Math.Max(0, i.Remaining)));
+                }
+            var policyById = policies.ToDictionary(p => p.Id, p => p);
+            foreach (var a in reqs)
+            {
+                var score = await assessment.ComputeAssessmentAsync(a);
+                latestDecision.TryGetValue(a.Id, out var dec);
+                var ivFa = "—"; var exFa = "—";
+                foreach (var r in stageResults.Where(x => x.AdmissionRequestId == a.Id && x.Score is not null))
+                {
+                    if (!stageMeta.TryGetValue(r.PolicyStageId, out var st)) continue;
+                    var pct = Math.Round(AdmissionAssessmentRules.NormalizePercent(r.Score!.Value, st.MaxScore), 1);
+                    if (IsInterviewStage(st.StageType) && ivFa == "—") ivFa = pct.ToString("0.##") + "٪";
+                    else if (st.StageType == AdmissionAssessmentStageType.AcademicExam && exFa == "—") exFa = pct.ToString("0.##") + "٪";
+                }
+                var docsForReq = reqDocs.Where(d => d.OwnerId == a.Id).ToList();
+                var docFa = "—"; var docClass = "status-muted";
+                if (requiredTypeIds.Count == 0) { docFa = "بدون مدرک الزامی"; }
+                else
+                {
+                    var okCount = requiredTypeIds.Count(tid =>
+                    {
+                        var d = docsForReq.FirstOrDefault(x => x.DocumentTypeId == tid);
+                        return d is not null && d.ValidationStatus is DocumentValidationStatus.Approved or DocumentValidationStatus.Exempt;
+                    });
+                    var rejCount = docsForReq.Count(d => d.ValidationStatus == DocumentValidationStatus.Rejected);
+                    if (okCount == requiredTypeIds.Count) { docFa = "کامل"; docClass = "status-active"; }
+                    else if (rejCount > 0) { docFa = "ناقص/ردشده"; docClass = "status-danger"; }
+                    else { docFa = "ناقص"; docClass = "status-warning"; }
+                }
+                var capFa = "—"; var capClass = "status-muted";
+                if (a.DesiredGrade is int ag && capByGrade.TryGetValue(ag, out var cc))
+                {
+                    if (cc.Total <= 0) { capFa = "ظرفیت تعریف‌نشده"; }
+                    else if (cc.Remaining <= 0) { capFa = "تکمیل"; capClass = "status-danger"; }
+                    else { capFa = cc.Remaining + " جا دارد"; capClass = "status-active"; }
+                }
+                var finalFa = "—";
+                if (!score.HasPolicy) finalFa = "بدون سیاست";
+                else if (!score.IsComplete) finalFa = "ارزیابی ناقص";
+                else finalFa = score.TotalPercent.ToString("0.##") + "٪" + (score.MinPassOk ? string.Empty : " (زیر حد)");
+                var decFa = dec is null ? "بدون تصمیم" : DecisionTypeFa(dec.DecisionType);
+                var decClass = dec is null ? "status-muted" : DecisionClassOf(dec.DecisionType);
+                var nextFa = a.Status == AdmissionStatus.Enrolled ? "ثبت‌نام انجام شده"
+                    : dec is null ? ((!score.HasPolicy || score.IsComplete) ? "ثبت تصمیم" : "تکمیل ارزیابی")
+                    : dec.DecisionType switch
+                    {
+                        AdmissionDecisionType.ConditionalAdmit => "پیگیری شروط",
+                        AdmissionDecisionType.Admit => "ثبت‌نام نهایی",
+                        AdmissionDecisionType.Waitlist => "لیست انتظار",
+                        AdmissionDecisionType.NeedsReview => "بررسی مجدد",
+                        _ => "—",
+                    };
+                var fn = a.ApplicantFirstName ?? ""; var ln = a.ApplicantLastName ?? "";
+                allRows.Add(new DecisionRow
+                {
+                    AdmissionRequestId = a.Id,
+                    ApplicantName = (fn + " " + ln).Trim(),
+                    TrackingCode = string.IsNullOrWhiteSpace(a.TrackingCode) ? "—" : a.TrackingCode,
+                    PhotoUrl = string.IsNullOrEmpty(a.PhotoPath) ? null : PhotoUrlFor(DocumentOwnerType.AdmissionRequest, a.Id),
+                    Initials = (fn.Length > 0 ? fn.Substring(0, 1) : "") + (ln.Length > 0 ? ln.Substring(0, 1) : ""),
+                    GradeFa = GradeFa(a.DesiredGrade),
+                    ApplicationTypeFa = AppTypeFa(a.ApplicationType),
+                    PolicyTitleFa = score.PolicyId is Guid sp && policyById.TryGetValue(sp, out var pol) ? pol.TitleFa : "—",
+                    RequestedAtFa = PersianDateHelper.ToJalaliString(PersianDateHelper.UtcToLocal(a.CreatedAt)),
+                    RequestedAtUtc = a.CreatedAt,
+                    DocStatusFa = docFa, DocStatusClass = docClass,
+                    HasPolicy = score.HasPolicy, IsComplete = score.IsComplete, MinPassOk = score.MinPassOk, TotalPercent = score.TotalPercent,
+                    InterviewScoreFa = ivFa, ExamScoreFa = exFa, FinalScoreFa = finalFa,
+                    CapacityFa = capFa, CapacityClass = capClass,
+                    DecisionFa = decFa, DecisionClass = decClass,
+                    LegacyAdmitted = a.Status is AdmissionStatus.Approved or AdmissionStatus.ReadyForEnrollment or AdmissionStatus.Enrolled,
+                    Waitlisted = a.Status == AdmissionStatus.Waitlisted,
+                    NextActionFa = nextFa,
+                    StatusFa = AdmissionWorkflow.ToFa(a.Status),
+                    StatusClass = a.Status switch { AdmissionStatus.Enrolled => "status-active", AdmissionStatus.Rejected => "status-danger", AdmissionStatus.Waitlisted => "status-muted", AdmissionStatus.Approved or AdmissionStatus.ReadyForEnrollment => "status-info", _ => "status-warning" },
+                });
+            }
+        }
+        model.Cards =
+        [
+            new() { LabelFa = "آماده تصمیم‌گیری", Count = allRows.Count(r => r.NextActionFa == "ثبت تصمیم"), FilterKey = "ready", ColorClass = "text-success" },
+            new() { LabelFa = "ارزیابی ناقص", Count = allRows.Count(r => r.HasPolicy && !r.IsComplete), FilterKey = "incomplete", ColorClass = "text-warning" },
+            new() { LabelFa = "پذیرش‌شده", Count = allRows.Count(r => r.DecisionFa == DecisionTypeFa(AdmissionDecisionType.Admit) || (r.LegacyAdmitted && r.DecisionFa == "بدون تصمیم")), FilterKey = "admitted", ColorClass = "text-primary" },
+            new() { LabelFa = "پذیرش مشروط", Count = allRows.Count(r => r.DecisionFa == DecisionTypeFa(AdmissionDecisionType.ConditionalAdmit)), FilterKey = "conditional", ColorClass = "text-info" },
+            new() { LabelFa = "در لیست انتظار", Count = allRows.Count(r => r.DecisionFa == DecisionTypeFa(AdmissionDecisionType.Waitlist) || (r.Waitlisted && r.DecisionFa == "بدون تصمیم")), FilterKey = "waitlist", ColorClass = "text-secondary" },
+            new() { LabelFa = "عدم پذیرش", Count = allRows.Count(r => r.DecisionFa == DecisionTypeFa(AdmissionDecisionType.Reject)), FilterKey = "reject", ColorClass = "text-danger" },
+        ];
+        IEnumerable<DecisionRow> rows = allRows;
+        if (!string.IsNullOrWhiteSpace(decision))
+            rows = decision switch
+            {
+                "ready" => allRows.Where(r => r.NextActionFa == "ثبت تصمیم"),
+                "incomplete" => allRows.Where(r => r.HasPolicy && !r.IsComplete),
+                "admitted" => allRows.Where(r => r.DecisionFa == DecisionTypeFa(AdmissionDecisionType.Admit) || (r.LegacyAdmitted && r.DecisionFa == "بدون تصمیم")),
+                "conditional" => allRows.Where(r => r.DecisionFa == DecisionTypeFa(AdmissionDecisionType.ConditionalAdmit)),
+                "waitlist" => allRows.Where(r => r.DecisionFa == DecisionTypeFa(AdmissionDecisionType.Waitlist) || (r.Waitlisted && r.DecisionFa == "بدون تصمیم")),
+                "reject" => allRows.Where(r => r.DecisionFa == DecisionTypeFa(AdmissionDecisionType.Reject)),
+                "none" => allRows.Where(r => r.DecisionFa == "بدون تصمیم"),
+                _ => allRows,
+            };
+        if (!string.IsNullOrWhiteSpace(doc))
+            rows = rows.Where(r => doc switch
+            {
+                "complete" => r.DocStatusFa == "کامل",
+                "incomplete" => r.DocStatusFa == "ناقص",
+                "rejected" => r.DocStatusFa.Contains("رد"),
+                "none" => r.DocStatusFa == "بدون مدرک الزامی",
+                _ => true,
+            });
+        if (!string.IsNullOrWhiteSpace(capacity))
+            rows = rows.Where(r => capacity switch
+            {
+                "available" => r.CapacityClass == "status-active",
+                "full" => r.CapacityClass == "status-danger",
+                "undefined" => r.CapacityFa == "ظرفیت تعریف‌نشده",
+                _ => true,
+            });
+        if (policyId is Guid pid && model.PolicyOptions.FirstOrDefault(o => o.Value == pid.ToString()) is SelectListItem polOpt)
+            rows = rows.Where(r => r.PolicyTitleFa == polOpt.Text);
+        if (minScore is decimal mn) rows = rows.Where(r => r.HasPolicy && r.IsComplete && r.TotalPercent >= mn);
+        if (maxScore is decimal mx) rows = rows.Where(r => r.HasPolicy && r.IsComplete && r.TotalPercent <= mx);
+        model.Rows = sort switch
+        {
+            "score" => rows.OrderByDescending(r => r.HasPolicy && r.IsComplete ? r.TotalPercent : -1m).ThenByDescending(r => r.RequestedAtUtc).ToList(),
+            "status" => rows.OrderBy(r => r.StatusFa).ThenByDescending(r => r.RequestedAtUtc).ToList(),
+            _ => rows.OrderByDescending(r => r.RequestedAtUtc).ToList(),
+        };
+        return View(model);
+    }
+
+    /// <summary>فضای جامع تصمیم‌گیری متقاضی (Phase 7.1.4.4 §3) — مدارک، مصاحبه، آزمون، جمع‌بندی، ظرفیت، چک‌لیست، تاریخچه و اسناد.</summary>
+    [HttpGet("Decisions/{id:guid}")]
+    [HasPermission(Permissions.AdmissionAssessmentView)]
+    public async Task<IActionResult> DecisionWorkspace(Guid id)
+    {
+        var sid = SchoolId;
+        var req = await LoadOwnedRequestAsync(id);
+        if (req is null) return NotFound();
+        var model = new DecisionWorkspaceViewModel { RequestId = id };
+        var year = await db.AcademicYears.IgnoreQueryFilters().AsNoTracking().FirstOrDefaultAsync(y => y.Id == req.AcademicYearId);
+        var fnW = req.ApplicantFirstName ?? ""; var lnW = req.ApplicantLastName ?? "";
+        model.ApplicantName = (fnW + " " + lnW).Trim();
+        model.TrackingCode = string.IsNullOrWhiteSpace(req.TrackingCode) ? "—" : req.TrackingCode;
+        model.PhotoUrl = string.IsNullOrEmpty(req.PhotoPath) ? null : PhotoUrlFor(DocumentOwnerType.AdmissionRequest, req.Id);
+        model.Initials = (fnW.Length > 0 ? fnW.Substring(0, 1) : "") + (lnW.Length > 0 ? lnW.Substring(0, 1) : "");
+        model.GradeFa = GradeFa(req.DesiredGrade);
+        model.YearTitleFa = year?.StartJalaliYear.ToString() ?? "—";
+        model.ApplicationTypeFa = AppTypeFa(req.ApplicationType);
+        model.StatusFa = AdmissionWorkflow.ToFa(req.Status);
+        model.StatusClass = req.Status switch { AdmissionStatus.Enrolled => "status-active", AdmissionStatus.Rejected => "status-danger", AdmissionStatus.Waitlisted => "status-muted", AdmissionStatus.Approved or AdmissionStatus.ReadyForEnrollment => "status-info", _ => "status-warning" };
+        var permsW = await PermsAsync();
+        model.CanDecide = permsW.Contains("*") || permsW.Contains(Permissions.AdmissionDecisionMake);
+        model.CanWaive = model.CanDecide && (permsW.Contains("*") || permsW.Contains(Permissions.AdmissionDecisionWaive));
+        model.CanViewConfidential = permsW.Contains("*") || permsW.Contains(Permissions.AdmissionInterviewConduct) || permsW.Contains(Permissions.AdmissionDecisionMake);
+        // A — وضعیت مدارک
+        var requiredTypes = await db.DocumentTypes.IgnoreQueryFilters().AsNoTracking().Where(t => t.SchoolId == sid && t.IsDefaultRequired && !t.IsDeleted).Select(t => t.Id).ToListAsync();
+        var reqDocsW = await db.Documents.IgnoreQueryFilters().AsNoTracking().Where(d => d.OwnerType == DocumentOwnerType.AdmissionRequest && d.OwnerId == id && !d.IsDeleted).ToListAsync();
+        model.DocRequiredCount = requiredTypes.Count;
+        model.DocApprovedCount = requiredTypes.Count(tid =>
+        {
+            var d = reqDocsW.FirstOrDefault(x => x.DocumentTypeId == tid);
+            return d is not null && d.ValidationStatus is DocumentValidationStatus.Approved or DocumentValidationStatus.Exempt;
+        });
+        model.DocRejectedCount = reqDocsW.Count(d => d.ValidationStatus == DocumentValidationStatus.Rejected);
+        model.DocIncompleteCount = Math.Max(0, model.DocRequiredCount - model.DocApprovedCount);
+        model.DocumentsUrl = $"/Admissions/Details/{id}?tab=documents";
+        // B — نتایج مصاحبه
+        var sessions = await db.AdmissionInterviewSessions.IgnoreQueryFilters().AsNoTracking()
+            .Where(s => s.AdmissionRequestId == id && !s.IsDeleted).OrderByDescending(s => s.ScheduledAtUtc).ToListAsync();
+        var evals = await db.AdmissionInterviewEvaluations.IgnoreQueryFilters().AsNoTracking()
+            .Where(e => e.AdmissionRequestId == id && !e.IsDeleted).ToListAsync();
+        var stageResultsAll = await db.AdmissionStageResults.IgnoreQueryFilters().AsNoTracking()
+            .Where(r => r.AdmissionRequestId == id && !r.IsDeleted).OrderByDescending(r => r.RecordedAtUtc).ToListAsync();
+        var stageMetaW = await db.AdmissionAssessmentPolicyStages.IgnoreQueryFilters().AsNoTracking()
+            .Where(s => s.SchoolId == sid && !s.IsDeleted).ToDictionaryAsync(s => s.Id, s => s);
+        var ivUserIds = sessions.Select(s => s.InterviewerUserId).Where(i => i.HasValue).Select(i => i!.Value).Distinct().ToList();
+        var ivUsers = ivUserIds.Count == 0 ? new Dictionary<Guid, string>() : await userManager.Users.AsNoTracking()
+            .Where(u => ivUserIds.Contains(u.Id)).ToDictionaryAsync(u => u.Id, u => (u.FirstName + " " + u.LastName).Trim());
+        foreach (var s in sessions)
+        {
+            var ev = evals.FirstOrDefault(e => e.SessionId == s.Id);
+            var scoreFa = "—";
+            foreach (var r in stageResultsAll)
+            {
+                if (!stageMetaW.TryGetValue(r.PolicyStageId, out var st)) continue;
+                if (!IsInterviewStage(st.StageType) || r.Score is not decimal rs) continue;
+                scoreFa = Math.Round(AdmissionAssessmentRules.NormalizePercent(rs, st.MaxScore), 1).ToString("0.##") + "٪";
+                break;
+            }
+            model.Interviews.Add(new DecisionInterviewRow
+            {
+                SessionId = s.Id,
+                TypeFa = AdmissionAssessmentRules.ToFa(s.InterviewType),
+                InterviewerFa = s.InterviewerUserId is Guid iv && ivUsers.TryGetValue(iv, out var nm) ? nm : "—",
+                ScheduledFa = s.ScheduledAtUtc is DateTime st2 ? PersianDateHelper.ToJalaliDateTimeString(PersianDateHelper.UtcToLocal(st2)) : "—",
+                StatusFa = AdmissionAssessmentRules.ToFa(s.Status),
+                ScoreFa = scoreFa,
+                RecommendationFa = ev?.Recommendation is AssessmentRecommendation rec ? AdmissionAssessmentRules.ToFa(rec) : "—",
+                FamilyNotesFa = s.FamilyNotesFa,
+                HasEvaluation = ev is not null,
+                IsFinalized = ev is not null && ev.Status == AdmissionEvaluationStatus.Final,
+            });
+        }
+        // C — نتایج آزمون
+        var regs = await db.AdmissionExamRegistrations.IgnoreQueryFilters().AsNoTracking()
+            .Include(r => r.Scores).Where(r => r.AdmissionRequestId == id && !r.IsDeleted).ToListAsync();
+        if (regs.Count > 0)
+        {
+            var examIds = regs.Select(r => r.ExamId).Distinct().ToList();
+            var exams = await db.AdmissionEntranceExams.IgnoreQueryFilters().AsNoTracking()
+                .Include(e => e.Subjects).Where(e => examIds.Contains(e.Id)).ToDictionaryAsync(e => e.Id, e => e);
+            foreach (var r in regs)
+            {
+                if (!exams.TryGetValue(r.ExamId, out var ex)) continue;
+                var subs = ex.Subjects.Where(s => !s.IsDeleted).OrderBy(s => s.OrderNo).ToList();
+                var exRow = new DecisionExamRow
+                {
+                    ExamId = ex.Id, ExamTitleFa = ex.TitleFa,
+                    ExamDateFa = ex.ExamAtUtc is DateTime eeu ? PersianDateHelper.ToJalaliString(PersianDateHelper.UtcToLocal(eeu)) : "—",
+                    ExamNumber = string.IsNullOrWhiteSpace(r.ExamNumber) ? "—" : r.ExamNumber,
+                    AttendanceFa = AdmissionAssessmentRules.ToFa(r.AttendanceStatus),
+                    FinalizedFa = ex.Status == AdmissionExamStatus.Finalized ? "نتایج نهایی شده" : AdmissionAssessmentRules.ToFa(ex.Status),
+                };
+                decimal wSum = 0m, totalW = 0m; bool missingReq = false;
+                foreach (var s2 in subs)
+                {
+                    var sc = r.Scores.FirstOrDefault(x => !x.IsDeleted && x.SubjectId == s2.Id);
+                    var has = sc?.Score is not null;
+                    exRow.Subjects.Add(new DecisionExamSubjectRow
+                    {
+                        TitleFa = s2.TitleFa,
+                        ScoreFa = has ? sc!.Score!.Value.ToString("0.##") : "—",
+                        MaxScoreFa = s2.MaxScore.ToString("0.##"),
+                        CoefficientFa = s2.Coefficient.ToString("0.##"),
+                        PassFa = s2.MinPassScore is decimal mp ? (has ? (sc!.Score!.Value >= mp ? "فوق حد" : "زیر حد") : "—") : "—",
+                    });
+                    if (s2.IsRequired && !has) missingReq = true;
+                    if (has && s2.Coefficient > 0) { totalW += AdmissionAssessmentRules.NormalizePercent(sc!.Score!.Value, s2.MaxScore) * s2.Coefficient; wSum += s2.Coefficient; }
+                }
+                exRow.ExamPercentFa = missingReq ? "ناقص" : wSum > 0 ? Math.Round(totalW / wSum, 1).ToString("0.##") + "٪" : "—";
+                model.Exams.Add(exRow);
+            }
+        }
+        // تصمیم‌ها، تاریخچه و شروط (Phase 7.1.4.4 §6/§7) — اسنپ‌شات هرگز بازنویسی نمی‌شود
+        var allDecisions = await db.AdmissionDecisions.IgnoreQueryFilters().AsNoTracking()
+            .Where(d => d.AdmissionRequestId == id && !d.IsDeleted).OrderByDescending(d => d.DecidedAtUtc).ToListAsync();
+        var decUserIds = allDecisions.Select(d => d.DecidedByUserId).Where(u => u.HasValue).Select(u => u!.Value).Distinct().ToList();
+        var decUsers = decUserIds.Count == 0 ? new Dictionary<Guid, string>() : await userManager.Users.AsNoTracking()
+            .Where(u => decUserIds.Contains(u.Id)).ToDictionaryAsync(u => u.Id, u => (u.FirstName + " " + u.LastName).Trim());
+        for (var di = 0; di < allDecisions.Count; di++)
+        {
+            var d = allDecisions[di];
+            var hrow = new DecisionHistoryRow
+            {
+                Id = d.Id, TypeFa = DecisionTypeFa(d.DecisionType), TypeClass = DecisionClassOf(d.DecisionType),
+                DecidedAtFa = PersianDateHelper.ToJalaliDateTimeString(PersianDateHelper.UtcToLocal(d.DecidedAtUtc)),
+                DecidedByFa = d.DecidedByUserId is Guid du && decUsers.TryGetValue(du, out var dun) ? dun : "—",
+                ReasonFa = model.CanViewConfidential ? d.ReasonFa : null,
+                NotesFa = model.CanViewConfidential ? d.NotesFa : null,
+                FamilyNotesFa = d.FamilyNotesFa, SnapshotFa = d.AssessmentSnapshotFa,
+                MinScoreWaived = d.MinScoreWaived, IsLatest = di == 0, ConditionsSummaryFa = d.ConditionsFa,
+            };
+            model.History.Add(hrow);
+            if (di == 0) model.CurrentDecision = hrow;
+        }
+        var latestCond = allDecisions.FirstOrDefault(dd => dd.DecisionType == AdmissionDecisionType.ConditionalAdmit);
+        if (latestCond is not null)
+        {
+            var conds = await db.AdmissionDecisionConditions.IgnoreQueryFilters().AsNoTracking()
+                .Where(c => c.AdmissionDecisionId == latestCond.Id && !c.IsDeleted)
+                .OrderBy(c => c.IsRequired).ThenBy(c => c.DeadlineUtc).ToListAsync();
+            var respIds = conds.Select(c => c.ResponsibleUserId).Where(u => u.HasValue).Select(u => u!.Value).Distinct().ToList();
+            var respUsers = respIds.Count == 0 ? new Dictionary<Guid, string>() : await userManager.Users.AsNoTracking()
+                .Where(u => respIds.Contains(u.Id)).ToDictionaryAsync(u => u.Id, u => (u.FirstName + " " + u.LastName).Trim());
+            foreach (var c in conds)
+            {
+                var isOverdue = c.DeadlineUtc is DateTime dl && dl < DateTime.UtcNow && c.Status is AdmissionConditionStatus.Pending or AdmissionConditionStatus.Fulfilled;
+                model.Conditions.Add(new DecisionConditionRow
+                {
+                    Id = c.Id, TitleFa = c.TitleFa, DescriptionFa = c.DescriptionFa,
+                    DeadlineFa = c.DeadlineUtc is DateTime dlc ? PersianDateHelper.ToJalaliString(PersianDateHelper.UtcToLocal(dlc)) : "بدون مهلت",
+                    IsOverdue = isOverdue,
+                    ResponsibleFa = c.ResponsibleUserId is Guid ru && respUsers.TryGetValue(ru, out var run) ? run : "—",
+                    IsRequired = c.IsRequired,
+                    StatusFa = ConditionStatusFa(c.Status) + (isOverdue && c.Status == AdmissionConditionStatus.Pending ? " (سررسید)" : ""),
+                    StatusClass = ConditionStatusClass(c.Status),
+                    FulfilledFa = c.FulfilledAtUtc is DateTime fa ? PersianDateHelper.ToJalaliDateTimeString(PersianDateHelper.UtcToLocal(fa)) : "—",
+                    VerifiedFa = c.VerifiedAtUtc is DateTime va ? PersianDateHelper.ToJalaliDateTimeString(PersianDateHelper.UtcToLocal(va)) : "—",
+                    VerifierFa = c.VerifiedByUserId is Guid vu && decUsers.TryGetValue(vu, out var vun) ? vun : "—",
+                    NotesFa = c.VerificationNotesFa,
+                });
+            }
+        }
+        // D — جمع‌بندی ارزیابی (Phase 7.1.4.4 §3-D)
+        var score = await assessment.ComputeAssessmentAsync(req);
+        model.HasPolicy = score.HasPolicy; model.IsComplete = score.IsComplete; model.MinPassOk = score.MinPassOk;
+        model.TotalPercent = score.TotalPercent; model.MissingRequiredFa = score.MissingRequiredFa; model.SummaryFa = score.SummaryFa;
+        if (score.PolicyId is Guid spid)
+        {
+            var pol = await db.AdmissionAssessmentPolicies.IgnoreQueryFilters().AsNoTracking().FirstOrDefaultAsync(p => p.Id == spid && !p.IsDeleted);
+            model.PolicyTitleFa = pol?.TitleFa ?? "—"; model.PolicyMinFinalScore = pol?.MinFinalScore; model.PolicyAllowWaiver = pol?.AllowMinScoreWaiver ?? false;
+        }
+        foreach (var stv in score.Stages)
+        {
+            model.Stages.Add(new DecisionStageRow
+            {
+                TitleFa = stv.TitleFa,
+                WeightFa = stv.Weight.ToString("0.##") + "٪",
+                NormalizedFa = stv.HasResult || stv.IsExempt ? stv.NormalizedPercent.ToString("0.##") + "٪" : "—",
+                ContributionFa = stv.HasResult ? (stv.NormalizedPercent * stv.Weight / 100m).ToString("0.##") : "—",
+                StatusFa = stv.StatusFa,
+                StatusClass = stv.IsExempt ? "status-info" : stv.HasResult ? (stv.Passed ? "status-active" : "status-warning") : "status-muted",
+                IsRequired = stv.IsRequired, HasResult = stv.HasResult, IsExempt = stv.IsExempt,
+            });
+        }
+        // E — وضعیت ظرفیت (از سرویس ظرفیت موجود)
+        var gradeRemaining = -1;
+        if (req.DesiredGrade > 0 && year is not null)
+        {
+            var infos = await capacityService.GetYearCapacityAsync(sid, req.AcademicYearId, req.DesiredGrade);
+            var totalCap = infos.Sum(i => i.Capacity); var remaining = infos.Sum(i => Math.Max(0, i.Remaining));
+            gradeRemaining = remaining;
+            if (totalCap <= 0) model.CapacityFa = "ظرفیت برای این پایه تعریف نشده است";
+            else if (remaining <= 0) { model.CapacityFa = "ظرفیت پایه تکمیل شده است"; model.CapacityClass = "status-danger"; }
+            else { model.CapacityFa = remaining + " جای باقی‌مانده"; model.CapacityClass = "status-active"; }
+            var assignable = infos.Where(i => i.Remaining > 0 && i.IsActive).ToList();
+            model.AssignableFa = assignable.Count > 0 ? string.Join("، ", assignable.Select(i => i.ClassroomName + " (" + i.Remaining + ")")) : "کلاس قابل تخصیصی با ظرفیت فعال وجود ندارد";
+        }
+        var resv = await db.CapacityReservations.IgnoreQueryFilters().AsNoTracking()
+            .Where(x => x.AdmissionRequestId == id && !x.IsDeleted).OrderByDescending(x => x.ReservedAtUtc).FirstOrDefaultAsync();
+        model.ReservationFa = resv is null ? "بدون رزرو"
+            : (resv.IsEffectivelyActive ? "رزرو فعال" : CapacityReservation.ToFa(resv.Status))
+              + (resv.ExpiresAtUtc is DateTime exp ? " — انقضا: " + PersianDateHelper.ToJalaliString(PersianDateHelper.UtcToLocal(exp)) : "");
+        var wl = await db.AdmissionWaitlistEntries.IgnoreQueryFilters().AsNoTracking()
+            .Where(w => w.AdmissionRequestId == id && !w.IsDeleted).OrderByDescending(w => w.EntryDateUtc).FirstOrDefaultAsync();
+        model.WaitlistFa = wl is null ? "خارج از لیست انتظار"
+            : AdmissionWaitlistEntry.ToFa(wl.Status) + (wl.Priority > 0 ? " — اولویت " + wl.Priority : "");
+        // F — چک‌لیست آمادگی («آماده تصمیم‌گیری» در برابر «آماده ثبت‌نام نهایی»)
+        var readiness = await assessment.CheckReadinessAsync(req);
+        var docsOk = model.DocRequiredCount == 0 || model.DocApprovedCount == model.DocRequiredCount;
+        model.ReadyToEnroll = readiness.Ok && docsOk;
+        model.ReadyToDecide = !score.HasPolicy || score.IsComplete;
+        var unmetConds = model.Conditions.Where(c => c.IsRequired && !c.StatusFa.StartsWith("تأییدشده")).ToList();
+        model.Checklist.Add(new DecisionCheckRow { Name = "ارزیابی الزامی", StateFa = !score.HasPolicy ? "بدون سیاست — فرایند ساده پذیرش" : score.IsComplete ? "تکمیل شده" : "ناقص", StateClass = !score.HasPolicy || score.IsComplete ? "status-active" : "status-warning", Reason = score.IsComplete ? null : "مراحل باقی‌مانده: " + string.Join("، ", score.MissingRequiredFa), FixUrl = "#assessment" });
+        model.Checklist.Add(new DecisionCheckRow { Name = "تصمیم پذیرش", StateFa = model.CurrentDecision is null ? "ثبت نشده" : "ثبت شده — " + model.CurrentDecision.TypeFa, StateClass = model.CurrentDecision is null ? "status-warning" : "status-active", Reason = model.CurrentDecision is null ? "برای ادامهٔ گردش کار، تصمیم پذیرش ثبت کنید." : null, FixUrl = model.CurrentDecision is null ? "#decision-form" : null });
+        model.Checklist.Add(new DecisionCheckRow { Name = "شروط پذیرش مشروط", StateFa = model.Conditions.Count == 0 ? "بدون شرط" : unmetConds.Count > 0 ? unmetConds.Count + " شرط الزامی تأییدنشده" : "همهٔ شروط الزامی تأیید شده‌اند", StateClass = model.Conditions.Count == 0 ? "status-muted" : unmetConds.Count > 0 ? "status-warning" : "status-active", Reason = unmetConds.Count > 0 ? string.Join("، ", unmetConds.Select(c => c.TitleFa)) : null, FixUrl = unmetConds.Count > 0 ? "#conditions" : null });
+        model.Checklist.Add(new DecisionCheckRow { Name = "مدارک الزامی", StateFa = docsOk ? "تأیید شده" : "ناقص", StateClass = docsOk ? "status-active" : "status-warning", Reason = docsOk ? null : model.DocApprovedCount + " از " + model.DocRequiredCount + " مدرک الزامی تأیید شده است.", FixUrl = docsOk ? null : model.DocumentsUrl });
+        model.Checklist.Add(new DecisionCheckRow { Name = "ظرفیت پایه", StateFa = gradeRemaining < 0 ? "—" : gradeRemaining <= 0 ? "تکمیل" : "موجود", StateClass = gradeRemaining < 0 ? "status-muted" : gradeRemaining <= 0 ? "status-warning" : "status-active", Reason = gradeRemaining >= 0 && gradeRemaining <= 0 ? "ظرفیت تکمیل است؛ رزرو یا لیست انتظار بررسی شود." : null, FixUrl = gradeRemaining >= 0 && gradeRemaining <= 0 ? $"/Admissions/Details/{id}?tab=enrollment" : null });
+        model.Checklist.Add(new DecisionCheckRow { Name = "آمادگی ثبت‌نام نهایی (سمت سرور)", StateFa = readiness.Ok ? "آماده" : "مانع دارد", StateClass = readiness.Ok ? "status-active" : "status-danger", Reason = readiness.Ok ? readiness.SummaryFa : string.Join(" | ", readiness.Errors), FixUrl = $"/Admissions/Details/{id}?tab=enrollment" });
+        // جمع‌بندی وضعیت متقاضی — مبتنی بر قواعد واقعی سیستم (نه هوش مصنوعی یا متن ساختگی) (Phase 7.1.4.4 §4)
+        if (!score.HasPolicy) model.DecisionSupportFa.Add("برای این متقاضی سیاست ارزیابی تعریف نشده است؛ فرایند ساده پذیرش اعمال می‌شود.");
+        else if (score.IsComplete) model.DecisionSupportFa.Add("تمام ارزیابی‌های الزامی تکمیل شده‌اند.");
+        if (score.HasPolicy && model.PolicyMinFinalScore is decimal minf)
+            model.DecisionSupportFa.Add(score.TotalPercent >= minf
+                ? $"امتیاز نهایی ({score.TotalPercent:0.##}٪) از حداقل تعیین‌شده ({minf:0.##}) بیشتر است."
+                : $"امتیاز نهایی ({score.TotalPercent:0.##}٪) زیر حداقل تعیین‌شده ({minf:0.##}) است.");
+        else if (score.HasPolicy && !score.MinPassOk) model.DecisionSupportFa.Add("برخی مراحل زیر حد قبولی سیاست قرار دارند.");
+        if (!docsOk) model.DecisionSupportFa.Add("یک یا چند مدرک الزامی هنوز تأیید نشده است.");
+        if (gradeRemaining >= 0 && gradeRemaining <= 0) model.DecisionSupportFa.Add("ظرفیت پایه تکمیل شده است.");
+        if (resv is not null && resv.IsEffectivelyActive) model.DecisionSupportFa.Add("متقاضی دارای رزرو فعال است.");
+        if (model.Exams.Any(e => e.FinalizedFa != "نتایج نهایی شده")) model.DecisionSupportFa.Add("آزمون ورودی هنوز نهایی نشده است.");
+        if (unmetConds.Count > 0) model.DecisionSupportFa.Add("شروط الزامی پذیرش مشروط در انتظار پیگیری و تأیید است.");
+        if (model.CurrentDecision is not null) model.DecisionSupportFa.Add($"تصمیم فعلی: {model.CurrentDecision.TypeFa} — {model.CurrentDecision.DecidedAtFa}.");
+        if (model.CurrentDecision is not null && allDecisions.Count > 0)
+        {
+            var lastDecTime = allDecisions[0].DecidedAtUtc;
+            var resultsChanged = stageResultsAll.Any(r => r.RecordedAtUtc > lastDecTime);
+            var policyChanged = score.PolicyId is Guid pp2 && await db.AdmissionAssessmentPolicies.IgnoreQueryFilters().AsNoTracking()
+                .AnyAsync(p => p.Id == pp2 && p.UpdatedAt > lastDecTime);
+            model.NeedsReconsiderWarning = resultsChanged || policyChanged;
+            if (model.NeedsReconsiderWarning) model.DecisionSupportFa.Add("نتایج ارزیابی یا سیاست پس از آخرین تصمیم تغییر کرده‌اند؛ بررسی مجدد تصمیم توصیه می‌شود.");
+        }
+        // اسناد رسمی (Phase 7.1.4.4 §9) — قالب داخلی و خانواده جداگانه
+        var hasSession = model.Interviews.Count > 0;
+        var hasExamReg = model.Exams.Count > 0;
+        var hasFinalizedExam = model.Exams.Any(e => e.FinalizedFa == "نتایج نهایی شده");
+        var hasEval = model.Interviews.Any(i => i.HasEvaluation);
+        var hasScores = score.HasPolicy || stageResultsAll.Count > 0 || hasFinalizedExam;
+        var latestType = allDecisions.FirstOrDefault()?.DecisionType;
+        var legacyAdm = req.Status is AdmissionStatus.Approved or AdmissionStatus.ReadyForEnrollment or AdmissionStatus.Enrolled;
+        model.Docs.Add(new DecisionDocOption { Key = "interview-invite", TitleFa = "دعوت‌نامه مصاحبه", AudienceFa = "قابل ارائه به خانواده", Available = hasSession, UnavailableReason = hasSession ? null : "مصاحبه‌ای برنامه‌ریزی نشده است" });
+        model.Docs.Add(new DecisionDocOption { Key = "exam-entry-card", TitleFa = "کارت ورود به جلسه آزمون", AudienceFa = "قابل ارائه به خانواده", Available = hasExamReg, UnavailableReason = hasExamReg ? null : "در آزمون ورودی ثبت‌نام نشده است" });
+        model.Docs.Add(new DecisionDocOption { Key = "exam-result", TitleFa = "گزارش نتیجه آزمون", AudienceFa = "قابل ارائه به خانواده", Available = hasFinalizedExam, UnavailableReason = hasFinalizedExam ? null : "نتایج آزمون هنوز نهایی نشده است" });
+        model.Docs.Add(new DecisionDocOption { Key = "interview-evaluation-form", TitleFa = "فرم ارزیابی مصاحبه", AudienceFa = "داخلی — شامل یادداشت کارشناس", Available = hasEval, UnavailableReason = hasEval ? null : "ارزیابی مصاحبه‌ای ثبت نشده است" });
+        model.Docs.Add(new DecisionDocOption { Key = "assessment-report", TitleFa = "گزارش جامع ارزیابی", AudienceFa = "داخلی", Available = hasScores, UnavailableReason = hasScores ? null : "نتایج ارزیابی وجود ندارد" });
+        model.Docs.Add(new DecisionDocOption { Key = "admission-letter", TitleFa = "اعلام پذیرش", AudienceFa = "قابل ارائه به خانواده", Available = latestType == AdmissionDecisionType.Admit || legacyAdm, UnavailableReason = latestType == AdmissionDecisionType.Admit || legacyAdm ? null : "تصمیم پذیرش ثبت نشده است" });
+        model.Docs.Add(new DecisionDocOption { Key = "conditional-admission-letter", TitleFa = "اعلام پذیرش مشروط", AudienceFa = "قابل ارائه به خانواده", Available = latestType == AdmissionDecisionType.ConditionalAdmit, UnavailableReason = latestType == AdmissionDecisionType.ConditionalAdmit ? null : "تصمیم پذیرش مشروط ثبت نشده است" });
+        // گزینه‌های مسئول پیگیری شروط
+        var staffIds = await db.UserSchoolRoles.IgnoreQueryFilters().AsNoTracking().Where(r => r.SchoolId == sid && r.IsActive).Select(r => r.UserId).Distinct().ToListAsync();
+        var staff = staffIds.Count == 0 ? new List<ApplicationUser>() : await userManager.Users.AsNoTracking().Where(u => staffIds.Contains(u.Id)).OrderBy(u => u.FirstName).ToListAsync();
+        model.ResponsibleOptions = staff.Select(u => new SelectListItem(((u.FirstName ?? "") + " " + (u.LastName ?? "")).Trim(), u.Id.ToString())).ToList();
+        model.Error = TempData["Error"] as string;
+        model.Success = TempData["Success"] as string;
+        return View(model);
+    }
+
+    /// <summary>فرم شرط پذیرش مشروط (بایندینگ فشرده از view — Phase 7.1.4.4 §6).</summary>
+    public sealed class DecisionConditionForm
+    {
+        public string Title { get; set; } = string.Empty;
+        public string? Description { get; set; }
+        public DateTime? Deadline { get; set; }
+        public Guid? Responsible { get; set; }
+        public bool Required { get; set; }
+    }
+
+    /// <summary>ثبت تصمیم پذیرش (Phase 7.1.4.4 §5) — عدول از حداقل‌ها با مجوز مستقل و تنظیمات سیاست؛ پذیرش نهایی هرگز دانش‌آموز ایجاد نمی‌کند.</summary>
+    [HttpPost("Decisions/{id:guid}/Record")]
+    [HasPermission(Permissions.AdmissionDecisionMake)]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> RecordDecision(Guid id, AdmissionDecisionType decisionType, string? reasonFa, string? notesFa, string? familyNotesFa, bool waiveMinScore, List<DecisionConditionForm>? conditions)
+    {
+        var req = await LoadOwnedRequestAsync(id);
+        if (req is null) return NotFound();
+        var permsD = await PermsAsync();
+        if (waiveMinScore && !(permsD.Contains("*") || permsD.Contains(Permissions.AdmissionDecisionWaive)))
+        {
+            TempData["Error"] = "مجوز عدول مجاز از حداقل‌های سیاست را ندارید.";
+            return RedirectToAction(nameof(DecisionWorkspace), new { id });
+        }
+        var inputs = (conditions ?? new List<DecisionConditionForm>()).Select(c => new DecisionConditionInput(c.Title, c.Description, c.Deadline, c.Responsible, c.Required)).ToList();
+        var result = await assessment.RecordDecisionAsync(id, decisionType, reasonFa, notesFa, familyNotesFa, waiveMinScore, inputs, UserId() ?? Guid.Empty);
+        if (!result.Ok)
+        {
+            TempData["Error"] = string.Join(" | ", result.Errors);
+            return RedirectToAction(nameof(DecisionWorkspace), new { id });
+        }
+        await auditService.LogAsync(nameof(AdmissionDecision), result.Decision!.Id.ToString(), AuditAction.Create,
+            summaryFa: $"تصمیم «{DecisionTypeFa(decisionType)}» برای متقاضی {req.ApplicantFirstName} {req.ApplicantLastName} ثبت شد."
+                + (waiveMinScore ? " (عدول از حداقل‌های سیاست)" : "")
+                + (string.IsNullOrWhiteSpace(reasonFa) ? "" : $" دلیل: {reasonFa.Trim()}"));
+        TempData["Success"] = result.SummaryFa;
+        return RedirectToAction(nameof(DecisionWorkspace), new { id, scroll = "history" });
+    }
+
+    /// <summary>به‌روزرسانی وضعیت شرط پذیرش مشروط (Phase 7.1.4.4 §6) — انقضا/لغو با دلیل؛ حذف خودکار متقاضی رخ نمی‌دهد.</summary>
+    [HttpPost("Decisions/{id:guid}/Conditions/{condId:guid}/Status")]
+    [HasPermission(Permissions.AdmissionDecisionMake)]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> UpdateDecisionCondition(Guid id, Guid condId, AdmissionConditionStatus status, string? notesFa)
+    {
+        var reqC = await LoadOwnedRequestAsync(id);
+        if (reqC is null) return NotFound();
+        var resultC = await assessment.UpdateConditionStatusAsync(id, condId, status, notesFa, UserId() ?? Guid.Empty);
+        if (!resultC.Ok)
+        {
+            TempData["Error"] = string.Join(" | ", resultC.Errors);
+            return RedirectToAction(nameof(DecisionWorkspace), new { id, scroll = "conditions" });
+        }
+        await auditService.LogAsync(nameof(AdmissionDecisionCondition), condId.ToString(), AuditAction.Update,
+            summaryFa: $"وضعیت شرط پذیرش متقاضی {reqC.ApplicantFirstName} {reqC.ApplicantLastName} به «{ConditionStatusFa(status)}» تغییر یافت."
+                + (string.IsNullOrWhiteSpace(notesFa) ? "" : $" — {notesFa.Trim()}"));
+        TempData["Success"] = resultC.SummaryFa;
+        return RedirectToAction(nameof(DecisionWorkspace), new { id, scroll = "conditions" });
+    }
+    /// <summary>سند رسمی پذیرش (Phase 7.1.4.4 §9) — از موتور QuestPDF موجود؛ اسناد خانواده فاقد یادداشت‌های محرمانه و دلایل داخلی.</summary>
+    [HttpGet("Decisions/{id:guid}/Documents/{docKey}")]
+    [HasPermission(Permissions.AdmissionAssessmentView)]
+    public async Task<IActionResult> AdmissionDocument(Guid id, string docKey)
+    {
+        var req = await LoadOwnedRequestAsync(id);
+        if (req is null) return NotFound();
+        var perms = await PermsAsync();
+        var canConfidential = perms.Contains("*") || perms.Contains(Permissions.AdmissionInterviewConduct) || perms.Contains(Permissions.AdmissionDecisionMake);
+        if (docKey == "interview-evaluation-form" && !canConfidential)
+        {
+            TempData["Error"] = "مشاهدهٔ فرم ارزیابی مصاحبه (سند داخلی با یادداشت کارشناس) نیازمند مجوز ارزیابی/تصمیم است.";
+            return RedirectToAction(nameof(DecisionWorkspace), new { id });
+        }
+        var year = await db.AcademicYears.IgnoreQueryFilters().AsNoTracking().FirstOrDefaultAsync(y => y.Id == req.AcademicYearId);
+        var applicantName = ((req.ApplicantFirstName ?? "") + " " + (req.ApplicantLastName ?? "")).Trim();
+        var tracking = string.IsNullOrWhiteSpace(req.TrackingCode) ? "—" : req.TrackingCode!;
+        var nowJalali = PersianDateHelper.ToJalaliString(PersianDateHelper.TodayInTimeZone());
+        var infoSection = new ReportSection("مشخصات متقاضی",
+        [
+            $"نام و نام خانوادگی: {applicantName}",
+            $"کد رهگیری: {tracking}",
+            $"سال تحصیلی: {year?.StartJalaliYear.ToString() ?? "—"}",
+            $"پایه درخواستی: {GradeFa(req.DesiredGrade)}",
+            $"نوع درخواست: {AppTypeFa(req.ApplicationType)}",
+            $"تاریخ صدور: {nowJalali}",
+        ]);
+        var header = await BuildDecisionHeaderAsync();
+        byte[]? photo = null;
+        if (!string.IsNullOrWhiteSpace(req.PhotoPath))
+        {
+            try
+            {
+                var s = await fileStorage.OpenReadAsync(req.PhotoPath);
+                if (s is not null) { using (s) { var ms = new MemoryStream(); await s.CopyToAsync(ms); photo = ms.ToArray(); } }
+            }
+            catch { /* تصویر قدیمی یا نامعتبر */ }
+        }
+        var docPrefix = docKey switch { "interview-invite" => "INV", "exam-entry-card" => "EXC", "exam-result" => "RES", "interview-evaluation-form" => "EVA", "assessment-report" => "ASS", "admission-letter" => "ADM", "conditional-admission-letter" => "CND", _ => "DOC" };
+        var style = new ReportDocumentStyle(DocumentNumber: $"{docPrefix}-{req.Id.ToString("N")[..6]}", IssuedAtUtc: DateTime.UtcNow);
+        var qr = $"SY-ADM-{tracking}-{docPrefix}";
+        // دادهٔ مشترک اسناد
+        var sessionsDoc = await db.AdmissionInterviewSessions.IgnoreQueryFilters().AsNoTracking()
+            .Where(s => s.AdmissionRequestId == id && !s.IsDeleted && s.Status != AdmissionInterviewStatus.Cancelled)
+            .OrderByDescending(s => s.ScheduledAtUtc).FirstOrDefaultAsync();
+        var evalDoc = await db.AdmissionInterviewEvaluations.IgnoreQueryFilters().AsNoTracking()
+            .Where(e => e.AdmissionRequestId == id && !e.IsDeleted).OrderByDescending(e => e.FinalizedAtUtc).FirstOrDefaultAsync();
+        var evalUser = evalDoc?.EvaluatorUserId is Guid euv
+            ? await userManager.Users.AsNoTracking().Where(u => u.Id == euv).Select(u => (u.FirstName + " " + u.LastName).Trim()).FirstOrDefaultAsync()
+            : null;
+        var regDoc = await db.AdmissionExamRegistrations.IgnoreQueryFilters().AsNoTracking()
+            .Include(r => r.Scores).Where(r => r.AdmissionRequestId == id && !r.IsDeleted)
+            .OrderByDescending(r => r.CreatedAt).FirstOrDefaultAsync();
+        var examDoc = regDoc is not null
+            ? await db.AdmissionEntranceExams.IgnoreQueryFilters().AsNoTracking().Include(e => e.Subjects).FirstOrDefaultAsync(e => e.Id == regDoc.ExamId)
+            : null;
+        var scoreDoc = await assessment.ComputeAssessmentAsync(req);
+        var polDoc = scoreDoc.PolicyId is Guid pidDoc
+            ? await db.AdmissionAssessmentPolicies.IgnoreQueryFilters().AsNoTracking().FirstOrDefaultAsync(p => p.Id == pidDoc && !p.IsDeleted)
+            : null;
+        var latestDecDoc = await db.AdmissionDecisions.IgnoreQueryFilters().AsNoTracking()
+            .Where(d => d.AdmissionRequestId == id && !d.IsDeleted).OrderByDescending(d => d.DecidedAtUtc).FirstOrDefaultAsync();
+        var condRowsDoc = latestDecDoc is not null && latestDecDoc.DecisionType == AdmissionDecisionType.ConditionalAdmit
+            ? await db.AdmissionDecisionConditions.IgnoreQueryFilters().AsNoTracking()
+                .Where(c => c.AdmissionDecisionId == latestDecDoc.Id && !c.IsDeleted).OrderBy(c => c.IsRequired).ThenBy(c => c.DeadlineUtc).ToListAsync()
+            : new List<AdmissionDecisionCondition>();
+        var input = docKey switch
+        {
+            "interview-invite" => InviteDoc(),
+            "exam-entry-card" => EntryCardDoc(),
+            "exam-result" => ExamResultDoc(),
+            "interview-evaluation-form" => EvalFormDoc(),
+            "assessment-report" => AssessmentReportDoc(),
+            "admission-letter" => AdmissionLetterDoc(),
+            "conditional-admission-letter" => ConditionalLetterDoc(),
+            _ => null,
+        };
+        if (input is null) return NotFound();
+        return File(pdfReportService.Generate(input), "application/pdf", $"{docPrefix}-{tracking}.pdf");
+        PersianReportInput InviteDoc() => new(
+            header, "دعوت‌نامه مصاحبه", $"متقاضی: {applicantName} — کد رهگیری {tracking}", style,
+            [
+                sessionsDoc is not null
+                    ? new ReportSection("زمان و محل مصاحبه",
+                    [
+                        $"نوع مصاحبه: {AdmissionAssessmentRules.ToFa(sessionsDoc.InterviewType)}",
+                        $"زمان: {(sessionsDoc.ScheduledAtUtc is DateTime sdt ? PersianDateHelper.ToJalaliDateTimeString(PersianDateHelper.UtcToLocal(sdt)) : "—")}",
+                        $"نحوه برگزاری: {AdmissionAssessmentRules.ToFa(sessionsDoc.Mode)}",
+                        $"محل برگزاری: {sessionsDoc.LocationFa ?? "—"}",
+                        $"لینک جلسه آنلاین: {sessionsDoc.OnlineMeetingLink ?? "—"}",
+                        $"توضیحات قابل ارائه: {sessionsDoc.FamilyNotesFa ?? "—"}",
+                    ])
+                    : new ReportSection("مصاحبه", ["هنوز مصاحبه‌ای برای این متقاضی برنامه‌ریزی نشده است."]),
+                new ReportSection("مدارک همراه", ["اصل کارنامه و مدارک هویتی متقاضی را همراه داشته باشید.", "لطفاً ۱۵ دقیقه قبل از شروع مصاحبه حضور برسید."]),
+                infoSection,
+            ],
+            null, qr, "امضای مجری پذیرش و مهر مدرسه", null, photo);
+
+        PersianReportInput EntryCardDoc() => new(
+            header, "کارت ورود به جلسه آزمون", examDoc?.TitleFa ?? "آزمون ورودی", style,
+            [
+                examDoc is not null
+                    ? new ReportSection("مشخصات آزمون",
+                    [
+                        $"عنوان آزمون: {examDoc.TitleFa}",
+                        $"تاریخ و ساعت: {(examDoc.ExamAtUtc is DateTime eat ? PersianDateHelper.ToJalaliDateTimeString(PersianDateHelper.UtcToLocal(eat)) : "—")}",
+                        $"مدت آزمون: {examDoc.DurationMinutes} دقیقه",
+                        $"محل برگزاری: {examDoc.LocationFa ?? "—"}",
+                        $"شماره داوطلبی: {regDoc?.ExamNumber ?? "—"}",
+                        $"وضعیت حضور: {AdmissionAssessmentRules.ToFa(regDoc?.AttendanceStatus ?? AdmissionExamAttendance.NotMarked)}",
+                    ])
+                    : new ReportSection("آزمون", ["ثبت‌نامی در آزمون ورودی برای این متقاضی وجود ندارد."]),
+                examDoc is not null
+                    ? new ReportSection("دروس آزمون", examDoc.Subjects.Where(s => !s.IsDeleted).OrderBy(s => s.OrderNo).Select(s => $"{s.TitleFa} — حداکثر نمره {s.MaxScore:0.##} — ضریب {s.Coefficient:0.##}").ToList())
+                    : new ReportSection("دروس", []),
+                new ReportSection("ضوابط", ["همراه‌داشتن این کارت و مدرک هویتی الزامی است.", "ورود به جلسه بیش از ۱۵ دقیقه پس از شروع آزمون ممنوع است."]),
+                infoSection,
+            ],
+            null, qr, "امضای مجری پذیرش و مهر مدرسه", null, photo);
+
+        PersianReportInput ExamResultDoc()
+        {
+            var rows = new List<string[]>();
+            if (examDoc is not null && regDoc is not null)
+                foreach (var s in examDoc.Subjects.Where(s => !s.IsDeleted).OrderBy(s => s.OrderNo))
+                {
+                    var sc = regDoc.Scores.FirstOrDefault(x => !x.IsDeleted && x.SubjectId == s.Id);
+                    rows.Add([
+                        s.TitleFa,
+                        sc?.Score is decimal rv ? rv.ToString("0.##") : "ثبت‌نشده",
+                        s.MaxScore.ToString("0.##"),
+                        s.Coefficient.ToString("0.##"),
+                        s.MinPassScore is decimal mp ? (sc?.Score is decimal pv ? (pv >= mp ? "فوق حد" : "زیر حد") : "—") : "—",
+                    ]);
+                }
+            return new(
+                header, "گزارش نتیجه آزمون", examDoc?.TitleFa ?? "آزمون ورودی", style,
+                [
+                    new ReportSection("نتیجه آزمون",
+                    [
+                        $"شماره داوطلبی: {regDoc?.ExamNumber ?? "—"}",
+                        $"وضعیت: {(examDoc?.Status == AdmissionExamStatus.Finalized ? "نتایج نهایی شده" : AdmissionAssessmentRules.ToFa(examDoc?.Status ?? AdmissionExamStatus.Draft))}",
+                        $"امتیاز وزنی آزمون: {ExamPercentOf(examDoc, regDoc)}",
+                    ]),
+                    infoSection,
+                ],
+                rows.Count > 0 ? new ReportTable(["درس", "نمره", "حداکثر نمره", "ضریب", "وضعیت حد قبولی"], rows) : null,
+                qr, "امضای مجری پذیرش و مهر مدرسه", ["این گزارش جهت اطلاع خانواده صادر شده و مبنای نهایی تصمیم پذیرش است."], photo);
+        }
+
+        PersianReportInput EvalFormDoc() => new(
+            header, "فرم ارزیابی مصاحبه", evalDoc is not null ? $"ارزیاب: {evalUser ?? "—"}" : null, style,
+            [
+                evalDoc is not null
+                    ? new ReportSection("خلاصه ارزیابی",
+                    [
+                        $"وضعیت ارزیابی: {AdmissionAssessmentRules.ToFa(evalDoc.Status)}",
+                        $"پیشنهاد ارزیاب: {(evalDoc.Recommendation is AssessmentRecommendation recE ? AdmissionAssessmentRules.ToFa(recE) : "—")}",
+                        $"نقاط قوت: {evalDoc.StrengthsFa ?? "—"}",
+                        $"نیازهای آموزشی: {evalDoc.EducationalNeedsFa ?? "—"}",
+                    ])
+                    : new ReportSection("ارزیابی", ["ارزیابی مصاحبه‌ای برای این متقاضی ثبت نشده است."]),
+                new ReportSection("یادداشت کارشناس (محرمانه — فقط نسخهٔ داخلی)", [evalDoc?.ExpertNotesFa is string en && en.Length > 0 ? en : "—"]),
+                infoSection,
+            ],
+            null, qr, "امضای ارزیاب و مهر مدرسه", ["سند داخلی — شامل یادداشت محرمانه کارشناس؛ ارائه به خانواده ممنوع."], photo);
+        PersianReportInput AssessmentReportDoc()
+        {
+            var rows = scoreDoc.Stages.Select(s => new string[]
+            {
+                s.TitleFa,
+                s.StatusFa,
+                s.HasResult || s.IsExempt ? s.NormalizedPercent.ToString("0.##") + "٪" : "—",
+                s.Weight.ToString("0.##") + "٪",
+                s.HasResult ? (s.NormalizedPercent * s.Weight / 100m).ToString("0.##") : "—",
+            }).ToList();
+            var ivPct = scoreDoc.Stages.FirstOrDefault(s => IsInterviewStage(s.StageType) && s.HasResult);
+            return new(
+                header, "گزارش جامع ارزیابی متقاضی", polDoc?.TitleFa ?? "بدون سیاست ارزیابی", style,
+                [
+                    new ReportSection("جمع‌بندی امتیاز",
+                    [
+                        $"سیاست ارزیابی: {polDoc?.TitleFa ?? "ندارد — فرایند ساده پذیرش"}",
+                        $"امتیاز وزنی نهایی: {(scoreDoc.HasPolicy && scoreDoc.IsComplete ? scoreDoc.TotalPercent.ToString("0.##") + "٪" : "ارزیابی ناقص — نتیجهٔ قطعی نیست")}",
+                        $"حداقل امتیاز قبولی سیاست: {(polDoc?.MinFinalScore is decimal mfs ? mfs.ToString("0.##") : "تعیین‌نشده")}",
+                        $"احراز حداقل‌ها: {(scoreDoc.MinPassOk ? "بله" : "خیر")}",
+                        $"مراحل باقی‌مانده: {(scoreDoc.MissingRequiredFa.Count > 0 ? string.Join("، ", scoreDoc.MissingRequiredFa) : "هیچ")}",
+                        $"توضیح موتور امتیازدهی: {scoreDoc.SummaryFa}",
+                    ]),
+                    new ReportSection("مصاحبه و آزمون",
+                    [
+                        $"امتیاز مصاحبه: {(ivPct is not null ? ivPct.NormalizedPercent.ToString("0.##") + "٪" : "—")}",
+                        $"امتیاز آزمون ورودی: {ExamPercentOf(examDoc, regDoc)}",
+                    ]),
+                    infoSection,
+                ],
+                rows.Count > 0 ? new ReportTable(["مرحله", "وضعیت", "امتیاز نرمال‌شده", "وزن", "سهم در نتیجهٔ نهایی"], rows) : null,
+                qr, "امضای مجری پذیرش و مهر مدرسه", ["سند داخلی — فقط برای استفاده مدرسه."], photo);
+        }
+
+        PersianReportInput AdmissionLetterDoc() => new(
+            header, "اعلام پذیرش", $"متقاضی: {applicantName}", style,
+            [
+                new ReportSection("تصمیم پذیرش",
+                new List<string>
+                {
+                    $"نتیجه: پذیرش دانش‌آموز در {GradeFa(req.DesiredGrade)} برای سال تحصیلی {year?.StartJalaliYear.ToString() ?? "—"}.",
+                    $"امتیاز نهایی ارزیابی: {(scoreDoc.HasPolicy && scoreDoc.IsComplete ? scoreDoc.TotalPercent.ToString("0.##") + "٪" : "—")}",
+                    "اقدام بعدی: تکمیل ثبت‌نام نهایی از طریق مدرسه (ارائه اصل مدارک و تعیین کلاس).",
+                    string.IsNullOrWhiteSpace(latestDecDoc?.FamilyNotesFa) ? "" : $"توضیحات: {latestDecDoc!.FamilyNotesFa}",
+                }.Where(x => x.Length > 0).ToList()),
+                infoSection,
+            ],
+            null, qr, "امضای مدیر مدرسه و مهر", null, photo);
+
+        PersianReportInput ConditionalLetterDoc() => new(
+            header, "اعلام پذیرش مشروط", $"متقاضی: {applicantName}", style,
+            [
+                new ReportSection("تصمیم پذیرش مشروط",
+                new List<string>
+                {
+                    $"نتیجه: پذیرش مشروط دانش‌آموز در {GradeFa(req.DesiredGrade)} برای سال تحصیلی {year?.StartJalaliYear.ToString() ?? "—"}.",
+                    "تحقق شروط زیر پیش از ثبت‌نام نهایی الزامی است.",
+                    "انقضای هر شرط موجب رد خودکار متقاضی نمی‌شود؛ پیگیری با مسئول پذیرش است.",
+                    string.IsNullOrWhiteSpace(latestDecDoc?.FamilyNotesFa) ? "" : $"توضیحات: {latestDecDoc!.FamilyNotesFa}",
+                }.Where(x => x.Length > 0).ToList()),
+                infoSection,
+            ],
+            condRowsDoc.Count > 0
+                ? new ReportTable(["شرط", "توضیح", "مهلت", "الزامی/اختیاری"],
+                    condRowsDoc.Select(c => new string[]
+                    {
+                        c.TitleFa,
+                        c.DescriptionFa ?? "—",
+                        c.DeadlineUtc is DateTime cdl ? PersianDateHelper.ToJalaliString(PersianDateHelper.UtcToLocal(cdl)) : "بدون مهلت",
+                        c.IsRequired ? "الزامی" : "اختیاری",
+                    }).ToList())
+                : null,
+            qr, "امضای مدیر مدرسه و مهر", ["این سند صرفاً جهت اطلاع خانواده صادر شده است."], photo);
+    }
+
+    private async Task<ReportSchoolHeader> BuildDecisionHeaderAsync()
+    {
+        var school = await db.Schools.IgnoreQueryFilters().AsNoTracking().FirstOrDefaultAsync(s => s.SchoolId == SchoolId);
+        byte[]? logo = null;
+        if (!string.IsNullOrWhiteSpace(school?.LogoPath))
+        {
+            try
+            {
+                var s = await fileStorage.OpenReadAsync(school.LogoPath);
+                if (s is not null) { using (s) { var ms = new MemoryStream(); await s.CopyToAsync(ms); logo = ms.ToArray(); } }
+            }
+            catch { /* لوگوی قدیمی/نامعتبر */ }
+        }
+        return new ReportSchoolHeader(
+            school?.DisplayName ?? school?.Name ?? "مدرسه‌یار",
+            school?.SchoolCode ?? school?.ShortName,
+            school?.Address, school?.Phone, school?.Email, school?.Website, logo);
+    }
+
+    private static string ExamPercentOf(AdmissionEntranceExam? ex, AdmissionExamRegistration? reg)
+    {
+        if (ex is null || reg is null) return "—";
+        decimal wSum = 0m, total = 0m; bool missing = false;
+        foreach (var s in ex.Subjects.Where(s => !s.IsDeleted))
+        {
+            var sc = reg.Scores.FirstOrDefault(x => !x.IsDeleted && x.SubjectId == s.Id);
+            if (s.IsRequired && sc?.Score is not decimal) missing = true;
+            if (sc?.Score is decimal raw && s.Coefficient > 0) { total += AdmissionAssessmentRules.NormalizePercent(raw, s.MaxScore) * s.Coefficient; wSum += s.Coefficient; }
+        }
+        if (missing) return "ناقص (نمرهٔ درس الزامی ثبت نشده)";
+        return wSum > 0m ? Math.Round(total / wSum, 1).ToString("0.##") + "٪" : "—";
     }
 }

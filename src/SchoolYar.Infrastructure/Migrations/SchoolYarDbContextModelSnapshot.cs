@@ -289,6 +289,9 @@ namespace SchoolYar.Infrastructure.Migrations
                     b.Property<Guid>("AcademicYearId")
                         .HasColumnType("uniqueidentifier");
 
+                    b.Property<bool>("AllowMinScoreWaiver")
+                        .HasColumnType("bit");
+
                     b.Property<int?>("ApplicationType")
                         .HasColumnType("int");
 
@@ -479,7 +482,14 @@ namespace SchoolYar.Infrastructure.Migrations
                     b.Property<Guid?>("DeletedBy")
                         .HasColumnType("uniqueidentifier");
 
+                    b.Property<string>("FamilyNotesFa")
+                        .HasMaxLength(1000)
+                        .HasColumnType("nvarchar(1000)");
+
                     b.Property<bool>("IsDeleted")
+                        .HasColumnType("bit");
+
+                    b.Property<bool>("MinScoreWaived")
                         .HasColumnType("bit");
 
                     b.Property<string>("NotesFa")
@@ -509,6 +519,93 @@ namespace SchoolYar.Infrastructure.Migrations
                     b.HasIndex("AdmissionRequestId");
 
                     b.ToTable("AdmissionDecisions", (string)null);
+                });
+
+            modelBuilder.Entity("SchoolYar.Domain.Entities.AdmissionDecisionCondition", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("AdmissionDecisionId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("AdmissionRequestId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<Guid?>("CreatedBy")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTime?>("DeadlineUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<DateTime?>("DeletedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<Guid?>("DeletedBy")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("DescriptionFa")
+                        .HasMaxLength(1000)
+                        .HasColumnType("nvarchar(1000)");
+
+                    b.Property<DateTime?>("FulfilledAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<Guid?>("FulfilledByUserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<bool>("IsDeleted")
+                        .HasColumnType("bit");
+
+                    b.Property<bool>("IsRequired")
+                        .HasColumnType("bit");
+
+                    b.Property<Guid?>("ResponsibleUserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
+
+                    b.Property<Guid>("SchoolId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<int>("Status")
+                        .HasColumnType("int");
+
+                    b.Property<string>("TitleFa")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<Guid?>("UpdatedBy")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("VerificationNotesFa")
+                        .HasMaxLength(1000)
+                        .HasColumnType("nvarchar(1000)");
+
+                    b.Property<DateTime?>("VerifiedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<Guid?>("VerifiedByUserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("AdmissionDecisionId");
+
+                    b.HasIndex("AdmissionRequestId");
+
+                    b.ToTable("AdmissionDecisionConditions", (string)null);
                 });
 
             modelBuilder.Entity("SchoolYar.Domain.Entities.AdmissionEntranceExam", b =>
@@ -5362,6 +5459,25 @@ namespace SchoolYar.Infrastructure.Migrations
                         .HasForeignKey("AdmissionRequestId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
+
+                    b.Navigation("AdmissionRequest");
+                });
+
+            modelBuilder.Entity("SchoolYar.Domain.Entities.AdmissionDecisionCondition", b =>
+                {
+                    b.HasOne("SchoolYar.Domain.Entities.AdmissionDecision", "AdmissionDecision")
+                        .WithMany()
+                        .HasForeignKey("AdmissionDecisionId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("SchoolYar.Domain.Entities.AdmissionRequest", "AdmissionRequest")
+                        .WithMany()
+                        .HasForeignKey("AdmissionRequestId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("AdmissionDecision");
 
                     b.Navigation("AdmissionRequest");
                 });

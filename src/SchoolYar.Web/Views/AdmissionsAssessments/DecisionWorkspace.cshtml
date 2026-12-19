@@ -1,0 +1,362 @@
+@model DecisionWorkspaceViewModel
+@{
+    ViewData["Title"] = "تصمیم‌گیری پذیرش";
+}
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+    <div class="d-flex align-items-center gap-3">
+        @if (Model.PhotoUrl is not null) { <img src="@Model.PhotoUrl" alt="" class="rounded-circle" style="width:64px;height:64px;object-fit:cover;" /> }
+        else { <span class="d-inline-flex align-items-center justify-content-center rounded-circle text-white" style="width:64px;height:64px;background:#10213D;font-size:1.2rem">@Model.Initials</span> }
+        <div>
+            <h5 class="mb-1 fw-bold">@Model.ApplicantName</h5>
+            <div class="text-muted small">کد رهگیری: <span class="bdi-ltr">@Model.TrackingCode</span> — @Model.GradeFa — سال @Model.YearTitleFa — @Model.ApplicationTypeFa</div>
+            <span class="status-badge @Model.StatusClass">@Model.StatusFa</span>
+            @if (Model.CurrentDecision is not null)
+            {
+                <span class="status-badge @Model.CurrentDecision.TypeClass">تصمیم فعلی: @Model.CurrentDecision.TypeFa</span>
+            }
+        </div>
+    </div>
+    <div class="d-flex gap-2 flex-wrap">
+        <a asp-action="Decisions" class="btn btn-sm btn-outline-secondary"><i class="bi bi-arrow-right"></i> مرکز تصمیم‌گیری</a>
+        <a href="@Url.Action("Details", "Admissions", new { id = Model.RequestId })" class="btn btn-sm btn-outline-secondary"><i class="bi bi-person-vcard"></i> پروندهٔ متقاضی</a>
+    </div>
+</div>
+@if (!string.IsNullOrWhiteSpace(Model.Error)) { <div class="alert alert-danger py-2 small">@Model.Error</div> }
+@if (!string.IsNullOrWhiteSpace(Model.Success)) { <div class="alert alert-success py-2 small">@Model.Success</div> }
+<div class="row g-3">
+    <div class="col-md-4">
+        <div class="card-sy p-3 h-100">
+            <h6 class="section-title"><i class="bi bi-file-earmark-check"></i> A. وضعیت مدارک</h6>
+            <ul class="list-unstyled small mb-2">
+                <li>مدارک الزامی: <strong>@Model.DocRequiredCount</strong></li>
+                <li class="text-success">تأییدشده: <strong>@Model.DocApprovedCount</strong></li>
+                <li class="text-warning">ناقص: <strong>@Model.DocIncompleteCount</strong></li>
+                <li class="text-danger">ردشده: <strong>@Model.DocRejectedCount</strong></li>
+            </ul>
+            <a href="@Model.DocumentsUrl" class="btn btn-sm btn-outline-primary"><i class="bi bi-search"></i> بررسی مدارک</a>
+        </div>
+    </div>
+    <div class="col-md-8">
+        <div class="card-sy p-3 h-100" id="interviews">
+            <h6 class="section-title"><i class="bi bi-mic"></i> B. نتایج مصاحبه</h6>
+            @if (Model.Interviews.Count == 0) { <p class="text-muted small mb-0">مصاحبه‌ای ثبت نشده است.</p> }
+            else
+            {
+                <div class="table-responsive">
+                    <table class="table-sy small align-middle">
+                        <thead><tr><th>نوع</th><th>ارزیاب</th><th>زمان</th><th>وضعیت</th><th>امتیاز</th><th>پیشنهاد</th><th>توضیحات مجاز</th><th></th></tr></thead>
+                        <tbody>
+                        @foreach (var iv in Model.Interviews)
+                        {
+                            <tr>
+                                <td>@iv.TypeFa</td>
+                                <td>@iv.InterviewerFa</td>
+                                <td class="bdi-ltr">@iv.ScheduledFa</td>
+                                <td>@iv.StatusFa</td>
+                                <td class="bdi-ltr fw-semibold">@iv.ScoreFa</td>
+                                <td>@iv.RecommendationFa</td>
+                                <td class="small">@(iv.FamilyNotesFa ?? "—")</td>
+                                <td>@if (iv.HasEvaluation) { <a asp-action="Evaluate" asp-route-sessionId="@iv.SessionId" class="btn btn-sm btn-outline-secondary" title="مشاهده جزئیات"><i class="bi bi-eye"></i></a> }</td>
+                            </tr>
+                        }
+                        </tbody>
+                    </table>
+                </div>
+            }
+        </div>
+    </div>
+</div>
+<div class="card-sy p-3 mt-3" id="exams">
+    <h6 class="section-title"><i class="bi bi-pencil-square"></i> C. نتایج آزمون</h6>
+    @if (Model.Exams.Count == 0) { <p class="text-muted small mb-0">در آزمون ورودی ثبت‌نام نشده است.</p> }
+    else
+    {
+        foreach (var ex in Model.Exams)
+        {
+            <div class="mb-3">
+                <div class="d-flex flex-wrap gap-2 align-items-center mb-1">
+                    <strong>@ex.ExamTitleFa</strong>
+                    <span class="text-muted small bdi-ltr">@ex.ExamDateFa</span>
+                    <span class="text-muted small">شماره داوطلبی: @ex.ExamNumber</span>
+                    <span class="status-badge status-muted">@ex.AttendanceFa</span>
+                    <span class="status-badge @(ex.FinalizedFa == "نتایج نهایی شده" ? "status-active" : "status-warning")">@ex.FinalizedFa</span>
+                    <span class="badge bg-light text-dark border bdi-ltr">امتیاز آزمون: @ex.ExamPercentFa</span>
+                </div>
+                <table class="table-sy small">
+                    <thead><tr><th>درس</th><th>نمره</th><th>حداکثر</th><th>ضریب</th><th>حد قبولی</th></tr></thead>
+                    <tbody>
+                    @foreach (var sub in ex.Subjects)
+                    {
+                        <tr><td>@sub.TitleFa</td><td class="bdi-ltr">@sub.ScoreFa</td><td class="bdi-ltr">@sub.MaxScoreFa</td><td class="bdi-ltr">@sub.CoefficientFa</td><td>@sub.PassFa</td></tr>
+                    }
+                    </tbody>
+                </table>
+            </div>
+        }
+    }
+</div>
+<div class="card-sy p-3 mt-3" id="assessment">
+    <h6 class="section-title"><i class="bi bi-clipboard2-data"></i> D. جمع‌بندی ارزیابی — @Model.PolicyTitleFa</h6>
+    @if (!Model.HasPolicy)
+    {
+        <p class="text-muted small mb-0">سیاست ارزیابی تعریف نشده است؛ فرایند سادهٔ پذیرش اعمال می‌شود.</p>
+    }
+    else
+    {
+        <div class="table-responsive">
+            <table class="table-sy small align-middle">
+                <thead><tr><th>مرحله</th><th>وضعیت</th><th>امتیاز نرمال‌شده</th><th>وزن</th><th>سهم در نتیجهٔ نهایی</th></tr></thead>
+                <tbody>
+                @foreach (var st in Model.Stages)
+                {
+                    <tr>
+                        <td>@st.TitleFa @(st.IsRequired ? "(الزامی)" : "(اختیاری)")</td>
+                        <td><span class="status-badge @st.StatusClass">@st.StatusFa</span></td>
+                        <td class="bdi-ltr">@st.NormalizedFa</td>
+                        <td class="bdi-ltr">@st.WeightFa</td>
+                        <td class="bdi-ltr fw-semibold">@st.ContributionFa</td>
+                    </tr>
+                }
+                </tbody>
+            </table>
+        </div>
+        <div class="d-flex flex-wrap gap-3 mt-2 align-items-center">
+            <span>امتیاز وزنی نهایی: <strong class="bdi-ltr fs-5">@(Model.IsComplete ? Model.TotalPercent.ToString("0.##") + "٪" : "ارزیابی ناقص")</strong></span>
+            @if (Model.PolicyMinFinalScore is decimal mfs) { <span class="text-muted small">حداقل قبولی سیاست: <span class="bdi-ltr">@mfs</span></span> }
+            <span class="status-badge @(Model.MinPassOk ? "status-active" : "status-danger")">@(Model.MinPassOk ? "احراز حداقل‌ها: بله" : "زیر حد قبولی")</span>
+            @if (Model.MissingRequiredFa.Count > 0) { <span class="text-danger small">باقی‌مانده: @string.Join("، ", Model.MissingRequiredFa)</span> }
+        </div>
+        <div class="form-text">@Model.SummaryFa</div>
+    }
+</div>
+<div class="card-sy p-3 mt-3">
+    <h6 class="section-title"><i class="bi bi-lightbulb"></i> جمع‌بندی وضعیت متقاضی</h6>
+    @if (Model.NeedsReconsiderWarning)
+    {
+        <div class="alert alert-warning py-2 small mb-2"><i class="bi bi-arrow-repeat"></i> نتایج ارزیابی یا سیاست پس از آخرین تصمیم تغییر کرده‌اند؛ بررسی مجدد تصمیم توصیه می‌شود.</div>
+    }
+    <ul class="small mb-0">
+        @foreach (var msg in Model.DecisionSupportFa) { <li>@msg</li> }
+    </ul>
+</div>
+<div class="card-sy p-3 mt-3" id="capacity">
+    <h6 class="section-title"><i class="bi bi-door-open"></i> E. وضعیت ظرفیت</h6>
+    <div class="row g-2 small">
+        <div class="col-md-3"><span class="status-badge @Model.CapacityClass">@Model.CapacityFa</span></div>
+        <div class="col-md-3">رزرو: @Model.ReservationFa</div>
+        <div class="col-md-3">لیست انتظار: @Model.WaitlistFa</div>
+        <div class="col-md-3">کلاس‌های قابل تخصیص: @Model.AssignableFa</div>
+    </div>
+</div>
+<div class="card-sy p-3 mt-3" id="checklist">
+    <h6 class="section-title"><i class="bi bi-list-check"></i> F. چک‌لیست آمادگی</h6>
+    <div class="d-flex gap-2 mb-2 flex-wrap">
+        <span class="status-badge @(Model.ReadyToDecide ? "status-active" : "status-warning")">@(Model.ReadyToDecide ? "آماده تصمیم‌گیری" : "ارزیابی برای تصمیم کامل نیست")</span>
+        <span class="status-badge @(Model.ReadyToEnroll ? "status-active" : "status-danger")">@(Model.ReadyToEnroll ? "آماده ثبت‌نام نهایی" : "ثبت‌نام نهایی مانع دارد")</span>
+    </div>
+    <div class="table-responsive">
+        <table class="table-sy small align-middle">
+            <thead><tr><th>الزام</th><th>وضعیت</th><th>توضیح</th><th>رفع</th></tr></thead>
+            <tbody>
+            @foreach (var ck in Model.Checklist)
+            {
+                <tr>
+                    <td>@ck.Name</td>
+                    <td><span class="status-badge @ck.StateClass">@ck.StateFa</span></td>
+                    <td class="small">@(ck.Reason ?? "—")</td>
+                    <td>@if (ck.FixUrl is not null) { <a href="@ck.FixUrl" class="btn btn-sm btn-outline-secondary">رفع/بررسی</a> }</td>
+                </tr>
+            }
+            </tbody>
+        </table>
+    </div>
+</div>
+@if (Model.CanDecide)
+{
+    <div class="card-sy p-3 mt-3" id="decision-form">
+        <h6 class="section-title"><i class="bi bi-check2-circle"></i> ثبت تصمیم پذیرش</h6>
+        <form method="post" asp-action="RecordDecision" asp-route-id="@Model.RequestId">
+            @Html.AntiForgeryToken()
+            <div class="row g-2">
+                <div class="col-md-3">
+                    <label class="form-label small mb-1">نوع تصمیم</label>
+                    <select name="decisionType" id="decisionType" class="form-select form-select-sm" onchange="onDecisionTypeChange()">
+                        <option value="Admit">پذیرش</option>
+                        <option value="ConditionalAdmit">پذیرش مشروط</option>
+                        <option value="NeedsReview">نیازمند بررسی مجدد</option>
+                        <option value="Waitlist">انتقال به لیست انتظار</option>
+                        <option value="Reject">عدم پذیرش</option>
+                    </select>
+                </div>
+                <div class="col-md-9">
+                    <label class="form-label small mb-1">دلیل تصمیم <span class="text-muted">(برای مشروط/رد/بررسی مجدد/تغییر تصمیم/عدول الزامی است)</span></label>
+                    <input type="text" name="reasonFa" class="form-control form-control-sm" maxlength="1000" />
+                </div>
+                <div class="col-md-6">
+                    <label class="form-label small mb-1">توضیحات داخلی</label>
+                    <textarea name="notesFa" rows="2" class="form-control form-control-sm" maxlength="1000"></textarea>
+                </div>
+                <div class="col-md-6">
+                    <label class="form-label small mb-1">توضیحات قابل ارائه به خانواده</label>
+                    <textarea name="familyNotesFa" rows="2" class="form-control form-control-sm" maxlength="1000"></textarea>
+                </div>
+                @if (Model.CanWaive && Model.PolicyAllowWaiver)
+                {
+                    <div class="col-12">
+                        <div class="form-check">
+                            <input class="form-check-input" type="checkbox" name="waiveMinScore" value="true" id="waiveChk" />
+                            <label class="form-check-label small" for="waiveChk">عدول مجاز از حداقل‌های سیاست (نیازمند دلیل — در Audit ثبت می‌شود)</label>
+                        </div>
+                    </div>
+                }
+                <div class="col-12" id="conditionsBox" style="display:none">
+                    <div class="d-flex justify-content-between align-items-center mb-1">
+                        <strong class="small">شروط پذیرش مشروط</strong>
+                        <button type="button" class="btn btn-sm btn-outline-primary" onclick="addCondition()"><i class="bi bi-plus-lg"></i> افزودن شرط</button>
+                    </div>
+                    <div id="conditionsList"></div>
+                    <div class="form-text">حداقل یک شرط برای پذیرش مشروط ثبت کنید. شرط الزامیِ تأییدنشده مانع ثبت‌نام نهایی است.</div>
+                </div>
+                <div class="col-12 mt-2">
+                    <button type="submit" class="btn btn-primary btn-sm" onclick="return validateDecision()"><i class="bi bi-check-lg"></i> ثبت تصمیم</button>
+                    <span class="text-muted small ms-2">تصمیم هرگز مستقیماً باعث ایجاد پروندهٔ دانش‌آموز نمی‌شود؛ ثبت‌نام قطعی فقط از طریق ثبت‌نام نهایی انجام می‌شود.</span>
+                </div>
+            </div>
+        </form>
+    </div>
+}
+@if (Model.Conditions.Count > 0)
+{
+    <div class="card-sy p-3 mt-3" id="conditions">
+        <h6 class="section-title"><i class="bi bi-list-ol"></i> مدیریت شروط پذیرش مشروط</h6>
+        <div class="table-responsive">
+            <table class="table-sy small align-middle">
+                <thead><tr><th>شرط</th><th>مهلت</th><th>مسئول پیگیری</th><th>وضعیت</th><th>انجام/تأیید</th><th>عملیات</th></tr></thead>
+                <tbody>
+                @foreach (var cd in Model.Conditions)
+                {
+                    <tr>
+                        <td>
+                            @cd.TitleFa @(cd.IsRequired ? "(الزامی)" : "(اختیاری)")
+                            @if (cd.IsOverdue) { <span class="badge bg-danger">سررسید</span> }
+                            <div class="text-muted" style="font-size:.72rem">@(cd.DescriptionFa ?? "")</div>
+                        </td>
+                        <td class="bdi-ltr small">@cd.DeadlineFa</td>
+                        <td class="small">@cd.ResponsibleFa</td>
+                        <td><span class="status-badge @cd.StatusClass">@cd.StatusFa</span></td>
+                        <td class="small bdi-ltr">@cd.FulfilledFa / @cd.VerifiedFa @if (cd.VerifierFa != "—") { <span class="text-muted">(@cd.VerifierFa)</span> }@(string.IsNullOrWhiteSpace(cd.NotesFa) ? "" : " — " + cd.NotesFa)</td>
+                        <td style="min-width:260px">
+                            <form method="post" asp-action="UpdateDecisionCondition" asp-route-id="@Model.RequestId" asp-route-condId="@cd.Id" class="d-flex gap-1" onsubmit="return condSubmit(this)">
+                                @Html.AntiForgeryToken()
+                                <select name="status" class="form-select form-select-sm" style="max-width:110px">
+                                    <option value="Fulfilled">انجام‌شده</option>
+                                    <option value="Verified">تأییدشده</option>
+                                    <option value="Rejected">ردشده</option>
+                                    <option value="Expired">منقضی</option>
+                                    <option value="Cancelled">لغوشده</option>
+                                </select>
+                                <input type="text" name="notesFa" class="form-control form-control-sm" placeholder="دلیل/توضیح (رد/لغو: الزامی)" style="max-width:170px" />
+                                <button type="submit" class="btn btn-sm btn-outline-primary" title="ثبت"><i class="bi bi-check-lg"></i></button>
+                            </form>
+                        </td>
+                    </tr>
+                }
+                </tbody>
+            </table>
+        </div>
+        <div class="form-text mt-1">انقضای شرط موجب حذف یا رد خودکار متقاضی نمی‌شود؛ فقط وضعیت آن «منقضی‌شده» ثبت می‌شود.</div>
+    </div>
+}
+<div class="card-sy p-3 mt-3" id="history">
+    <h6 class="section-title"><i class="bi bi-clock-history"></i> تاریخچهٔ تصمیمات</h6>
+    @if (Model.History.Count == 0) { <p class="text-muted small mb-0">تصمیمی ثبت نشده است.</p> }
+    else
+    {
+        <div class="table-responsive">
+            <table class="table-sy small align-middle">
+                <thead><tr><th>تصمیم</th><th>تاریخ</th><th>تصمیم‌گیرنده</th><th>دلیل (داخلی)</th><th>قابل ارائه به خانواده</th><th>اسنپ‌شات امتیاز هنگام تصمیم</th></tr></thead>
+                <tbody>
+                @foreach (var h in Model.History)
+                {
+                    <tr>
+                        <td><span class="status-badge @h.TypeClass">@h.TypeFa</span> @if (h.IsLatest) { <span class="badge bg-light text-dark border">فعلی</span> } @if (h.MinScoreWaived) { <span class="badge bg-warning text-dark">عدول از حداقل‌ها</span> }</td>
+                        <td class="bdi-ltr">@h.DecidedAtFa</td>
+                        <td>@h.DecidedByFa</td>
+                        <td class="small">@(h.ReasonFa ?? "—")</td>
+                        <td class="small">@(h.FamilyNotesFa ?? "—")</td>
+                        <td class="small text-muted">@(h.SnapshotFa ?? "—")</td>
+                    </tr>
+                }
+                </tbody>
+            </table>
+        </div>
+        <div class="form-text mt-1">تغییر تصمیم، سابقهٔ قبلی را حذف نمی‌کند و اسنپ‌شات امتیاز هنگام هر تصمیم بازنویسی نمی‌شود.</div>
+    }
+</div>
+<div class="card-sy p-3 mt-3" id="documents">
+    <h6 class="section-title"><i class="bi bi-file-earmark-pdf"></i> اسناد رسمی</h6>
+    <div class="row g-2">
+        @foreach (var doc in Model.Docs)
+        {
+            <div class="col-md-6 col-lg-4">
+                @if (doc.Available)
+                {
+                    <a asp-action="AdmissionDocument" asp-route-id="@Model.RequestId" asp-route-docKey="@doc.Key" class="btn btn-sm btn-outline-primary w-100 text-start">
+                        <i class="bi bi-download"></i> @doc.TitleFa <span class="text-muted d-block" style="font-size:.7rem">@doc.AudienceFa</span>
+                    </a>
+                }
+                else
+                {
+                    <button type="button" class="btn btn-sm btn-outline-secondary w-100 text-start" disabled title="@doc.UnavailableReason">
+                        <i class="bi bi-lock"></i> @doc.TitleFa <span class="d-block" style="font-size:.7rem">@doc.UnavailableReason</span>
+                    </button>
+                }
+            </div>
+        }
+    </div>
+    <div class="form-text mt-2">اسناد داخلی شامل یادداشت محرمانه کارشناس هستند و در نسخهٔ خانواده ارائه نمی‌شوند.</div>
+</div>
+<script>
+(function () {
+    var respOptions = @Html.Raw(System.Text.Json.JsonSerializer.Serialize(Model.ResponsibleOptions.Select(o => new { v = o.Value, t = o.Text })));
+    var condIdx = 0;
+    window.addCondition = function () {
+        var list = document.getElementById('conditionsList');
+        var div = document.createElement('div');
+        div.className = 'row g-1 mb-1 condition-row';
+        var opts = '<option value="">—</option>';
+        respOptions.forEach(function (o) { opts += '<option value="' + o.v + '">' + o.t + '</option>'; });
+        div.innerHTML = '<div class="col-md-4"><input type="text" name="conditions[' + condIdx + '].Title" class="form-control form-control-sm" placeholder="عنوان شرط *" maxlength="200" /></div>' +
+            '<div class="col-md-3"><input type="text" name="conditions[' + condIdx + '].Description" class="form-control form-control-sm" placeholder="توضیحات" maxlength="1000" /></div>' +
+            '<div class="col-md-2"><input type="date" name="conditions[' + condIdx + '].Deadline" class="form-control form-control-sm" /></div>' +
+            '<div class="col-md-2"><select name="conditions[' + condIdx + '].Responsible" class="form-select form-select-sm">' + opts + '</select></div>' +
+            '<div class="col-md-1 d-flex align-items-center"><div class="form-check mb-0" title="الزامی"><input class="form-check-input" type="checkbox" name="conditions[' + condIdx + '].Required" value="true" checked /></div></div>' +
+            '<div class="col-md-1"><button type="button" class="btn btn-sm btn-outline-danger" onclick="this.closest(\'.condition-row\').remove()">×</button></div>';
+        list.appendChild(div);
+        condIdx++;
+    };
+    window.onDecisionTypeChange = function () {
+        var t = document.getElementById('decisionType').value;
+        document.getElementById('conditionsBox').style.display = t === 'ConditionalAdmit' ? '' : 'none';
+        if (t === 'ConditionalAdmit' && condIdx === 0) addCondition();
+    };
+    window.validateDecision = function () {
+        var t = document.getElementById('decisionType').value;
+        if (t === 'ConditionalAdmit') {
+            var has = false;
+            document.querySelectorAll('#conditionsList input[name$=".Title"]').forEach(function (i) { if (i.value.trim()) has = true; });
+            if (!has) { alert('پذیرش مشروط نیازمند حداقل یک شرط با عنوان است.'); return false; }
+        }
+        return true;
+    };
+    window.condSubmit = function (form) {
+        var st = form.querySelector('select[name="status"]').value;
+        if ((st === 'Rejected' || st === 'Cancelled') && !form.querySelector('input[name="notesFa"]').value.trim()) {
+            alert('ثبت دلیل برای رد یا لغو شرط الزامی است.'); return false;
+        }
+        return true;
+    };
+    var scrollTarget = new URLSearchParams(window.location.search).get('scroll');
+    if (scrollTarget) { var el = document.getElementById(scrollTarget); if (el) el.scrollIntoView({ behavior: 'smooth' }); }
+})();
+</script>

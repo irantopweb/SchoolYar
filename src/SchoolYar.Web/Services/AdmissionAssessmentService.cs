@@ -21,6 +21,12 @@ public sealed record AssessmentScoreResult(
 /// امتیازها نرمال‌سازی می‌شوند؛ ارزیابی انجام‌نشده با صفر یکسان نیست؛ مراحل معاف/اختیاری از وزن خارج می‌شوند؛
 /// در صورت ناقص بودن مرحلهٔ الزامی، نتیجهٔ نهایی قطعی نمایش داده نمی‌شود.
 /// </summary>
+/// <summary>ورودی شرط ساختاریافتهٔ پذیرش مشروط (Phase 7.1.4.4 §6).</summary>
+public sealed record DecisionConditionInput(string TitleFa, string? DescriptionFa, DateTime? DeadlineUtc, Guid? ResponsibleUserId, bool IsRequired);
+
+/// <summary>نتیجهٔ عملیات تصمیم — خطاهای فارسی + تصمیم ثبت‌شده در صورت موفقیت.</summary>
+public sealed record AdmissionDecisionResult(bool Ok, List<string> Errors, AdmissionDecision? Decision, string SummaryFa);
+
 public interface IAdmissionAssessmentService
 {
     Task<AdmissionAssessmentPolicy?> ResolvePolicyAsync(Guid schoolId, Guid yearId, int? grade, AdmissionApplicationType? appType);
@@ -29,7 +35,8 @@ public interface IAdmissionAssessmentService
     Task FinalizeEvaluationAsync(Guid evaluationId, Guid actorUserId);
     Task FinalizeExamAsync(Guid examId, Guid actorUserId);
     Task GrantExemptionAsync(Guid admissionRequestId, Guid policyStageId, string reasonFa, Guid actorUserId);
-    Task<AdmissionDecision?> RecordDecisionAsync(Guid admissionRequestId, AdmissionDecisionType type, string? conditionsFa, string? reasonFa, string? notesFa, Guid actorUserId);
+    Task<AdmissionDecisionResult> RecordDecisionAsync(Guid admissionRequestId, AdmissionDecisionType type, string? reasonFa, string? notesFa, string? familyNotesFa, bool waiveMinScore, List<DecisionConditionInput> conditions, Guid actorUserId);
+    Task<AdmissionDecisionResult> UpdateConditionStatusAsync(Guid admissionRequestId, Guid conditionId, AdmissionConditionStatus status, string? notesFa, Guid actorUserId);
 }
 
 public sealed class AdmissionAssessmentService(SchoolYarDbContext db) : IAdmissionAssessmentService
@@ -131,8 +138,20 @@ public sealed class AdmissionAssessmentService(SchoolYarDbContext db) : IAdmissi
         var decision = await db.AdmissionDecisions.IgnoreQueryFilters().AsNoTracking()
             .Where(d => d.AdmissionRequestId == request.Id && !d.IsDeleted)
             .OrderByDescending(d => d.DecidedAtUtc).FirstOrDefaultAsync();
-        if (decision is not null && decision.DecisionType == AdmissionDecisionType.ConditionalAdmit && decision.ConditionsMetAtUtc is null)
-            errors.Add("پذیرش مشروط است؛ تحقق شروط پذیرش هنوز ثبت نشده است.");
+        if (decision is not null && decision.DecisionType == AdmissionDecisionType.ConditionalAdmit)
+        {
+            // شروط ساختاریافته (Phase 7.1.4.4 §6): شرط الزامیِ تأییدنشده مانع ثبت‌نام نهایی است
+            var conds = await db.AdmissionDecisionConditions.IgnoreQueryFilters().AsNoTracking()
+                .Where(c => c.AdmissionDecisionId == decision.Id && !c.IsDeleted).ToListAsync();
+            if (conds.Count > 0)
+            {
+                var unmet = conds.Where(c => c.IsRequired && c.Status != AdmissionConditionStatus.Verified).ToList();
+                if (unmet.Count > 0)
+                    errors.Add("شروط الزامی پذیرش مشروط تحقق نیافته است: " + string.Join("، ", unmet.Select(c => c.TitleFa)) + ".");
+            }
+            else if (decision.ConditionsMetAtUtc is null)
+                errors.Add("پذیرش مشروط است؛ تحقق شروط پذیرش هنوز ثبت نشده است.");
+        }
         var ok = errors.Count == 0;
         return (ok, errors, ok ? "ارزیابی طبق سیاست کامل و معتبر است." : string.Join(" | ", errors));
     }
@@ -252,24 +271,67 @@ public sealed class AdmissionAssessmentService(SchoolYarDbContext db) : IAdmissi
     }
 
     /// <summary>
-    /// ثبت تصمیم نهایی پذیرش همراه اسنپ‌شات امتیاز (تغییر سیاست بعدی نتایج تاریخی را بازنویسی نمی‌کند).
-    /// وضعیت ورک‌فلو فقط در صورت مجاز بودن اعمال می‌شود؛ تصمیم هرگز مستقیماً دانش‌آموز/ثبت‌نام ایجاد نمی‌کند.
+    /// ثبت تصمیم پذیرش همراه اسنپ‌شات امتیاز (تغییر سیاست بعدی نتایج تاریخی را بازنویسی نمی‌کند).
+    /// دلیل برای مشروط/رد/بررسی مجدد/تغییر تصمیم/عدول الزامی است؛ پذیرش قطعی فقط با ارزیابی کامل (یا معافیت معتبر)؛
+    /// پذیرش مشروط حداقل یک شرط ساختاریافته می‌گیرد؛ تصمیم هرگز مستقیماً دانش‌آموز/ثبت‌نام ایجاد نمی‌کند.
     /// </summary>
-    public async Task<AdmissionDecision?> RecordDecisionAsync(Guid admissionRequestId, AdmissionDecisionType type, string? conditionsFa, string? reasonFa, string? notesFa, Guid actorUserId)
+    public async Task<AdmissionDecisionResult> RecordDecisionAsync(Guid admissionRequestId, AdmissionDecisionType type, string? reasonFa, string? notesFa, string? familyNotesFa, bool waiveMinScore, List<DecisionConditionInput> conditions, Guid actorUserId)
     {
+        var errors = new List<string>();
         var request = await db.AdmissionRequests.IgnoreQueryFilters().FirstOrDefaultAsync(r => r.Id == admissionRequestId && !r.IsDeleted);
-        if (request is null) return null;
+        if (request is null) return new AdmissionDecisionResult(false, ["درخواست پذیرش یافت نشد."], null, string.Empty);
         var score = await ComputeAssessmentAsync(request);
+        reasonFa = reasonFa?.Trim();
+        var prior = await db.AdmissionDecisions.IgnoreQueryFilters().AsNoTracking()
+            .Where(d => d.AdmissionRequestId == admissionRequestId && !d.IsDeleted)
+            .OrderByDescending(d => d.DecidedAtUtc).FirstOrDefaultAsync();
+        bool isChange = prior is not null && prior.DecisionType != type;
+        if (type is AdmissionDecisionType.ConditionalAdmit or AdmissionDecisionType.Reject or AdmissionDecisionType.NeedsReview
+            && string.IsNullOrWhiteSpace(reasonFa))
+            errors.Add("ثبت دلیل برای این تصمیم الزامی است.");
+        if (isChange && string.IsNullOrWhiteSpace(reasonFa))
+            errors.Add("تغییر تصمیم قبلی نیازمند ثبت دلیل است.");
+        // پذیرش قطعی با ارزیابی ناقص فقط با معافیت معتبر مراحل الزامی ممکن است (معافیت‌ها در محاسبه لحاظ شده‌اند)
+        if (type == AdmissionDecisionType.Admit && score.HasPolicy && !score.IsComplete)
+            errors.Add("ارزیابی الزامی ناقص است؛ تا تکمیل مراحل یا ثبت معافیت معتبر، پذیرش قطعی ممکن نیست.");
+        if (waiveMinScore)
+        {
+            if (string.IsNullOrWhiteSpace(reasonFa)) errors.Add("عدول از حداقل‌های سیاست نیازمند ثبت دلیل است.");
+            var policy = score.PolicyId is Guid pid
+                ? await db.AdmissionAssessmentPolicies.IgnoreQueryFilters().AsNoTracking().FirstOrDefaultAsync(p => p.Id == pid && !p.IsDeleted)
+                : null;
+            if (policy is null || !policy.AllowMinScoreWaiver)
+                errors.Add("عدول از حداقل‌های سیاست در تنظیمات این سیاست مجاز نیست.");
+            else if (score.MinPassOk)
+                errors.Add("همهٔ مراحل فوق حد قبولی‌اند؛ عدول موضوعیت ندارد.");
+        }
+        if (type == AdmissionDecisionType.ConditionalAdmit)
+        {
+            var valid = conditions?.Where(c => !string.IsNullOrWhiteSpace(c.TitleFa)).ToList() ?? [];
+            if (valid.Count == 0) errors.Add("پذیرش مشروط نیازمند ثبت حداقل یک شرط پیگیری است.");
+            conditions = valid;
+        }
+        if (errors.Count > 0) return new AdmissionDecisionResult(false, errors, null, string.Empty);
         var snapshot = score.SummaryFa;
         if (score.HasPolicy && score.Stages.Count > 0)
             snapshot += " " + string.Join(" | ", score.Stages.Select(s => $"{s.TitleFa}: {s.StatusFa} ({s.NormalizedPercent:0.##}٪، وزن {s.Weight:0.##})"));
+        var conditionsSummary = conditions is null || conditions.Count == 0 ? null : string.Join("؛ ", conditions.Select(c => c.TitleFa.Trim()));
         var decision = new AdmissionDecision
         {
             SchoolId = request.SchoolId, AdmissionRequestId = admissionRequestId, DecisionType = type,
-            ConditionsFa = conditionsFa?.Trim(), ReasonFa = reasonFa?.Trim(), NotesFa = notesFa?.Trim(),
+            ConditionsFa = conditionsSummary, ReasonFa = reasonFa, NotesFa = notesFa?.Trim(), FamilyNotesFa = familyNotesFa?.Trim(),
+            MinScoreWaived = waiveMinScore,
             DecidedByUserId = actorUserId, DecidedAtUtc = DateTime.UtcNow, AssessmentSnapshotFa = snapshot,
         };
         db.AdmissionDecisions.Add(decision);
+        if (type == AdmissionDecisionType.ConditionalAdmit && conditions is not null)
+            foreach (var c in conditions)
+                db.AdmissionDecisionConditions.Add(new AdmissionDecisionCondition
+                {
+                    SchoolId = request.SchoolId, AdmissionDecisionId = decision.Id, AdmissionRequestId = admissionRequestId,
+                    TitleFa = c.TitleFa.Trim(), DescriptionFa = c.DescriptionFa?.Trim(), DeadlineUtc = c.DeadlineUtc,
+                    ResponsibleUserId = c.ResponsibleUserId, IsRequired = c.IsRequired, Status = AdmissionConditionStatus.Pending,
+                });
         var target = type switch
         {
             AdmissionDecisionType.Admit => AdmissionWorkflow.CanTransition(request.Status, AdmissionStatus.ReadyForEnrollment) ? AdmissionStatus.ReadyForEnrollment : AdmissionStatus.Approved,
@@ -279,11 +341,58 @@ public sealed class AdmissionAssessmentService(SchoolYarDbContext db) : IAdmissi
             AdmissionDecisionType.Reject => AdmissionStatus.Rejected,
             _ => request.Status,
         };
-        if (target != request.Status && AdmissionWorkflow.CanTransition(request.Status, target))
+        var summary = "تصمیم ثبت شد.";
+        if (request.Status == AdmissionStatus.Enrolled)
+            summary += " ثبت‌نام نهایی این متقاضی انجام شده و فرایند ثبت‌نام موجود مختل نشد؛ تصمیم جدید صرفاً در تاریخچه ثبت شد.";
+        else if (target != request.Status && AdmissionWorkflow.CanTransition(request.Status, target))
         {
             request.Status = target; request.StatusChangedAt = DateTime.UtcNow; request.StatusChangedBy = actorUserId;
         }
+        else if (target != request.Status)
+            summary += " گذار وضعیت ورک‌فلو از وضعیت فعلی مجاز نبود؛ تصمیم در تاریخچه ثبت شد.";
         await db.SaveChangesAsync();
-        return decision;
+        return new AdmissionDecisionResult(true, [], decision, summary);
+    }
+
+    /// <summary>
+    /// به‌روزرسانی وضعیت شرط پذیرش مشروط (انجام/تأیید/رد/انقضا/لغو با دلیل).
+    /// تحقق همهٔ شروط الزامی → ConditionsMetAtUtc تصمیم؛ انقضا هرگز موجب حذف/رد خودکار متقاضی نمی‌شود.
+    /// </summary>
+    public async Task<AdmissionDecisionResult> UpdateConditionStatusAsync(Guid admissionRequestId, Guid conditionId, AdmissionConditionStatus status, string? notesFa, Guid actorUserId)
+    {
+        var errors = new List<string>();
+        notesFa = notesFa?.Trim();
+        var cond = await db.AdmissionDecisionConditions.IgnoreQueryFilters()
+            .FirstOrDefaultAsync(c => c.Id == conditionId && c.AdmissionRequestId == admissionRequestId && !c.IsDeleted);
+        if (cond is null) return new AdmissionDecisionResult(false, ["شرط یافت نشد."], null, string.Empty);
+        if (cond.Status == AdmissionConditionStatus.Verified && status != AdmissionConditionStatus.Verified)
+            errors.Add("شرط تأییدشده را نمی‌توان بدون ثبت تصمیم جدید تغییر داد.");
+        if (status is AdmissionConditionStatus.Cancelled or AdmissionConditionStatus.Rejected && string.IsNullOrWhiteSpace(notesFa))
+            errors.Add("لغو یا رد شرط نیازمند ثبت دلیل است.");
+        if (errors.Count > 0) return new AdmissionDecisionResult(false, errors, null, string.Empty);
+        var now = DateTime.UtcNow;
+        cond.Status = status;
+        switch (status)
+        {
+            case AdmissionConditionStatus.Fulfilled:
+                cond.FulfilledAtUtc = now; cond.FulfilledByUserId = actorUserId; cond.VerificationNotesFa = notesFa; break;
+            case AdmissionConditionStatus.Verified:
+                cond.FulfilledAtUtc ??= now; cond.FulfilledByUserId ??= actorUserId;
+                cond.VerifiedAtUtc = now; cond.VerifiedByUserId = actorUserId; cond.VerificationNotesFa = notesFa; break;
+            case AdmissionConditionStatus.Expired: break;
+            default: cond.VerificationNotesFa = notesFa; break;
+        }
+        var decision = await db.AdmissionDecisions.IgnoreQueryFilters()
+            .FirstOrDefaultAsync(d => d.Id == cond.AdmissionDecisionId && !d.IsDeleted);
+        if (decision is not null && decision.DecisionType == AdmissionDecisionType.ConditionalAdmit)
+        {
+            var all = await db.AdmissionDecisionConditions.IgnoreQueryFilters()
+                .Where(c => c.AdmissionDecisionId == decision.Id && c.IsRequired && !c.IsDeleted).ToListAsync();
+            if (all.Count > 0 && all.All(c => c.Status == AdmissionConditionStatus.Verified))
+            { decision.ConditionsMetAtUtc = now; decision.ConditionsMetByUserId = actorUserId; }
+            else decision.ConditionsMetAtUtc = null;
+        }
+        await db.SaveChangesAsync();
+        return new AdmissionDecisionResult(true, [], decision, "وضعیت شرط به‌روزرسانی شد.");
     }
 }
