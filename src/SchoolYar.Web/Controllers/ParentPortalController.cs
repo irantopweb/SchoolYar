@@ -148,12 +148,18 @@ public class ParentPortalController(SchoolYarDbContext db) : Controller
                                       .Take(6).ToListAsync();
 
         // معلم/درسان قابل انتخاب برای درخواست جلسه + درخواست‌های من
-        ViewData["MeetingTeachers"] = student.ClassroomId is Guid ccid
-            ? await db.ScheduleSlots.IgnoreQueryFilters().AsNoTracking()
+        // رفع ایراد TASK07: معلمان بر اساس برنامهٔ واقعی کلاس فرزند؛ با نوع Concrete ذخیره می‌شود
+        // (پیش‌تر لیست ناشناس ذخیره می‌شد و cast ویو به List<dynamic> شکست خورده → لیست خالی).
+        List<MeetingTeacherRow> meetingTeachers = [];
+        if (student.ClassroomId is Guid ccid)
+        {
+            var teacherRows = await db.ScheduleSlots.IgnoreQueryFilters().AsNoTracking()
                 .Where(s => s.ClassroomId == ccid && s.TeacherStaffId != null && !s.IsDeleted)
                 .Select(s => new { s.TeacherStaffId, Name = s.TeacherStaff!.FirstName + " " + s.TeacherStaff.LastName })
-                .Distinct().ToListAsync()
-            : [];
+                .Distinct().ToListAsync();
+            meetingTeachers = teacherRows.Select(x => new MeetingTeacherRow { TeacherStaffId = x.TeacherStaffId!.Value, Name = x.Name }).ToList();
+        }
+        ViewData["MeetingTeachers"] = meetingTeachers;
         ViewData["MyMeetings"] = await db.ParentMeetingRequests.IgnoreQueryFilters().AsNoTracking()
             .Where(m => m.StudentId == id && m.GuardianId == guardian.Id && !m.IsDeleted)
             .OrderByDescending(m => m.RequestedAtUtc).Take(6)
@@ -166,8 +172,17 @@ public class ParentPortalController(SchoolYarDbContext db) : Controller
                 ScheduledStartJalali = m.ScheduledStartUtc.HasValue ? PersianDateHelper.ToJalaliDateTimeString(m.ScheduledStartUtc.Value) : null,
                 ResponseNote = m.ResponseNote,
             }).ToListAsync();
-        ViewData["Subjects"] = await db.Subjects.IgnoreQueryFilters().AsNoTracking()
-            .Where(s => s.IsActive && !s.IsDeleted).Select(s => new { s.Id, s.Name }).ToListAsync();
+        // رفع ایراد TASK07: دروس بر اساس برنامهٔ واقعی کلاس فرزند (نه همهٔ دروس مدرسه)، با نوع Concrete.
+        List<MeetingSubjectRow> subjectOptions = [];
+        if (student.ClassroomId is Guid subCid)
+        {
+            var subjectRows = await db.ScheduleSlots.IgnoreQueryFilters().AsNoTracking()
+                .Where(s => s.ClassroomId == subCid && !s.IsDeleted)
+                .Select(s => new { s.SubjectId, Name = s.Subject!.Name })
+                .Distinct().ToListAsync();
+            subjectOptions = subjectRows.Select(x => new MeetingSubjectRow { Id = x.SubjectId, Name = x.Name }).ToList();
+        }
+        ViewData["Subjects"] = subjectOptions;
 
         // ---------- Phase 6 §7: رویدادهای انضباطی/تشویقی — فقط مواردی که مدرسه صریحاً قابل مشاهدهٔ والدین علامت زده ----------
         var discRecords = await db.StudentDisciplineRecords.IgnoreQueryFilters().AsNoTracking()
@@ -184,6 +199,20 @@ public class ParentPortalController(SchoolYarDbContext db) : Controller
         }).ToList();
 
         return View(model);
+    }
+
+    /// <summary>گزینهٔ معلم برای فرم درخواست جلسه (بر اساس برنامهٔ کلاس فرزند).</summary>
+    public sealed class MeetingTeacherRow
+    {
+        public Guid TeacherStaffId { get; set; }
+        public string Name { get; set; } = string.Empty;
+    }
+
+    /// <summary>گزینهٔ درس برای فرم درخواست جلسه (بر اساس برنامهٔ کلاس فرزند).</summary>
+    public sealed class MeetingSubjectRow
+    {
+        public Guid Id { get; set; }
+        public string Name { get; set; } = string.Empty;
     }
 
     // ===================== درخواست جلسهٔ والد–معلم (Phase 3.2 §6) =====================

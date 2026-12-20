@@ -208,6 +208,11 @@ public static class HomeworkRules
     public static bool CanSubmit(Homework hw, SubmissionStatus current, DateTime nowUtc)
     {
         if (hw.Status != HomeworkStatus.Published && hw.Status != HomeworkStatus.Closed) return false;
+        // پایان مهلت: چنانچه تحویل با تأخیر مجاز نباشد، پس از مهلت امکان ارسال/تغییر پاسخ وجود ندارد
+        // (درخواست اصلاح معلم از قاعده مستثنا است چون صریحاً بازگردانده شده است).
+        var pastDue = hw.DueAtUtc is DateTime due && nowUtc > due;
+        if (pastDue && !hw.AllowLateSubmission && current is SubmissionStatus.NotSubmitted or SubmissionStatus.Draft)
+            return false;
         return current switch
         {
             SubmissionStatus.NotSubmitted => true,

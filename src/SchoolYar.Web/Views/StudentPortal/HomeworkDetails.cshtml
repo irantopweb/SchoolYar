@@ -1,3 +1,5 @@
+@using SchoolYar.Domain.Entities
+@using SchoolYar.Domain.Services
 @{
     var hw = ViewData["Homework"] as SchoolYar.Domain.Entities.Homework;
     var sub = ViewData["Submission"] as SchoolYar.Domain.Entities.HomeworkSubmission;
@@ -11,7 +13,20 @@
 {
     <div class="card-sy p-3 mb-3">
         <h5>@hw.Title</h5>
-        <div class="text-muted small mb-2">@hw.Subject?.Name — مهلت: @(hw.DueAtUtc is DateTime dueHw ? SchoolYar.Domain.Services.PersianDateHelper.ToJalaliDateTimeString(dueHw) : "—") — نمره کامل: @hw.MaxScore</div>
+        <div class="text-muted small mb-2">
+            درس: @(hw.Subject?.Name ?? "—")
+            @if (ViewData["ClassroomName"] is string cn && !string.IsNullOrWhiteSpace(cn)) { <span> — کلاس: @cn</span> }
+            @if (ViewData["TeacherName"] is string tn && !string.IsNullOrWhiteSpace(tn)) { <span> — معلم: @tn</span> }
+            <br />
+            انتشار: @(hw.PublishedAtUtc is DateTime pub ? PersianDateHelper.ToJalaliDateTimeString(pub) : "—")
+            — مهلت تحویل: @(hw.DueAtUtc is DateTime dueHw ? PersianDateHelper.ToJalaliDateTimeString(dueHw) : "—")
+            — نمره کامل: @hw.MaxScore
+        </div>
+        <div class="d-flex flex-wrap gap-1 mb-2">
+            <span class="badge text-bg-light">نوع پاسخ: @HomeworkRules.ToFa(hw.ResponseKind)</span>
+            <span class="badge text-bg-light">تحویل با تأخیر: @(hw.AllowLateSubmission ? "مجاز" : "ممنوع")</span>
+            <span class="badge text-bg-light">ارسال مجدد پس از اصلاح: @(hw.AllowResubmission ? "مجاز" : "ممنوع")</span>
+        </div>
         @if (!string.IsNullOrWhiteSpace(hw.Description))
         { <div class="small" style="white-space:pre-wrap">@hw.Description</div> }
         @if (!string.IsNullOrWhiteSpace(hw.Rubric))
@@ -33,6 +48,8 @@
         {
             <div class="alert alert-success">
                 <strong>نمرهٔ منتشرشده: @sub.Score</strong> از @hw.MaxScore
+                @if (sub.PublishedAtUtc is DateTime pubSub)
+                { <div class="small text-muted mt-1">زمان انتشار نتیجه: @PersianDateHelper.ToJalaliDateTimeString(pubSub)</div> }
                 @if (!string.IsNullOrWhiteSpace(sub.FeedbackPrivate))
                 { <div class="small mt-1"><strong>بازخورد معلم:</strong> @sub.FeedbackPrivate</div> }
             </div>
@@ -71,7 +88,18 @@
         }
         else if (sub.Status != SchoolYar.Domain.Entities.SubmissionStatus.PublishedResult)
         {
-            <div class="text-muted small mt-2">در وضعیت فعلی امکان ارسال وجود ندارد.@(sub.IsLate ? " (مهلت گذشته و تحویل با تأخیر مجاز نیست)" : "")</div>
+            <div class="alert alert-light border small mt-2 mb-0">
+                <i class="bi bi-info-circle"></i>
+                @if (sub.Status == SchoolYar.Domain.Entities.SubmissionStatus.Submitted || sub.Status == SchoolYar.Domain.Entities.SubmissionStatus.UnderReview)
+                { <text>پاسخ شما تحویل شده است؛ تا انتشار نتیجه نمی‌توانید آن را تغییر دهید.</text> }
+                else if (sub.Status == SchoolYar.Domain.Entities.SubmissionStatus.Graded)
+                { <text>پاسخ تصحیح شده است؛ نتیجه پس از انتشار معلم قابل مشاهده خواهد بود.</text> }
+                else if (hw.DueAtUtc is DateTime dueB && DateTime.UtcNow > dueB && !hw.AllowLateSubmission)
+                { <text>مهلت تحویل پایان یافته و تحویل با تأخیر مجاز نیست.</text> }
+                else
+                { <text>در وضعیت فعلی امکان ارسال یا تغییر پاسخ وجود ندارد.</text> }
+                @(sub.IsLate ? " (پاسخ شما با تأخیر ثبت شده است.)" : "")
+            </div>
         }
     </div>
 }

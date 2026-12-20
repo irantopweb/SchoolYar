@@ -19,7 +19,10 @@
         <h4 class="mb-1 fw-bold">پذیرش و ثبت‌نام</h4>
         <div class="text-muted small">مدیریت درخواست‌ها از ثبت تا ثبت‌نام نهایی</div>
     </div>
-    <a asp-action="Create" class="btn btn-primary"><i class="bi bi-plus-lg"></i> درخواست جدید</a>
+    <div class="d-flex gap-2">
+        <a asp-action="Capacity" class="btn btn-outline-secondary"><i class="bi bi-columns-gap"></i> مدیریت ظرفیت</a>
+        <a asp-action="Create" class="btn btn-primary"><i class="bi bi-plus-lg"></i> درخواست جدید</a>
+    </div>
 </div>
 
 @* کارت‌های مدیریتی (Phase 7.1 §2) — کلیک روی هر کارت، فهرست را فیلتر می‌کند *@

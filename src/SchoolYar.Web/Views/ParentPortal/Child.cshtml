@@ -100,9 +100,9 @@
     var todayAtt = ViewData["TodayAttendance"] as string;
     var trend = ViewData["Trend"] as List<SchoolYar.Web.Controllers.ParentPortalController.TrendPoint> ?? [];
     var feedbackRows = ViewData["Feedback"] as List<SchoolYar.Web.Controllers.ParentPortalController.FeedbackRow> ?? [];
-    var meetingTeachers = ViewData["MeetingTeachers"] as List<dynamic> ?? [];
+    var meetingTeachers = ViewData["MeetingTeachers"] as List<SchoolYar.Web.Controllers.ParentPortalController.MeetingTeacherRow> ?? [];
     var myMeetings = ViewData["MyMeetings"] as List<SchoolYar.Web.Controllers.ParentPortalController.ParentMeetingSummaryRow> ?? [];
-    var subjects = ViewData["Subjects"] as List<dynamic> ?? [];
+    var subjects = ViewData["Subjects"] as List<SchoolYar.Web.Controllers.ParentPortalController.MeetingSubjectRow> ?? [];
     var discRows = ViewData["Discipline"] as List<SchoolYar.Web.Controllers.ParentPortalController.DisciplineParentRow> ?? [];
     var childId = Model.StudentId;
 }
@@ -154,7 +154,7 @@
                         <label class="form-label small mb-1">معلم (اختیاری)</label>
                         <select name="teacherStaffId" class="form-select form-select-sm">
                             <option value="">— انتخاب معلم —</option>
-                            @foreach (dynamic t in meetingTeachers)
+                            @foreach (var t in meetingTeachers)
                             {
                                 <option value="@t.TeacherStaffId">@t.Name</option>
                             }
@@ -164,7 +164,7 @@
                         <label class="form-label small mb-1">موضوع/درس (اختیاری)</label>
                         <select name="subjectId" class="form-select form-select-sm">
                             <option value="">— انتخاب درس —</option>
-                            @foreach (dynamic s in subjects)
+                            @foreach (var s in subjects)
                             {
                                 <option value="@s.Id">@s.Name</option>
                             }

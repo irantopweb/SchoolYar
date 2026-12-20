@@ -14,13 +14,19 @@ public static class AcademicYearContext
 {
     public const string CookieName = "sy-display-year";
 
+    /// <summary>سال تحصیلی جاری مدرسه (IsCurrent) — منبع یگانهٔ مرکزی برای «عملیات جاری».</summary>
+    public static async Task<Guid?> ResolveCurrentYearAsync(Guid schoolId, SchoolYarDbContext db, CancellationToken ct = default)
+    {
+        return await db.AcademicYears.IgnoreQueryFilters().AsNoTracking()
+            .Where(y => y.SchoolId == schoolId && y.IsCurrent && !y.IsDeleted)
+            .Select(y => (Guid?)y.Id).FirstOrDefaultAsync(ct);
+    }
+
     /// <summary>سال نمایشی معتبر را برمی‌گرداند: کوکی کاربر (validated) در اولویت، وگرنه سال جاری مدرسه.</summary>
     public static async Task<Guid?> ResolveDisplayYearAsync(
         IRequestCookieCollection? cookies, Guid schoolId, SchoolYarDbContext db, CancellationToken ct = default)
     {
-        var currentYearId = await db.AcademicYears.IgnoreQueryFilters().AsNoTracking()
-            .Where(y => y.SchoolId == schoolId && y.IsCurrent && !y.IsDeleted)
-            .Select(y => (Guid?)y.Id).FirstOrDefaultAsync(ct);
+        var currentYearId = await ResolveCurrentYearAsync(schoolId, db, ct);
 
         if (cookies is not null && cookies.TryGetValue(CookieName, out var raw) && Guid.TryParse(raw, out var cookieYear))
         {

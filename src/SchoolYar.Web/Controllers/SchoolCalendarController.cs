@@ -17,7 +17,9 @@ namespace SchoolYar.Web.Controllers;
 /// به‌صورت خودکار از ماژول اصلی منعکس می‌شوند (ICalendarSyncService).
 /// </summary>
 [Authorize]
-[HasPermission(Permissions.CalendarView)]
+// TASK 05: مجوز CalendarView در سطح کلاس، دانش‌آموز و والد را از تقویم محروم می‌کرد.
+// هر چهار اکشن نمایشی (Index/Week/Day/List) پیش‌تر با نقش و مخاطب محدود شده‌اند
+// (CalendarRules.IsVisibleTo + CategoryVisibleForRole) و اکشن‌های مدیریتی CalendarManage اختصاصی دارند.
 public class SchoolCalendarController(SchoolYarDbContext db, IAuditService audit) : Controller
 {
     private static readonly PersianCalendar Cal = new();

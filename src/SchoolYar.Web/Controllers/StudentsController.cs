@@ -688,16 +688,19 @@ public class StudentsController(
     }
 
     // ---------- کمکی‌ها ----------
-    private static bool TryParseBirthDate(StudentFormViewModel model, out DateTime utc)
+    private static bool TryParseBirthDate(StudentFormViewModel model, out DateTime birthDate)
     {
         // تاریخ تولد فقط شمسی وارد می‌شود؛ fallback میلادیِ عمومی حذف شده
         // چون رشتهٔ شمسی (مثل ۱۴۰۵/۰۹/۲۵) را به‌عنوان سال میلادی ۱۴۰۵ می‌پذیرفت.
+        // خروج به‌صورت «روز تقویمی» است (نه UTC) تا با دادهٔ موجود، نمایش ToJalaliString و الگوی
+        // EnrollmentDate سازگار باشد و باز کردن+ذخیرهٔ فرم بدون تغییر، تاریخ تولد را جابه‌جا نکند
+        // (JalaliToUtc برای منطقهٔ ایران روز را یک روز جابه‌جا می‌کرد و با دادهٔ Seed ناسازگار بود).
         if (PersianDateHelper.TryParseJalali(model.BirthDateJalali, out var jalali))
         {
-            utc = PersianDateHelper.JalaliToUtc(jalali);
+            birthDate = jalali.Date;
             return true;
         }
-        utc = default;
+        birthDate = default;
         return false;
     }
 
@@ -758,6 +761,12 @@ public class StudentsController(
         else if (Guid.TryParse(currentYearValue, out var parsedYear))
             model.AcademicYearId = parsedYear;
 
+        // هم‌راستاسازی گزینهٔ انتخاب‌شدهٔ سال با مقدار مدل — رفع تداخل Selected=IsCurrent با asp-for
+        // که در حالت ویرایش باعث «کلاس انتخاب‌نشده» می‌شد (سال اشتباه → فیلتر شدن کلاس دانش‌آموز)
+        if (model.AcademicYearId is Guid selYear)
+            foreach (var yOpt in model.YearOptions)
+                yOpt.Selected = (yOpt.Value == selYear.ToString());
+
         var classroomQuery = db.Classrooms.Where(c => c.SchoolId == sid && c.IsActive);
         if (model.AcademicYearId is Guid ay)
             classroomQuery = classroomQuery.Where(c => c.AcademicYearId == ay);
@@ -775,6 +784,16 @@ public class StudentsController(
         {
             model.AcademicYearId = student.AcademicYearId;
             model.ClassroomId = student.ClassroomId;
+            model.Status = student.Status; // رفع ایراد TASK03: وضعیت جاری رکورد باید در فرم ویرایش بارگذاری شود؛ در غیر این صورت همیشه «در انتظار پذیرش» (مقدار پیش‌فرض) نشان داده می‌شد و ذخیرهٔ فرم بدون تغییر، وضعیت واقعی را خراب می‌کرد
+            // بارگذاری اطلاعات هویتی (رفع ایراد TASK03: بدون این، فرم ویرایش هویت را خالی نشان می‌داد و ذخیره آن، اطلاعات هویتی و تاریخ تولد را بازنویسی/خطا می‌کرد)
+            model.FileNumber = student.FileNumber;
+            model.FirstName = student.FirstName;
+            model.LastName = student.LastName;
+            model.NationalId = student.NationalId;
+            model.BirthDateJalali = student.BirthDate is DateTime bd ? PersianDateHelper.ToJalaliString(bd) : string.Empty;
+            model.Gender = student.Gender;
+            model.BirthPlace = student.BirthPlace;
+            model.Address = student.Address;
             model.FatherName = student.FatherName;
             model.MotherName = student.MotherName;
             model.BirthCertificateNumber = student.BirthCertificateNumber;

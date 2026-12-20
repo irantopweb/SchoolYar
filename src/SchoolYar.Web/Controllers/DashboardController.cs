@@ -55,6 +55,7 @@ public class DashboardController(
         var currentYearInfo = await db.AcademicYears.Where(y => y.SchoolId == sid && y.IsCurrent)
             .Select(y => new { y.Id, y.Title }).FirstOrDefaultAsync();
         var currentYear = currentYearInfo?.Id ?? default(Guid);
+        var operationalYearId = currentYearInfo?.Id; // سال عملیاتی جاری (IsCurrent) — مبنای «کارهای امروز»؛ مستقل از سال نمایشی/مرور
         model.ClassroomCount = await db.Classrooms.CountAsync(c => c.SchoolId == sid && c.IsActive
             && (currentYear.Equals(default(Guid)) || c.AcademicYearId == currentYear));
 
@@ -83,7 +84,7 @@ public class DashboardController(
         await FillFinanceAsync(sid, today, model, Can);
         await FillGradingAsync(sid, model, Can, currentYear, currentYearInfo?.Title);
         await FillTodayScheduleAsync(sid, today, model);
-        await FillActionsAndAlertsAsync(sid, model, Can);
+        await FillActionsAndAlertsAsync(sid, model, Can, operationalYearId);
 
         return View(model);
     }
@@ -218,10 +219,14 @@ public class DashboardController(
             .ToList();
     }
 
-    private async Task FillActionsAndAlertsAsync(Guid sid, DashboardViewModel model, Func<string, bool> can)
+    private async Task FillActionsAndAlertsAsync(Guid sid, DashboardViewModel model, Func<string, bool> can, Guid? operationalYearId = null)
     {
-        var pendingAdmissions = await db.AdmissionRequests
-            .Where(a => a.SchoolId == sid && (a.Status == AdmissionStatus.Submitted || a.Status == AdmissionStatus.UnderReview))
+        // «کارهای امروز» فقط عملیات سال تحصیلی جاری را نشان می‌دهد؛ سوابق سال‌های قبل حذف/بازنویسی نمی‌شوند،
+        // بلکه از طریق فهرست پذیرش (با فیلتر سال) قابل پیمایش باقی می‌مانند (TASK 02).
+        var pendingAdmissionsQuery = db.AdmissionRequests.Where(a => a.SchoolId == sid);
+        if (operationalYearId is Guid oy) pendingAdmissionsQuery = pendingAdmissionsQuery.Where(a => a.AcademicYearId == oy);
+        var pendingAdmissions = await pendingAdmissionsQuery
+            .Where(a => a.Status == AdmissionStatus.Submitted || a.Status == AdmissionStatus.UnderReview)
             .OrderBy(a => a.StatusChangedAt).Take(3)
             .Select(a => new DashboardActionItem(
                 $"درخواست پذیرش: {a.ApplicantFirstName} {a.ApplicantLastName}",
@@ -229,8 +234,10 @@ public class DashboardController(
                 $"/Admissions/Details/{a.Id}",
                 a.Status == AdmissionStatus.Submitted ? "high" : "normal"))
             .ToListAsync();
-        model.PendingAdmissionCount = await db.AdmissionRequests
-            .CountAsync(a => a.SchoolId == sid && a.Status != AdmissionStatus.Enrolled && a.Status != AdmissionStatus.Rejected);
+        var pendingCountQuery = db.AdmissionRequests.Where(a => a.SchoolId == sid);
+        if (operationalYearId is Guid oy2) pendingCountQuery = pendingCountQuery.Where(a => a.AcademicYearId == oy2);
+        model.PendingAdmissionCount = await pendingCountQuery
+            .CountAsync(a => a.Status != AdmissionStatus.Enrolled && a.Status != AdmissionStatus.Rejected);
         model.MyActions.AddRange(pendingAdmissions);
 
         if (model.TodayAbsentCount > 0 && can(Permissions.AttendanceView))

@@ -258,8 +258,10 @@ public class StudentPortalController(SchoolYarDbContext db) : Controller
     // ===================== تکالیف من =====================
 
     [HttpGet]
-    public async Task<IActionResult> Homework()
+    public async Task<IActionResult> Homework(Guid? id)
     {
+        // رفع ایراد: /StudentPortal/Homework/{id} باید جزئیات تکلیف را نشان دهد نه فهرست را
+        if (id is not null) return RedirectToAction(nameof(HomeworkDetails), new { id });
         var uid = UserId;
         var student = uid is null ? null : await db.Students.AsNoTracking().FirstOrDefaultAsync(s => s.UserId == uid);
         if (student is null) return View("NoProfile");
@@ -299,7 +301,7 @@ public class StudentPortalController(SchoolYarDbContext db) : Controller
         var uid = UserId;
         var student = uid is null ? null : await db.Students.AsNoTracking().FirstOrDefaultAsync(s => s.UserId == uid);
         if (student is null) return View("NoProfile");
-        var hw = await db.Homeworks.AsNoTracking().FirstOrDefaultAsync(h => h.Id == id && h.SchoolId == student.SchoolId && !h.IsDeleted);
+        var hw = await db.Homeworks.AsNoTracking().Include(h => h.Subject).FirstOrDefaultAsync(h => h.Id == id && h.SchoolId == student.SchoolId && !h.IsDeleted);
         if (hw is null) return NotFound();
         var sub = await db.HomeworkSubmissions.AsNoTracking()
             .FirstOrDefaultAsync(s => s.HomeworkId == id && s.StudentId == student.Id);
@@ -316,10 +318,30 @@ public class StudentPortalController(SchoolYarDbContext db) : Controller
                         && (d.Description == null || !d.Description.StartsWith("submission:")) && !d.IsDeleted)
             .Select(d => new { d.Id, d.Title, d.OriginalFileName }).ToListAsync();
 
+        // کلاس و معلم دانش‌آموز (برای نمایش کامل جزئیات تکلیف)
+        string? classroomName = null;
+        string? teacherName = null;
+        if (student.ClassroomId is Guid scid)
+        {
+            classroomName = await db.Classrooms.AsNoTracking()
+                .Where(c => c.Id == scid && !c.IsDeleted)
+                .Select(c => c.Name).FirstOrDefaultAsync();
+            teacherName = await db.ScheduleSlots.AsNoTracking()
+                .Where(s => s.ClassroomId == scid && s.SubjectId == hw.SubjectId && !s.IsDeleted && s.TeacherStaff != null)
+                .Select(s => s.TeacherStaff.FirstName + " " + s.TeacherStaff.LastName)
+                .FirstOrDefaultAsync();
+        }
+        if (string.IsNullOrWhiteSpace(teacherName))
+            teacherName = await db.StaffMembers.AsNoTracking()
+                .Where(s => s.UserId == hw.CreatedByUserId && !s.IsDeleted)
+                .Select(s => s.FirstName + " " + s.LastName).FirstOrDefaultAsync();
+
         ViewData["Homework"] = hw;
         ViewData["Submission"] = sub;
         ViewData["MyAttachments"] = myAttachments;
         ViewData["TeacherAttachments"] = teacherAttachments;
+        ViewData["ClassroomName"] = classroomName;
+        ViewData["TeacherName"] = teacherName;
         ViewData["CanSubmit"] = HomeworkRules.CanSubmit(hw, sub.Status, DateTime.UtcNow);
         return View();
     }

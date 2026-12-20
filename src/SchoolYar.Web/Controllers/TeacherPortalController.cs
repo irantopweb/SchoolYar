@@ -214,16 +214,16 @@ public class TeacherPortalController(
 
     /// <summary>میز تصحیح: فهرست دانش‌آموزان + نمایش پاسخ + نمره/بازخورد (ثبت از طریق /Homework/Grade).</summary>
     [HttpGet]
-    public async Task<IActionResult> Grading(Guid homeworkId, Guid? studentId)
+    public async Task<IActionResult> Grading(Guid id, Guid? studentId)
     {
         if (!IsStaffView()) return Forbid();
         var homework = await db.Homeworks.IgnoreQueryFilters().AsNoTracking()
             .Include(h => h.Subject)
-            .FirstOrDefaultAsync(h => h.Id == homeworkId && !h.IsDeleted);
+            .FirstOrDefaultAsync(h => h.Id == id && !h.IsDeleted);
         if (homework is null) return NotFound();
 
         var submissions = await db.HomeworkSubmissions.IgnoreQueryFilters().AsNoTracking()
-            .Where(s => s.HomeworkId == homeworkId && !s.IsDeleted)
+            .Where(s => s.HomeworkId == id && !s.IsDeleted)
             .OrderBy(s => s.Student.FileNumber)
             .Select(s => new GradingRow
             {
@@ -255,9 +255,10 @@ public class TeacherPortalController(
 
     /// <summary>جدول یکپارچه: دانش‌آموزان (ردیف) × فعالیت‌های ارزیابی (ستون) + وزن‌دهی.</summary>
     [HttpGet]
-    public async Task<IActionResult> Gradebook(Guid classroomId)
+    public async Task<IActionResult> Gradebook(Guid id)
     {
         if (!IsStaffView()) return Forbid();
+        var classroomId = id; // مقدار مسیر "id" است؛ نام معنادار داخل اکشن حفظ می‌شود
         var classroom = await db.Classrooms.IgnoreQueryFilters().AsNoTracking()
             .FirstOrDefaultAsync(c => c.Id == classroomId && !c.IsDeleted);
         if (classroom is null) return NotFound();
@@ -338,7 +339,7 @@ public class TeacherPortalController(
         }
         await db.SaveChangesAsync();
         TempData["Success"] = "نمره ثبت شد.";
-        return RedirectToAction(nameof(Gradebook), new { classroomId });
+        return RedirectToAction(nameof(Gradebook), new { id = classroomId });
     }
 
     /// <summary>ذخیرهٔ وزن‌دهی دفتر نمرات (درصد از ۱۰۰).</summary>
@@ -362,7 +363,7 @@ public class TeacherPortalController(
         await auditService.LogAsync(nameof(GradebookConfig), classroomId.ToString(), AuditAction.Update,
             summaryFa: "وزن‌دهی دفتر نمرات به‌روزرسانی شد.");
         TempData["Success"] = "وزن‌دهی ذخیره شد.";
-        return RedirectToAction(nameof(Gradebook), new { classroomId });
+        return RedirectToAction(nameof(Gradebook), new { id = classroomId });
     }
 
     // ===================== جلسات والد–معلم =====================

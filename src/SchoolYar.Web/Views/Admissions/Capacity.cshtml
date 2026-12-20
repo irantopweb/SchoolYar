@@ -39,9 +39,9 @@
 
 <div class="row g-3 mb-3">
     <div class="col-6 col-lg"><a href="#capacity-table" class="text-decoration-none text-reset"><div class="card-sy p-3 text-center h-100"><div class="fs-4 fw-bold text-primary">@Model.TotalCapacity</div><div class="small text-muted">ظرفیت کل</div></div></a></div>
-    <div class="col-6 col-lg"><a href="#report-enrolled" class="text-decoration-none text-reset"><div class="card-sy p-3 text-center h-100"><div class="fs-4 fw-bold text-success">@Model.TotalEnrolled</div><div class="small text-muted">ثبت‌نام قطعی</div></div></a></div>
-    <div class="col-6 col-lg"><a href="#report-active-reservations" class="text-decoration-none text-reset"><div class="card-sy p-3 text-center h-100"><div class="fs-4 fw-bold text-info">@Model.TotalReserved</div><div class="small text-muted">رزرو فعال</div></div></a></div>
-    <div class="col-6 col-lg"><a href="#capacity-table" class="text-decoration-none text-reset"><div class="card-sy p-3 text-center h-100"><div class="fs-4 fw-bold text-warning">@Model.TotalRemaining</div><div class="small text-muted">ظرفیت باقی‌مانده</div></div></a></div>
+    <div class="col-6 col-lg"><a href="#report-enrolled" class="text-decoration-none text-reset" title="تعداد دانش‌آموزانی که در کلاس‌های این سال به آن‌ها تخصیص یافته‌اند (شاغل به تحصیل) — متفاوت با «درخواست‌های پذیرش انجام‌شده»"><div class="card-sy p-3 text-center h-100"><div class="fs-4 fw-bold text-success">@Model.TotalEnrolled</div><div class="small text-muted">دانش‌آموزان کلاس</div></div></a></div>
+    <div class="col-6 col-lg"><a href="#report-active-reservations" class="text-decoration-none text-reset" title="رزروهای فعالِ عمدهای که ظرفیت را اشغال کرده‌اند"><div class="card-sy p-3 text-center h-100"><div class="fs-4 fw-bold text-info">@Model.TotalReserved</div><div class="small text-muted">رزرو فعال</div></div></a></div>
+    <div class="col-6 col-lg"><a href="#capacity-table" class="text-decoration-none text-reset" title="فرمول: ظرفیت مصوب − دانش‌آموزان کلاس − رزرو فعال (به‌ازای هر کلاس، بدون منفی‌شدن)"><div class="card-sy p-3 text-center h-100"><div class="fs-4 fw-bold text-warning">@Model.TotalRemaining</div><div class="small text-muted">ظرفیت آزاد</div></div></a></div>
     <div class="col-6 col-lg"><a href="#report-waitlist" class="text-decoration-none text-reset"><div class="card-sy p-3 text-center h-100"><div class="fs-4 fw-bold" style="color:#6f4ab5;">@Model.WaitlistCount</div><div class="small text-muted">لیست انتظار</div></div></a></div>
 </div>
 
@@ -57,7 +57,7 @@
     {
         <div class="table-responsive">
             <table class="table-sy">
-                <thead><tr><th>کلاس</th><th>پایه</th><th>ظرفیت مصوب</th><th>ثبت‌نام نهایی</th><th>رزرو فعال</th><th>آزاد</th><th>درصد اشغال</th><th>وضعیت</th><th>عملیات</th></tr></thead>
+                <thead><tr><th>کلاس</th><th>پایه</th><th>ظرفیت مصوب</th><th title="دانش‌آموزان تخصیص‌یافته به این کلاس (شاغل به تحصیل)">دانش‌آموزان کلاس</th><th>رزرو فعال</th><th title="ظرفیت مصوب − دانش‌آموزان کلاس − رزرو فعال">آزاد</th><th>درصد اشغال</th><th>وضعیت</th><th>عملیات</th></tr></thead>
                 <tbody>
                 @foreach (var r in Model.Rows)
                 {
