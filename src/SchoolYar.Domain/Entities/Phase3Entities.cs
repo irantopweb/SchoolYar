@@ -593,7 +593,10 @@ public static class CalendarRules
         if (string.IsNullOrWhiteSpace(evt.AudienceCsv)) return true;
         if (IsStaffRole(roleName)) return true;
         var parts = evt.AudienceCsv.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
-        return parts.Length == 0 || parts.Contains("All") || parts.Contains(roleName);
+        if (parts.Length == 0 || parts.Contains("All") || parts.Contains(roleName)) return true;
+        // TASK 06: نام نقش دانش‌آموز «StudentRole» است اما مخاطب رویدادها «Student» به‌کار می‌برد؛ هر دو پذیرفته شوند تا رویدادهای تکلیف/کلاس مجازی برای دانش‌آموز دیده شود.
+        if (roleName == Security.AppRoles.Student && parts.Contains("Student")) return true;
+        return false;
     }
 
     /// <summary>نقش‌های اداری/آموزشی که دید کامل دارند.</summary>

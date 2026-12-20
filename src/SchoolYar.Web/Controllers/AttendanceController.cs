@@ -25,6 +25,21 @@ public class AttendanceController(
         Guid.TryParse(User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value, out var id) ? id : null;
 
     // ---------- صفحه ثبت حضور ----------
+    /// <summary>TASK 04: شناسهٔ کلاس‌های با تخصیص واقعی معلم (از برنامهٔ هفتگی)؛ null یعنی بدون محدودیت (مدیر/کادر).</summary>
+    private async Task<List<Guid>?> TeacherScopedClassroomIdsAsync()
+    {
+        var role = User.FindFirst("active_role")?.Value;
+        if (role != AppRoles.Teacher) return null; // مدیر/معاون/کادر: بدون محدودیت
+        var uid = UserId;
+        if (uid is null) return [];
+        var staff = await db.StaffMembers.IgnoreQueryFilters().AsNoTracking()
+            .FirstOrDefaultAsync(s => s.UserId == uid && !s.IsDeleted);
+        if (staff is null) return [];
+        return await db.ScheduleSlots.IgnoreQueryFilters().AsNoTracking()
+            .Where(s => s.TeacherStaffId == staff.Id && !s.IsDeleted)
+            .Select(s => s.ClassroomId).Distinct().ToListAsync();
+    }
+
     [HttpGet]
     [HasPermission(Permissions.AttendanceView)]
     public async Task<IActionResult> Mark(Guid? classroomId, string? date)
@@ -38,8 +53,10 @@ public class AttendanceController(
             TempData["Error"] = "تاریخ واردشده معتبر نیست. لطفاً از قالب شمسی مانند ۱۴۰۵/۰۹/۲۵ استفاده کنید.";
         }
 
-        var classrooms = await db.Classrooms
-            .Where(c => c.SchoolId == sid && c.IsActive)
+        var teacherScope = await TeacherScopedClassroomIdsAsync();
+        var classroomQuery = db.Classrooms.Where(c => c.SchoolId == sid && c.IsActive);
+        if (teacherScope is not null) classroomQuery = classroomQuery.Where(c => teacherScope.Contains(c.Id));
+        var classrooms = await classroomQuery
             .OrderBy(c => c.GradeLevel).ThenBy(c => c.Name)
             .Select(c => new { c.Id, c.Name })
             .ToListAsync();
@@ -110,6 +127,14 @@ public class AttendanceController(
         if (classroom is null)
         {
             TempData["Error"] = "کلاس انتخاب‌شده یافت نشد.";
+            return RedirectToAction(nameof(Mark));
+        }
+
+        // TASK 04: کنترل سمت سرور — معلم فقط بتواند حضور کلاس‌های با تخصیص واقعی خود را ثبت کند (نه صرفاً مخفی‌سازی فیلتر)
+        var teacherScopeSave = await TeacherScopedClassroomIdsAsync();
+        if (teacherScopeSave is not null && !teacherScopeSave.Contains(form.ClassroomId))
+        {
+            TempData["Error"] = "این کلاس در محدوده تدریس شما نیست.";
             return RedirectToAction(nameof(Mark));
         }
 

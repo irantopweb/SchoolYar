@@ -15,6 +15,8 @@
     <link rel="stylesheet" href="~/lib/bootstrap-icons/bootstrap-icons.min.css" />
     <link rel="stylesheet" href="~/css/site.css" asp-append-version="true" />
     <link rel="stylesheet" href="~/css/portals.css" asp-append-version="true" />
+    @* TASK 03: رندر بخش Styles تا ویوهایی که <style> تعریف می‌کنند (Class/Gradebook) با خطای «بخش تعریف‌شده رندر نشده» مواجه نشوند *@
+    @await RenderSectionAsync("Styles", required: false)
 </head>
 <body class="portal-teacher">
     @if (Env.IsDevelopment())

@@ -268,6 +268,12 @@
             if (!yearSel || !gradeSel || !classSel) return;
             var all = JSON.parse(yearSel.getAttribute('data-classrooms') || '[]');
             var selectedClass = '@(Model.ClassroomId?.ToString() ?? "")';
+            // متادیتای کلاس ثبت‌شدهٔ دانش‌آموز — برای نمایش پایهٔ واقعی حتی اگر سال کلاس با سال انتخابی نخواند (TASK 01)
+            var selMeta = null;
+            for (var mi = 0; mi < all.length; mi++) {
+                if (String(all[mi].id).toLowerCase() === String(selectedClass || '').toLowerCase()) { selMeta = all[mi]; break; }
+            }
+            var selGrade = selMeta ? String(selMeta.gradeLevel) : '';
 
             function toFa(n) { return String(n).replace(/\d/g, function (d) { return '۰۱۲۳۴۵۶۷۸۹'[d]; }); }
             function gradeLabel(g) {
@@ -282,6 +288,8 @@
                 all.forEach(function (c) {
                     if (String(c.yearId || '').toLowerCase() === (year || '').toLowerCase() && grades.indexOf(c.gradeLevel) < 0) grades.push(c.gradeLevel);
                 });
+                // پایهٔ واقعی کلاس ثبت‌شدهٔ دانش‌آموز در فهرست پایه‌ها بگنجد تا در فرم ویرایش نمایش داده شود (TASK 01)
+                if (selGrade && grades.indexOf(parseInt(selGrade, 10)) < 0) grades.push(parseInt(selGrade, 10));
                 grades.sort(function (a, b) { return a - b; });
                 grades.forEach(function (g) {
                     var o = document.createElement('option');
@@ -295,11 +303,14 @@
                 if (!year) { if (hint) hint.textContent = 'ابتدا سال تحصیلی را انتخاب کنید.'; return; }
                 var count = 0;
                 all.forEach(function (c) {
-                    if (String(c.yearId || '').toLowerCase() !== (year || '').toLowerCase()) return;
-                    if (grade && String(c.gradeLevel) !== grade) return;
+                    var isSel = String(c.id).toLowerCase() === String(selectedClass || '').toLowerCase();
+                    var matchesYear = String(c.yearId || '').toLowerCase() === (year || '').toLowerCase();
+                    var matchesGrade = !grade || String(c.gradeLevel) === grade;
+                    // کلاس ثبت‌شدهٔ دانش‌آموز همیشه نمایش داده می‌شود تا مقدار واقعی در فرم ویرایش دیده شود، حتی اگر سال/پایه‌اش با فیلتر نخواند (TASK 01)
+                    if (!isSel && !(matchesYear && matchesGrade)) return;
                     var o = document.createElement('option');
                     o.value = c.id; o.textContent = c.name;
-                    if (c.id.toLowerCase() === (selectedClass || '').toLowerCase()) o.selected = true;
+                    if (isSel) o.selected = true;
                     classSel.appendChild(o);
                     count++;
                 });
@@ -308,6 +319,12 @@
             yearSel.addEventListener('change', function () { rebuildGrades(); rebuildClasses(); });
             gradeSel.addEventListener('change', rebuildClasses);
             rebuildGrades();
+            // در بارگذاری اولیه، پایهٔ واقعی کلاس دانش‌آموز انتخاب شود (TASK 01: «پایه انتخاب نشده»)
+            if (selGrade) {
+                for (var gi = 0; gi < gradeSel.options.length; gi++) {
+                    if (String(gradeSel.options[gi].value) === selGrade) { gradeSel.options[gi].selected = true; break; }
+                }
+            }
             rebuildClasses();
         })();
     </script>

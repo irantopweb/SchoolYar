@@ -889,7 +889,13 @@ public class AdmissionsController(
             StatusClass = ClassroomCapacityRules.StatusBadge(i.Status), IsActive = i.IsActive, TeacherName = i.TeacherName,
             HasCapacity = i.Status is ClassroomCapacityStatus.Available or ClassroomCapacityStatus.NearFull,
         }).ToList();
-        model.Grades = model.Rows.Select(r => r.GradeLevel).Distinct().OrderBy(g => g).ToList();
+        // TASK 02: ComboBox کلاس — گزینه‌های همهٔ کلاس‌های سال انتخابی (وابسته به سال؛ پایه با JS در ویو)
+        model.ClassroomFilterOptions = await db.Classrooms.IgnoreQueryFilters().AsNoTracking()
+            .Where(c => c.SchoolId == sid && c.AcademicYearId == yid && !c.IsDeleted)
+            .OrderBy(c => c.GradeLevel).ThenBy(c => c.Name)
+            .Select(c => new ClassroomFilterOption(c.Id, c.Name, c.GradeLevel))
+            .ToListAsync();
+        model.Grades = model.ClassroomFilterOptions.Select(c => c.GradeLevel).Distinct().OrderBy(g => g).ToList();
         model.TotalCapacity = model.Rows.Where(r => r.Capacity > 0).Sum(r => r.Capacity);
         model.TotalEnrolled = model.Rows.Sum(r => r.Enrolled);
         model.TotalReserved = model.Rows.Sum(r => r.Reserved);
@@ -982,9 +988,11 @@ public class AdmissionsController(
             .Select(s => new EnrolledStudentRow { StudentId = s.Id, FileNumber = s.FileNumber, FullName = s.FirstName + " " + s.LastName, ClassroomName = s.Classroom!.Name, GradeLevel = s.Classroom!.GradeLevel })
             .OrderBy(s => s.ClassroomName).ToListAsync();
 
-        // هم‌راستایی کارت‌های مدیریتی با گزارش‌های مرتبط
+        // هم‌راستایی کارت‌های مدیریتی با گزارش‌های مرتبط + تفکیک شفاف شاخص‌ها (TASK 02)
+        // TotalEnrolled = جمع «دانش‌آموزان کلاس» جدول (تخصیص‌یافته‌ها)؛ RegisteredCount = ثبت‌نام قطعی گزارش؛ Inconsistency = تفاضل.
         model.TotalReserved = model.ActiveReservations.Count;
-        model.TotalEnrolled = model.EnrolledStudents.Count;
+        model.RegisteredCount = model.EnrolledStudents.Count;
+        model.InconsistencyCount = Math.Max(0, model.TotalEnrolled - model.RegisteredCount);
         var perms = await PermsForUiAsync();
         model.CanManage = perms.Contains("*") || perms.Contains(Permissions.AdmissionProcess) || perms.Contains(Permissions.ClassroomManage);
         return View(model);

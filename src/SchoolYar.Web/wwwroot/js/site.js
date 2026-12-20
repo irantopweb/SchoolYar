@@ -114,7 +114,7 @@
                 format: 'YYYY/MM/DD',
                 observer: true,
                 autoClose: true,
-                initialValue: true,
+                initialValue: false, // TASK 01: فیلد تاریخِ بدون مقدار نباید به‌صورت پیش‌فرض با «امروز» پر شود؛ فقط مقدار موجود پارس شود
                 // مقدار input شمسی است («1405-09-25»)؛ بدون این گزینه کتابخانه آن را
                 // میلادی پارس کرده و به شمسی ۷۸۴ بازنویسی می‌کند (باگ تاریخ حضور).
                 initialValueType: 'persian',

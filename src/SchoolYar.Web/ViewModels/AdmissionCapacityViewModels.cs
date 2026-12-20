@@ -22,6 +22,9 @@ public sealed class CapacityRow
     public bool HasCapacity { get; set; }
 }
 
+/// <summary>گزینهٔ فیلتر کلاس در صفحهٔ مدیریت ظرفیت (وابسته به سال تحصیلی).</summary>
+public sealed record ClassroomFilterOption(Guid Id, string Name, int GradeLevel);
+
 /// <summary>کارت تخصیص کلاس در پروندهٔ متقاضی (Phase 7.1.3 §3).</summary>
 public sealed class ClassAssignmentCard
 {
@@ -108,9 +111,16 @@ public class CapacityPageViewModel
     public Guid? SelectedClassroomId { get; set; }
     public List<CapacityRow> Rows { get; set; } = [];
     public int TotalCapacity { get; set; }
+    /// <summary>دانش‌آموزان دارای تخصیص معتبر کلاس در این سال (مطابق جمع ستون «دانش‌آموزان کلاس» در جدول).</summary>
     public int TotalEnrolled { get; set; }
+    /// <summary>ثبت‌نام قطعی از مسیر پذیرش (پروندهٔ دارای سال جاری و کلاس) — مطابق گزارش «ثبت‌نام‌های قطعی».</summary>
+    public int RegisteredCount { get; set; }
+    /// <summary>ناسازگاری احتمالی ثبت‌نام و تخصیص: دانش‌آموزان تخصیص‌یافته بدون ثبت‌نام جاری سال (TotalEnrolled − RegisteredCount).</summary>
+    public int InconsistencyCount { get; set; }
     public int TotalReserved { get; set; }
     public int TotalRemaining { get; set; }
+    /// <summary>گزینه‌های ComboBox کلاس (وابسته به سال انتخابی) برای فیلتر حرفه‌ای به‌جای ورود متن شناسه.</summary>
+    public List<ClassroomFilterOption> ClassroomFilterOptions { get; set; } = [];
     public int WaitlistCount { get; set; }
     public List<WaitlistRow> Waitlist { get; set; } = [];
     /// <summary>گزارش‌های تفکیک‌شدهٔ رزرو (Phase 7.1.3.2 §3).</summary>

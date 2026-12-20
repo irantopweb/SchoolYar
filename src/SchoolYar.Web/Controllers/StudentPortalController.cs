@@ -58,9 +58,12 @@ public class StudentPortalController(SchoolYarDbContext db) : Controller
             .Take(6).ToListAsync();
 
         // Phase 3.1: نمرات و کلاس‌های مجازی دانش‌آموز
+        // TASK 06: نمرات فقط سال تحصیلی جاری را نشان دهند؛ نمرات تاریخی سال‌های قبل به‌عنوان نمرات سال جاری نمایش داده نشوند.
+        var currentYearId = await SchoolYar.Web.Services.AcademicYearContext.ResolveCurrentYearAsync(student.SchoolId, db);
         var recentGrades = await (from sc in db.Scores.AsNoTracking()
                                   join e in db.Exams.AsNoTracking() on sc.ExamId equals e.Id
                                   where sc.StudentId == student.Id
+                                  where currentYearId == null || e.AcademicYearId == currentYearId
                                   select new GradeRow { Subject = e.Subject, Exam = e.Title, Score = sc.ScoreValue, Max = e.MaxScore })
                                   .Take(8).ToListAsync();
         var myVirtual = student.ClassroomId is Guid vcid2
