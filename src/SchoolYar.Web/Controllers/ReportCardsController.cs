@@ -191,7 +191,7 @@ public class ReportCardsController(
             Table: new ReportTable(
                 new[] { "درس", "معدل درس (از ۲۰)", "ضریب", "تعداد ارزشیابی", "توصیف", "وضعیت" },
                 tableRows,
-                new float[] { 2.2f, 1.2f, 0.7f, 1f, 1.6f, 0.9f }),
+                null),
             QrPayload: null,
             SignatureLineFa: "مهر و امضای مدرسه",
             FooterNotes: ["این کارنامه توسط سامانهٔ مدرسه‌یار تولید شده است.", "معدل وزنی بر اساس ضریب ارزشیابی هر درس محاسبه می‌شود."],
