@@ -1701,6 +1701,15 @@ namespace SchoolYar.Infrastructure.Migrations
                     b.Property<Guid>("ClassroomId")
                         .HasColumnType("uniqueidentifier");
 
+                    b.Property<DateTime?>("CorrectedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<Guid?>("CorrectedByUserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("CorrectionReasonFa")
+                        .HasColumnType("nvarchar(max)");
+
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("datetime2");
 

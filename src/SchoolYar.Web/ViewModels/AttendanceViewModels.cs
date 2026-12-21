@@ -65,6 +65,19 @@ public class AttendanceReportViewModel
     public List<AttendanceReportRow> Rows { get; set; } = [];
     public double OverallRate { get; set; }
     public int TotalStudents { get; set; }
+    /// <summary>OR-06 TASK 05: پوشش ثبت حضور هر کلاس در روز گزارش (کلاس‌های ثبت‌نشده).</summary>
+    public List<ClassCoverageRow> ClassCoverage { get; set; } = [];
+}
+
+/// <summary>پوشش ثبت حضور یک کلاس در روز انتخاب‌شدهٔ گزارش.</summary>
+public sealed class ClassCoverageRow
+{
+    public Guid ClassroomId { get; set; }
+    public string ClassroomName { get; set; } = string.Empty;
+    public int ActiveStudents { get; set; }
+    public int RecordedStudents { get; set; }
+    public int UnrecordedStudents { get; set; }
+    public double CoveragePercent { get; set; }
 }
 
 public class AttendanceReportRow

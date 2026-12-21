@@ -47,6 +47,33 @@
     </div>
 </div>
 
+@if (Model.ClassCoverage.Count > 0)
+{
+    <div class="card-sy p-3 mb-3">
+        <h6 class="mb-2"><i class="bi bi-clipboard-check"></i> پوشش ثبت حضور هر کلاس در روز @Model.ToJalali</h6>
+        <div class="table-responsive">
+            <table class="table table-sm align-middle mb-0">
+                <thead>
+                    <tr><th>کلاس</th><th>دانش‌آموز فعال</th><th>ثبت‌شده</th><th>ثبت‌نشده</th><th>پوشش</th></tr>
+                </thead>
+                <tbody>
+                    @foreach (var cc in Model.ClassCoverage)
+                    {
+                        <tr>
+                            <td>@cc.ClassroomName</td>
+                            <td>@cc.ActiveStudents</td>
+                            <td>@cc.RecordedStudents</td>
+                            <td>@(cc.UnrecordedStudents > 0 ? cc.UnrecordedStudents.ToString() : "—")</td>
+                            <td>@cc.CoveragePercent.ToString("0.#")٪</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+        <div class="form-hint small text-muted mt-1">مدل ثبت: روزانه — به‌ازای هر دانش‌آموز یک رکورد در هر روز؛ ثبت به تفکیک زنگ پشتیبانی نمی‌شود.</div>
+    </div>
+}
+
 <div class="card-sy">
     @if (Model.Rows.Count == 0)
     {

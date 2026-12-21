@@ -13,11 +13,15 @@ public enum AttendanceStatus
     Absent = 2,
     /// <summary>غایب با توجیه (مرخصی رسمی)</summary>
     Excused = 3,
+    /// <summary>خروج زودهنگام — دانش‌آموز حاضر بوده اما پیش از پایان روز تحصیلی مدرسه را ترک کرده (OR-06 TASK 05).</summary>
+    EarlyLeave = 4,
 }
 
 /// <summary>
 /// رکورد حضور یک دانش‌آموز در یک روز مشخص.
-/// یکتایی: به‌ازای هر دانش‌آموز حداکثر یک رکورد در هر روز (ایندکس یکتای DB).
+/// مدل ثبت: **روزانه** — به‌ازای هر دانش‌آموز حداکثر یک رکورد در هر روز (ایندکس یکتای DB).
+/// حضور به تفکیک زنگ/جلسه مدل‌سازی نشده و عمداً پشتیبانی نمی‌شود؛ اگر در آینده نیاز شد،
+/// باید موجودیت جداگانه با کلید (دانش‌آموز، تاریخ، زنگ) ساخته شود تا این یگانگی حفظ بماند.
 /// تاریخ به‌صورت «روز تقویمی» (Gregorian، بدون زمان) ذخیره می‌شود.
 /// </summary>
 public class AttendanceRecord : AuditableEntity, ISchoolScoped
@@ -38,6 +42,14 @@ public class AttendanceRecord : AuditableEntity, ISchoolScoped
     /// <summary>کاربر ثبت‌کننده (معلم/کارمند) و زمان ثبت.</summary>
     public Guid? RecordedByUserId { get; set; }
     public DateTime? RecordedAt { get; set; }
+
+    // ===== OR-06 TASK 05: اصلاح با دلیل + تاریخچه =====
+    /// <summary>کاربر اصلاح‌کنندهٔ بعدی (در صورت استفاده از جریان «اصلاح با دلیل»).</summary>
+    public Guid? CorrectedByUserId { get; set; }
+    /// <summary>دلیل اجباری هر اصلاح (در Audit هم ثبت می‌شود).</summary>
+    public string? CorrectionReasonFa { get; set; }
+    /// <summary>زمان آخرین اصلاح (UTC).</summary>
+    public DateTime? CorrectedAtUtc { get; set; }
 }
 
 /// <summary>
@@ -46,9 +58,9 @@ public class AttendanceRecord : AuditableEntity, ISchoolScoped
 /// </summary>
 public static class AttendanceRules
 {
-    /// <summary>آیا این حالت «حضور» محسوب می‌شود؟ (حاضر یا تأخیر).</summary>
+    /// <summary>آیا این حالت «حضور» محسوب می‌شود؟ (حاضر یا تأخیر یا خروج زودهنگام — خروج زودهنگام حضور جزئی است و مثل غیبت جریمه نمی‌شود).</summary>
     public static bool IsPresent(AttendanceStatus status) =>
-        status is AttendanceStatus.Present or AttendanceStatus.Late;
+        status is AttendanceStatus.Present or AttendanceStatus.Late or AttendanceStatus.EarlyLeave;
 
     /// <summary>غیبت بدون توجیه (محرک اعلان/پیگیری).</summary>
     public static bool IsUnexcusedAbsent(AttendanceStatus status) =>
@@ -73,6 +85,7 @@ public static class AttendanceRules
         AttendanceStatus.Late => "تأخیر",
         AttendanceStatus.Absent => "غایب",
         AttendanceStatus.Excused => "مرخصی",
+        AttendanceStatus.EarlyLeave => "خروج زودهنگام",
         _ => status.ToString(),
     };
 
@@ -83,6 +96,7 @@ public static class AttendanceRules
         AttendanceStatus.Late => "status-info",
         AttendanceStatus.Absent => "status-danger",
         AttendanceStatus.Excused => "status-pending",
+        AttendanceStatus.EarlyLeave => "status-warning",
         _ => "status-info",
     };
 
@@ -93,6 +107,7 @@ public static class AttendanceRules
         AttendanceStatus.Late => "bi-clock-history",
         AttendanceStatus.Absent => "bi-x-circle",
         AttendanceStatus.Excused => "bi-envelope-paper",
+        AttendanceStatus.EarlyLeave => "bi-box-arrow-right",
         _ => "bi-question-circle",
     };
 }

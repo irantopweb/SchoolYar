@@ -313,6 +313,74 @@ public class AttendanceController(
         }
         model.TotalStudents = students.Count;
         model.OverallRate = AttendanceRules.ComputeAttendanceRate(allStatuses);
+
+        // OR-06 TASK 05: پوشش ثبت حضور هر کلاس در «روز پایان بازه» — کلاس‌های ثبت‌نشده برای مدیر
+        var activeByClass = await db.Students
+            .Where(s => s.SchoolId == sid && s.Status == StudentStatus.Active)
+            .GroupBy(s => s.ClassroomId)
+            .Select(g => new { ClassroomId = g.Key, Count = g.Count() })
+            .ToListAsync();
+        var recordedByClass = await db.AttendanceRecords
+            .Where(a => a.SchoolId == sid && a.Date == toDay)
+            .Select(a => new { a.ClassroomId, a.StudentId }).Distinct().ToListAsync();
+        model.ClassCoverage = classrooms.Select(c =>
+        {
+            var act = activeByClass.FirstOrDefault(x => x.ClassroomId == c.Id)?.Count ?? 0;
+            var recd = recordedByClass.Count(x => x.ClassroomId == c.Id);
+            return new ClassCoverageRow
+            {
+                ClassroomId = c.Id,
+                ClassroomName = c.Name,
+                ActiveStudents = act,
+                RecordedStudents = recd,
+                UnrecordedStudents = Math.Max(0, act - recd),
+                CoveragePercent = act > 0 ? Math.Round(recd * 100.0 / act, 1) : 0,
+            };
+        }).ToList();
         return View(model);
+    }
+
+    // ---------- OR-06 TASK 05: اصلاح رکورد حضور با دلیل اجباری (Auditپذیر) ----------
+    [HttpPost]
+    [HasPermission(Permissions.AttendanceManage)]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> Correct(Guid classroomId, string dateJalali, Guid studentId, AttendanceStatus status, string? note, string? reason)
+    {
+        var sid = SchoolId;
+        if (sid is null) return NotFound();
+        if (string.IsNullOrWhiteSpace(reason))
+        {
+            TempData["Error"] = "ثبت دلیل اصلاح الزامی است.";
+            return RedirectToAction(nameof(Mark), new { classroomId, date = dateJalali });
+        }
+        if (!PersianDateHelper.TryResolveCalendarDay(dateJalali, out var day))
+        {
+            TempData["Error"] = "تاریخ واردشده معتبر نیست.";
+            return RedirectToAction(nameof(Mark), new { classroomId });
+        }
+        var rec = await db.AttendanceRecords.IgnoreQueryFilters()
+            .FirstOrDefaultAsync(a => a.SchoolId == sid && a.ClassroomId == classroomId && a.StudentId == studentId && a.Date == day && !a.IsDeleted);
+        if (rec is null)
+        {
+            TempData["Error"] = "رکوردی برای این دانش‌آموز در این روز ثبت نشده است.";
+            return RedirectToAction(nameof(Mark), new { classroomId, date = dateJalali });
+        }
+        var scope = await TeacherScopedClassroomIdsAsync();
+        if (scope is not null && !scope.Contains(rec.ClassroomId))
+        {
+            TempData["Error"] = "این کلاس در محدودهٔ تدریس شما نیست.";
+            return RedirectToAction(nameof(Mark), new { classroomId = rec.ClassroomId, date = dateJalali });
+        }
+        var from = rec.Status;
+        rec.Status = status;
+        rec.Note = string.IsNullOrWhiteSpace(note) ? null : note.Trim();
+        rec.CorrectedByUserId = UserId;
+        rec.CorrectedAtUtc = DateTime.UtcNow;
+        rec.CorrectionReasonFa = reason.Trim();
+        await db.SaveChangesAsync();
+        await auditService.LogAsync(nameof(AttendanceRecord), rec.Id.ToString(), AuditAction.Update,
+            summaryFa: $"اصلاح رکورد حضور ({AttendanceRules.ToFa(from)} ← {AttendanceRules.ToFa(status)}) — دلیل: {reason.Trim()}", schoolId: sid);
+        TempData["Success"] = "رکورد حضور اصلاح و در تاریخچه ثبت شد.";
+        return RedirectToAction(nameof(Mark), new { classroomId = rec.ClassroomId, date = dateJalali });
     }
 }

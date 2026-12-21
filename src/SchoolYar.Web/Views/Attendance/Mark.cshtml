@@ -118,6 +118,47 @@ else
     </form>
 }
 
+@if (Model.Rows.Any(r => r.HasRecord))
+{
+    <div class="card-sy p-3 mt-3">
+        <h6 class="mb-2"><i class="bi bi-pencil-square"></i> اصلاح رکوردهای ثبت‌شده (دلیل اجباری — در تاریخچه و Audit ثبت می‌شود)</h6>
+        <form method="post" asp-action="Correct" class="row g-2 align-items-end">
+            @Html.AntiForgeryToken()
+            <input type="hidden" name="classroomId" value="@Model.ClassroomId" />
+            <input type="hidden" name="dateJalali" value="@Model.DateJalali" />
+            <div class="col-md-3">
+                <label class="form-label small mb-1">دانش‌آموزِ دارای رکورد</label>
+                <select name="studentId" class="form-select form-select-sm">
+                    @foreach (var row in Model.Rows.Where(x => x.HasRecord))
+                    {
+                        <option value="@row.StudentId">@row.StudentName (@row.FileNumber)</option>
+                    }
+                </select>
+            </div>
+            <div class="col-md-2">
+                <label class="form-label small mb-1">وضعیت جدید</label>
+                <select name="status" class="form-select form-select-sm">
+                    @foreach (AttendanceStatus s in Enum.GetValues<AttendanceStatus>())
+                    {
+                        <option value="@s">@AttendanceRules.ToFa(s)</option>
+                    }
+                </select>
+            </div>
+            <div class="col-md-3">
+                <label class="form-label small mb-1">توضیح (اختیاری)</label>
+                <input type="text" name="note" class="form-control form-control-sm" maxlength="500" />
+            </div>
+            <div class="col-md-4">
+                <label class="form-label small mb-1">دلیل اصلاح (الزامی)</label>
+                <input type="text" name="reason" class="form-control form-control-sm" required maxlength="300" placeholder="مثلاً: غیبت موجه با مکاتبهٔ کتبی والدین تأیید شد." />
+            </div>
+            <div class="col-12">
+                <button type="submit" class="btn btn-outline-primary btn-sm"><i class="bi bi-check2-circle"></i> ثبت اصلاح</button>
+            </div>
+        </form>
+    </div>
+}
+
 @section Scripts {
     <script>
         (function () {
