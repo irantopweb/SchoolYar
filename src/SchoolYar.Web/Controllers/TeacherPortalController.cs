@@ -256,6 +256,13 @@ public class TeacherPortalController(
 
     // ===================== دفتر نمرات دیجیتال =====================
 
+    /// <summary>گزینهٔ فیلتر (سال تحصیلی یا درس) با نوع واقعی — OR-05 TASK A02.</summary>
+    public sealed class FilterOption
+    {
+        public Guid Id { get; set; }
+        public string Title { get; set; } = string.Empty;
+    }
+
     /// <summary>جدول یکپارچه: دانش‌آموزان (ردیف) × فعالیت‌های ارزیابی (ستون) + وزن‌دهی.</summary>
     [HttpGet]
     public async Task<IActionResult> Gradebook(Guid id, Guid? yearId, int? term, Guid? subjectId, string avgMode = "simple")
@@ -274,21 +281,55 @@ public class TeacherPortalController(
             .Select(s => new GradebookStudentRow { Id = s.Id, Name = s.FirstName + " " + s.LastName, FileNumber = s.FileNumber })
             .ToListAsync();
 
-        // ===== OR-04 TASK 07: فیلترهای سال/ترم/درس =====
+        // ===== OR-04 TASK 07 / OR-05 TASK A02+A03: فیلترهای سال/ترم/درس + محدودهٔ مجاز معلم =====
         var displayYearId = yearId ?? await SchoolYar.Web.Services.AcademicYearContext.ResolveDisplayYearAsync(Request.Cookies, SchoolId!.Value, db);
         ViewData["DisplayYearId"] = displayYearId;
-        ViewData["YearOptions"] = await db.AcademicYears.IgnoreQueryFilters().AsNoTracking()
+        // OR-05 TASK A02: نوع واقعی (FilterOption) به‌جای لیست ناشناس — cast ویو به List<dynamic> شکست می‌خورد و فیلتر خالی بود.
+        var yearList = await db.AcademicYears.IgnoreQueryFilters().AsNoTracking()
             .Where(y => y.SchoolId == SchoolId && !y.IsDeleted)
             .OrderByDescending(y => y.StartJalaliYear)
             .Select(y => new { y.Id, y.Title }).ToListAsync();
+        ViewData["YearOptions"] = yearList.Select(y => new FilterOption { Id = y.Id, Title = y.Title }).ToList();
         var termOptions = new (int Value, string Label)[] { (0, "همه"), (1, "نوبت اول"), (2, "نوبت دوم"), (3, "ارزشیابی مستمر") };
         ViewData["TermOptions"] = termOptions;
         ViewData["SelectedTerm"] = term ?? 0;
-        var subjects = await db.Subjects.IgnoreQueryFilters().AsNoTracking()
-            .Where(s => s.SchoolId == SchoolId && !s.IsDeleted)
-            .OrderBy(s => s.Name)
-            .Select(s => new { s.Id, s.Name }).ToListAsync();
-        ViewData["SubjectOptions"] = subjects;
+
+        // OR-05 TASK A03: تعیین محدودهٔ تدریس معلم برای این کلاس (سیاست مشترک EducationAccessService).
+        var (isTeacherScoped, teacherStaffId) = await access.GetTeacherScopeAsync(ActiveRole, UserId);
+        ViewData["IsTeacherScoped"] = isTeacherScoped;
+        List<Guid> allowedSubjectIds = [];
+        List<string> allowedSubjectNames = [];
+        if (isTeacherScoped && teacherStaffId is Guid tid)
+        {
+            var taughtMap = await access.TaughtSubjectsByClassroomAsync(tid);
+            allowedSubjectIds = taughtMap.GetValueOrDefault(classroomId, []);
+            allowedSubjectNames = await db.Subjects.IgnoreQueryFilters().AsNoTracking()
+                .Where(s => allowedSubjectIds.Contains(s.Id) && !s.IsDeleted)
+                .Select(s => s.Name).ToListAsync();
+        }
+
+        // گزینه‌های درس: معلم فقط دروس تدریس‌شده در همین کلاس؛ مدیر/کادر دروس برنامهٔ هفتگی کلاس (fallback همهٔ دروس).
+        List<FilterOption> subjectOptions;
+        if (isTeacherScoped)
+        {
+            var taughtSubjects = await db.Subjects.IgnoreQueryFilters().AsNoTracking()
+                .Where(s => allowedSubjectIds.Contains(s.Id) && !s.IsDeleted)
+                .OrderBy(s => s.Name)
+                .Select(s => new { s.Id, s.Name }).ToListAsync();
+            subjectOptions = taughtSubjects.Select(s => new FilterOption { Id = s.Id, Title = s.Name }).ToList();
+        }
+        else
+        {
+            var scheduledIds = await db.ScheduleSlots.IgnoreQueryFilters().AsNoTracking()
+                .Where(s => s.ClassroomId == classroomId && !s.IsDeleted)
+                .Select(s => s.SubjectId).Distinct().ToListAsync();
+            var subjectQuery = db.Subjects.IgnoreQueryFilters().AsNoTracking()
+                .Where(s => s.SchoolId == SchoolId && !s.IsDeleted);
+            subjectQuery = scheduledIds.Count > 0 ? subjectQuery.Where(s => scheduledIds.Contains(s.Id)) : subjectQuery.Where(s => s.IsActive);
+            var subjList = await subjectQuery.OrderBy(s => s.Name).Select(s => new { s.Id, s.Name }).ToListAsync();
+            subjectOptions = subjList.Select(s => new FilterOption { Id = s.Id, Title = s.Name }).ToList();
+        }
+        ViewData["SubjectOptions"] = subjectOptions;
         ViewData["SelectedSubjectId"] = subjectId;
         ViewData["AvgMode"] = avgMode == "weighted" ? "weighted" : "simple";
 
@@ -307,13 +348,13 @@ public class TeacherPortalController(
             };
         }
         if (subjectId is Guid sidF) examQuery = examQuery.Where(e => e.SubjectId == sidF);
-        var examColumns = await examQuery
+        var examRaw = await examQuery
             .OrderBy(e => e.Date)
-            .Select(e => new ActivityColumn { Id = e.Id, Kind = "exam", Label = e.Title + " (" + e.Subject + ")", MaxScore = e.MaxScore, Type = ExamType.Continuous })
+            .Select(e => new ActivityColumn { Id = e.Id, Kind = "exam", Label = e.Title + " (" + e.Subject + ")", MaxScore = e.MaxScore, Type = ExamType.Continuous, SubjectId = e.SubjectId, SubjectName = e.Subject })
             .ToListAsync();
         // نوع آزمون برای برچسب ترم (استنتاج نوبت از نوع ارزشیابی)
         var examTypeMap = await examQuery.Select(e => new { e.Id, e.Type }).ToListAsync();
-        foreach (var c in examColumns)
+        foreach (var c in examRaw)
             c.Type = examTypeMap.FirstOrDefault(x => x.Id == c.Id)?.Type ?? ExamType.Continuous;
 
         var classroomStr = classroomId.ToString();
@@ -322,13 +363,15 @@ public class TeacherPortalController(
         if (subjectId is Guid sidH) hwQuery = hwQuery.Where(h => h.SubjectId == sidH);
         var hwList = await hwQuery
             .OrderBy(h => h.DueAtUtc)
-            .Select(h => new ActivityColumn { Id = h.Id, Kind = "homework", Label = h.Title, MaxScore = h.MaxScore })
+            .Select(h => new ActivityColumn { Id = h.Id, Kind = "homework", Label = h.Title, MaxScore = h.MaxScore, SubjectId = h.SubjectId, SubjectName = h.Subject!.Name })
             .ToListAsync();
-        var columns = examColumns.Concat(hwList).ToList();
 
-        // نمرات: امتحان‌ها از Scores و تکالیف از HomeworkSubmissions
-        var examIds = examColumns.Select(c => c.Id).ToList();
-        var hwIds = hwList.Select(c => c.Id).ToList();
+        // OR-05 TASK A03: ستون‌های دفتر نمرات فقط فعالیت‌های مجاز همان معلم را نشان دهد (نمایش، نه فقط ذخیره).
+        var columns = ApplyTeacherSubjectScope(examRaw, hwList, isTeacherScoped, allowedSubjectIds, allowedSubjectNames);
+
+        // نمرات: امتحان‌ها از Scores و تکالیف از HomeworkSubmissions — فقط برای ستون‌های نمایان (محدودهٔ مجاز)
+        var examIds = columns.Where(c => c.Kind == "exam").Select(c => c.Id).ToList();
+        var hwIds = columns.Where(c => c.Kind == "homework").Select(c => c.Id).ToList();
         var studentIds = students.Select(s => s.Id).ToList();
         var examScores = await db.Scores.IgnoreQueryFilters().AsNoTracking()
             .Where(sc => examIds.Contains(sc.ExamId) && studentIds.Contains(sc.StudentId) && !sc.IsDeleted)
@@ -358,7 +401,8 @@ public class TeacherPortalController(
     /// <summary>ذخیرهٔ یک نمره در دفتر نمرات (نمرهٔ آزمون یا تکلیف).</summary>
     [HttpPost]
     [ValidateAntiForgeryToken]
-    public async Task<IActionResult> GradebookSave(Guid classroomId, string kind, Guid activityId, Guid studentId, decimal? score)
+    public async Task<IActionResult> GradebookSave(Guid classroomId, string kind, Guid activityId, Guid studentId, decimal? score,
+        Guid? yearId, int? term, Guid? subjectId, string avgMode = "simple")
     {
         if (!IsStaffView()) return Forbid();
         // TASK 02: سیاست مشترک دسترسی — معلم فقط فعالیت‌های کلاس/درس خود را مدیریت کند
@@ -368,7 +412,7 @@ public class TeacherPortalController(
         if (!studentInClass)
         {
             TempData["Error"] = "دانش‌آموز در کلاس انتخاب‌شده فعال نیست؛ نمره ثبت نشد.";
-            return RedirectToAction(nameof(Gradebook), new { id = classroomId });
+            return GradebookRedirect(classroomId, yearId, term, subjectId, avgMode);
         }
 
         if (kind == "exam")
@@ -380,7 +424,7 @@ public class TeacherPortalController(
             if (score is decimal ev && (ev < 0 || ev > exam.MaxScore))
             {
                 TempData["Error"] = $"نمره باید بین ۰ و نمره کامل ({exam.MaxScore}) باشد.";
-                return RedirectToAction(nameof(Gradebook), new { id = classroomId });
+                return GradebookRedirect(classroomId, yearId, term, subjectId, avgMode);
             }
             var scoreRow = await db.Scores.IgnoreQueryFilters()
                 .FirstOrDefaultAsync(sc => sc.ExamId == activityId && sc.StudentId == studentId && !sc.IsDeleted);
@@ -403,7 +447,7 @@ public class TeacherPortalController(
             if (score is decimal hv && (hv < 0 || hv > hw.MaxScore))
             {
                 TempData["Error"] = $"نمره باید بین ۰ و نمره کامل ({hw.MaxScore}) باشد.";
-                return RedirectToAction(nameof(Gradebook), new { id = classroomId });
+                return GradebookRedirect(classroomId, yearId, term, subjectId, avgMode);
             }
             var sub = await db.HomeworkSubmissions.IgnoreQueryFilters()
                 .FirstOrDefaultAsync(s => s.HomeworkId == activityId && s.StudentId == studentId && !s.IsDeleted);
@@ -413,15 +457,35 @@ public class TeacherPortalController(
         await auditService.LogAsync(kind == "exam" ? nameof(Score) : nameof(HomeworkSubmission), activityId.ToString(), AuditAction.Update,
             summaryFa: $"ثبت/به‌روزرسانی نمرهٔ {kind} در دفتر نمرات.", schoolId: SchoolId);
         TempData["Success"] = "نمره ثبت شد.";
-        return RedirectToAction(nameof(Gradebook), new { id = classroomId });
+        return GradebookRedirect(classroomId, yearId, term, subjectId, avgMode);
     }
+
+    /// <summary>OR-05 TASK A01/A02: بازگشت به دفتر نمرات با حفظ فیلترهای سال/نوبت/درس/نوع میانگین.</summary>
+    private IActionResult GradebookRedirect(Guid classroomId, Guid? yearId, int? term, Guid? subjectId, string? avgMode) =>
+        RedirectToAction(nameof(Gradebook), new
+        {
+            id = classroomId,
+            yearId,
+            term,
+            subjectId,
+            avgMode = avgMode == "weighted" ? "weighted" : "simple",
+        });
 
     /// <summary>ذخیرهٔ وزن‌دهی دفتر نمرات (درصد از ۱۰۰).</summary>
     [HttpPost]
     [ValidateAntiForgeryToken]
-    public async Task<IActionResult> WeightSave(Guid classroomId, int homeworkWeight, int examWeight, int participationWeight, int continuousWeight)
+    public async Task<IActionResult> WeightSave(Guid classroomId, int homeworkWeight, int examWeight, int participationWeight, int continuousWeight,
+        Guid? yearId, int? term, Guid? subjectId, string avgMode = "simple")
     {
         if (!IsStaffView()) return Forbid();
+        // OR-05 TASK A03: وزن‌دهی کلاسی بر همهٔ دروس اثر دارد؛ معلم فقط می‌تواند نمرات درس خود را مدیریت کند،
+        // نه وزن‌دهی کل کلاس. این تنظیم متعلق به مدیر/کادر آموزشی است.
+        var (isTeacherScopedW, _) = await access.GetTeacherScopeAsync(ActiveRole, UserId);
+        if (isTeacherScopedW)
+        {
+            TempData["Error"] = "تغییر وزن‌دهی دفتر نمرات فقط برای مدیر و کادر آموزشی مجاز است.";
+            return GradebookRedirect(classroomId, yearId, term, subjectId, avgMode);
+        }
         // TASK 02: مدیریت وزن‌دهی فقط برای کلاس‌های تحت تدریس معلم
         if (!await access.CanAccessClassroomAsync(ActiveRole, UserId, classroomId)) return Forbid();
         var config = await db.GradebookConfigs.IgnoreQueryFilters()
@@ -439,7 +503,7 @@ public class TeacherPortalController(
         await auditService.LogAsync(nameof(GradebookConfig), classroomId.ToString(), AuditAction.Update,
             summaryFa: "وزن‌دهی دفتر نمرات به‌روزرسانی شد.");
         TempData["Success"] = "وزن‌دهی ذخیره شد.";
-        return RedirectToAction(nameof(Gradebook), new { id = classroomId });
+        return GradebookRedirect(classroomId, yearId, term, subjectId, avgMode);
     }
 
     /// <summary>
@@ -457,6 +521,18 @@ public class TeacherPortalController(
         if (!await access.CanAccessClassroomAsync(ActiveRole, UserId, classroomId)) return Forbid();
 
         var displayYearId = yearId ?? await SchoolYar.Web.Services.AcademicYearContext.ResolveDisplayYearAsync(Request.Cookies, SchoolId!.Value, db);
+        // OR-05 TASK A03: خروجی Excel نیز صرفاً اطلاعات مجاز همان معلم را شامل شود.
+        var (isTeacherScopedE, teacherStaffIdE) = await access.GetTeacherScopeAsync(ActiveRole, UserId);
+        List<Guid> allowedSubjectIdsE = [];
+        List<string> allowedSubjectNamesE = [];
+        if (isTeacherScopedE && teacherStaffIdE is Guid tidE)
+        {
+            var taughtMapE = await access.TaughtSubjectsByClassroomAsync(tidE);
+            allowedSubjectIdsE = taughtMapE.GetValueOrDefault(classroomId, []);
+            allowedSubjectNamesE = await db.Subjects.IgnoreQueryFilters().AsNoTracking()
+                .Where(s => allowedSubjectIdsE.Contains(s.Id) && !s.IsDeleted)
+                .Select(s => s.Name).ToListAsync();
+        }
         var examQuery = db.Exams.IgnoreQueryFilters().AsNoTracking().Where(e => e.ClassroomId == classroomId && !e.IsDeleted);
         if (displayYearId is Guid dy) examQuery = examQuery.Where(e => e.AcademicYearId == dy);
         if (term is int t && t > 0)
@@ -469,22 +545,22 @@ public class TeacherPortalController(
             };
         if (subjectId is Guid sidF) examQuery = examQuery.Where(e => e.SubjectId == sidF);
         var examColumns = await examQuery.OrderBy(e => e.Date)
-            .Select(e => new ActivityColumn { Id = e.Id, Kind = "exam", Label = e.Title + " (" + e.Subject + ")", MaxScore = e.MaxScore }).ToListAsync();
+            .Select(e => new ActivityColumn { Id = e.Id, Kind = "exam", Label = e.Title + " (" + e.Subject + ")", MaxScore = e.MaxScore, SubjectId = e.SubjectId, SubjectName = e.Subject }).ToListAsync();
         var classroomStr = classroomId.ToString();
         var hwQuery = db.Homeworks.IgnoreQueryFilters().AsNoTracking()
             .Where(h => !h.IsDeleted && h.Status != HomeworkStatus.Draft && h.ClassroomIdsCsv.Contains(classroomStr));
         if (subjectId is Guid sidH) hwQuery = hwQuery.Where(h => h.SubjectId == sidH);
         var hwList = await hwQuery.OrderBy(h => h.DueAtUtc)
-            .Select(h => new ActivityColumn { Id = h.Id, Kind = "homework", Label = h.Title, MaxScore = h.MaxScore }).ToListAsync();
-        var columns = examColumns.Concat(hwList).ToList();
+            .Select(h => new ActivityColumn { Id = h.Id, Kind = "homework", Label = h.Title, MaxScore = h.MaxScore, SubjectId = h.SubjectId, SubjectName = h.Subject!.Name }).ToListAsync();
+        var columns = ApplyTeacherSubjectScope(examColumns, hwList, isTeacherScopedE, allowedSubjectIdsE, allowedSubjectNamesE);
 
         var students = await db.Students.IgnoreQueryFilters().AsNoTracking()
             .Where(s => s.ClassroomId == classroomId && s.Status == StudentStatus.Active && !s.IsDeleted)
             .OrderBy(s => s.FileNumber)
             .Select(s => new GradebookStudentRow { Id = s.Id, Name = s.FirstName + " " + s.LastName, FileNumber = s.FileNumber })
             .ToListAsync();
-        var examIds = examColumns.Select(c => c.Id).ToList();
-        var hwIds = hwList.Select(c => c.Id).ToList();
+        var examIds = columns.Where(c => c.Kind == "exam").Select(c => c.Id).ToList();
+        var hwIds = columns.Where(c => c.Kind == "homework").Select(c => c.Id).ToList();
         var studentIds = students.Select(s => s.Id).ToList();
         var examScores = await db.Scores.IgnoreQueryFilters().AsNoTracking()
             .Where(sc => examIds.Contains(sc.ExamId) && studentIds.Contains(sc.StudentId) && !sc.IsDeleted)
@@ -709,6 +785,29 @@ public class TeacherPortalController(
         public decimal MaxScore { get; set; }
         /// <summary>نوع ارزشیابی آزمون (برای برچسب نوبت/ترم) — OR-04 TASK 07.</summary>
         public ExamType Type { get; set; } = ExamType.Continuous;
+        /// <summary>شناسهٔ درس فعالیت (برای کنترل محدودهٔ مجاز معلم) — OR-05 TASK A03.</summary>
+        public Guid? SubjectId { get; set; }
+        /// <summary>نام درس (برای آزمون‌های قدیمی بدون SubjectId) — OR-05 TASK A03.</summary>
+        public string? SubjectName { get; set; }
+    }
+
+    /// <summary>
+    /// OR-05 TASK A03: اعمال محدودهٔ موضوعی معلم روی ستون‌های دفتر نمرات.
+    /// معلم فقط آزمون/تکلیف دروس تدریس‌شده در همین کلاس را می‌بیند؛
+    /// آزمون قدیمی (بدون SubjectId) با نام درس تطبیق می‌یابد. مدیر/کادر بدون محدودیت.
+    /// </summary>
+    private static List<ActivityColumn> ApplyTeacherSubjectScope(
+        List<ActivityColumn> examColumns, List<ActivityColumn> hwColumns,
+        bool isTeacherScoped, List<Guid> allowedSubjectIds, List<string> allowedSubjectNames)
+    {
+        var all = examColumns.Concat(hwColumns).ToList();
+        if (!isTeacherScoped) return all;
+        var idSet = allowedSubjectIds.ToHashSet();
+        var nameSet = allowedSubjectNames.ToHashSet(StringComparer.OrdinalIgnoreCase);
+        return all.Where(c =>
+            (c.SubjectId is Guid sid && idSet.Contains(sid)) ||
+            (c.SubjectId is null && c.SubjectName is not null && nameSet.Contains(c.SubjectName))
+        ).ToList();
     }
 
     public sealed class MeetingRow

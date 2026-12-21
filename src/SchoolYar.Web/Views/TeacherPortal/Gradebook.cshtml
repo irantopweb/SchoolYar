@@ -6,18 +6,19 @@
     var students = ViewData["Students"] as List<SchoolYar.Web.Controllers.TeacherPortalController.GradebookStudentRow> ?? [];
     var columns = ViewData["Columns"] as List<SchoolYar.Web.Controllers.TeacherPortalController.ActivityColumn> ?? [];
     var config = ViewData["Config"] as GradebookConfig;
-    var yearOptions = ViewData["YearOptions"] as List<dynamic> ?? [];
+    // OR-05 TASK A02: نوع واقعی FilterOption — cast قبلی به List<dynamic) روی لیست ناشناس always null می‌شد → فیلتر خالی.
+    var yearOptions = ViewData["YearOptions"] as List<SchoolYar.Web.Controllers.TeacherPortalController.FilterOption> ?? [];
     var termOptions = ViewData["TermOptions"] as (int Value, string Label)[] ?? [];
     var selectedTerm = (int)(ViewData["SelectedTerm"] ?? 0);
-    var subjectOptions = ViewData["SubjectOptions"] as List<dynamic> ?? [];
+    var subjectOptions = ViewData["SubjectOptions"] as List<SchoolYar.Web.Controllers.TeacherPortalController.FilterOption> ?? [];
     var selectedSubjectId = ViewData["SelectedSubjectId"] as Guid?;
     var selectedYearId = ViewData["DisplayYearId"] as Guid?;
     var avgMode = ViewData["AvgMode"] as string ?? "simple";
+    var isTeacherScoped = ViewData["IsTeacherScoped"] as bool? ?? false;
     var hwWeight = (int)(ViewData["HomeworkWeight"] ?? 30);
     var examWeight = (int)(ViewData["ExamWeight"] ?? 50);
     var wSum = hwWeight + examWeight;
     ViewData["Title"] = "دفتر نمرات — " + (classroom?.Name ?? "");
-    var exportQuery = $"id={classroom?.Id}&yearId={selectedYearId}&term={selectedTerm}&subjectId={selectedSubjectId}&avgMode={avgMode}";
 }
 <div class="card-sy p-3 mb-3 d-flex flex-wrap gap-2 align-items-center">
     <h6 class="mb-0"><i class="bi bi-table"></i> دفتر نمرات دیجیتال — @classroom?.Name</h6>
@@ -27,16 +28,16 @@
     <span class="badge text-bg-light">مستمر: @(config?.ContinuousWeight ?? 10)٪</span>
 </div>
 
-@* OR-04 TASK 07: فیلترهای سال/ترم/درس + حالت میانگین + خروجی Excel/چاپ *@
+@* OR-04 TASK 07 / OR-05 TASK A01: فیلترهای سال/ترم/درس + حالت میانگین + خروجی Excel/چاپ *@
 <div class="card-sy p-3 mb-3">
-    <form method="get" action="/TeacherPortal/Gradebook/@classroom?.Id" class="row g-2 align-items-end">
+    <form method="get" asp-action="Gradebook" asp-route-id="@classroom?.Id" class="row g-2 align-items-end">
         <div class="col-6 col-md-3">
             <label class="form-label small mb-1">سال تحصیلی</label>
             <select name="yearId" class="form-select form-select-sm">
                 <option value="">— سال جاری —</option>
-                @foreach (dynamic y in yearOptions)
+                @foreach (var y in yearOptions)
                 {
-                    <option value="@y.Id" selected="@(selectedYearId == (Guid)y.Id)">@y.Title</option>
+                    <option value="@y.Id" selected="@(selectedYearId == y.Id)">@y.Title</option>
                 }
             </select>
         </div>
@@ -53,9 +54,9 @@
             <label class="form-label small mb-1">درس</label>
             <select name="subjectId" class="form-select form-select-sm">
                 <option value="">— همهٔ دروس —</option>
-                @foreach (dynamic s in subjectOptions)
+                @foreach (var s in subjectOptions)
                 {
-                    <option value="@s.Id" selected="@(selectedSubjectId == (Guid)s.Id)">@s.Name</option>
+                    <option value="@s.Id" selected="@(selectedSubjectId == s.Id)">@s.Title</option>
                 }
             </select>
         </div>
@@ -71,23 +72,45 @@
         </div>
     </form>
     <div class="d-flex gap-2 mt-2">
-        <a href="/TeacherPortal/GradebookExport/@exportQuery" class="btn btn-outline-success btn-sm"><i class="bi bi-file-earmark-excel"></i> خروجی Excel</a>
+        @* OR-05 TASK A01: تولید استاندارد URL با Tag Helper؛ لینک قبلی «?» نداشت و مسیر نامعتبر/۴۰۴ می‌ساخت.
+           مقادیر خالی حذف و فیلترها در خروجی حفظ می‌شوند. *@
+        <a asp-action="GradebookExport"
+           asp-route-id="@classroom?.Id"
+           asp-route-yearId="@selectedYearId"
+           asp-route-term="@selectedTerm"
+           asp-route-subjectId="@selectedSubjectId"
+           asp-route-avgMode="@avgMode"
+           class="btn btn-outline-success btn-sm"><i class="bi bi-file-earmark-excel"></i> خروجی Excel</a>
         <button type="button" class="btn btn-outline-secondary btn-sm gradebook-no-print" onclick="window.print()"><i class="bi bi-printer"></i> چاپ</button>
     </div>
 </div>
 
-<form method="post" action="/TeacherPortal/WeightSave" class="card-sy p-3 mb-3">
-    @Html.AntiForgeryToken()
-    <input type="hidden" name="classroomId" value="@classroom?.Id" />
-    <div class="row g-2 align-items-end">
-        <div class="col-6 col-md-2"><label class="form-label small mb-1">وزن تکالیف٪</label><input type="number" name="homeworkWeight" min="0" max="100" value="@(config?.HomeworkWeight ?? 30)" class="form-control form-control-sm" /></div>
-        <div class="col-6 col-md-2"><label class="form-label small mb-1">وزن آزمون٪</label><input type="number" name="examWeight" min="0" max="100" value="@(config?.ExamWeight ?? 50)" class="form-control form-control-sm" /></div>
-        <div class="col-6 col-md-2"><label class="form-label small mb-1">وزن فعالیت٪</label><input type="number" name="participationWeight" min="0" max="100" value="@(config?.ParticipationWeight ?? 10)" class="form-control form-control-sm" /></div>
-        <div class="col-6 col-md-2"><label class="form-label small mb-1">وزن مستمر٪</label><input type="number" name="continuousWeight" min="0" max="100" value="@(config?.ContinuousWeight ?? 10)" class="form-control form-control-sm" /></div>
-        <div class="col-md-2"><button class="btn btn-outline-primary btn-sm w-100"><i class="bi bi-save"></i> ذخیرهٔ وزن‌دهی</button></div>
+@if (isTeacherScoped)
+{
+    @* OR-05 TASK A03: وزن‌دهی کلاسی فقط برای مدیر/کادر — معلم فقط نمایش (فقط‌خواندنی). *@
+    <div class="card-sy p-3 mb-3">
+        <span class="small text-muted"><i class="bi bi-info-circle"></i> وزن‌دهی دفتر نمرات (توسط مدیر): تکالیف @(config?.HomeworkWeight ?? 30)٪، آزمون @(config?.ExamWeight ?? 50)٪، فعالیت @(config?.ParticipationWeight ?? 10)٪، مستمر @(config?.ContinuousWeight ?? 10)٪</span>
     </div>
-    <div class="form-hint mt-1">جمع وزن‌ها باید ۱۰۰ باشد؛ میانگین وزنی در محاسبهٔ وضعیت دانش‌آموز اعمال می‌شود.</div>
-</form>
+}
+else
+{
+    <form method="post" action="/TeacherPortal/WeightSave" class="card-sy p-3 mb-3">
+        @Html.AntiForgeryToken()
+        <input type="hidden" name="classroomId" value="@classroom?.Id" />
+        <input type="hidden" name="yearId" value="@selectedYearId" />
+        <input type="hidden" name="term" value="@selectedTerm" />
+        <input type="hidden" name="subjectId" value="@selectedSubjectId" />
+        <input type="hidden" name="avgMode" value="@avgMode" />
+        <div class="row g-2 align-items-end">
+            <div class="col-6 col-md-2"><label class="form-label small mb-1">وزن تکالیف٪</label><input type="number" name="homeworkWeight" min="0" max="100" value="@(config?.HomeworkWeight ?? 30)" class="form-control form-control-sm" /></div>
+            <div class="col-6 col-md-2"><label class="form-label small mb-1">وزن آزمون٪</label><input type="number" name="examWeight" min="0" max="100" value="@(config?.ExamWeight ?? 50)" class="form-control form-control-sm" /></div>
+            <div class="col-6 col-md-2"><label class="form-label small mb-1">وزن فعالیت٪</label><input type="number" name="participationWeight" min="0" max="100" value="@(config?.ParticipationWeight ?? 10)" class="form-control form-control-sm" /></div>
+            <div class="col-6 col-md-2"><label class="form-label small mb-1">وزن مستمر٪</label><input type="number" name="continuousWeight" min="0" max="100" value="@(config?.ContinuousWeight ?? 10)" class="form-control form-control-sm" /></div>
+            <div class="col-md-2"><button class="btn btn-outline-primary btn-sm w-100"><i class="bi bi-save"></i> ذخیرهٔ وزن‌دهی</button></div>
+        </div>
+        <div class="form-hint mt-1">جمع وزن‌ها باید ۱۰۰ باشد؛ میانگین وزنی در محاسبهٔ وضعیت دانش‌آموز اعمال می‌شود.</div>
+    </form>
+}
 
 <div class="card-sy p-2">
     <div class="table-responsive" style="max-height:600px">
@@ -120,6 +143,11 @@
                                     <input type="hidden" name="kind" value="@col.Kind" />
                                     <input type="hidden" name="activityId" value="@col.Id" />
                                     <input type="hidden" name="studentId" value="@st.Id" />
+                                    @* OR-05 TASK A01/A02: حفظ فیلترها پس از ذخیرهٔ نمره *@
+                                    <input type="hidden" name="yearId" value="@selectedYearId" />
+                                    <input type="hidden" name="term" value="@selectedTerm" />
+                                    <input type="hidden" name="subjectId" value="@selectedSubjectId" />
+                                    <input type="hidden" name="avgMode" value="@avgMode" />
                                     <input type="number" name="score" step="0.25" min="0" max="@col.MaxScore" value="@val"
                                            class="form-control form-control-sm gradebook-cell" style="width:64px" />
                                     <button class="btn btn-sm btn-link p-0 gradebook-no-print" title="ذخیره"><i class="bi bi-check"></i></button>
