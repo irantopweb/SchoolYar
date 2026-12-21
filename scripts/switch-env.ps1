@@ -1,5 +1,5 @@
 <#
-  SchoolYar environment switcher (Operational Readiness 03 — TASK 10)
+  SchoolYar environment switcher (Operational Readiness 03 - TASK 10)
 
   Usage:
     powershell -ExecutionPolicy Bypass -File scripts\switch-env.ps1 -TargetEnv Test    # test env  -> port 5099, SchoolYar_Test
@@ -36,7 +36,7 @@ else { $dbName = 'SchoolYar_Dev'; $port = 5007 }
 
 $dbCheck = sqlcmd -S . -d master -Q "SET NOCOUNT ON; SELECT CASE WHEN DB_ID('$dbName') IS NOT NULL THEN 1 ELSE 0 END;" -h -1 -W
 if (($dbCheck | Select-Object -Last 1).Trim() -ne '1') {
-    Write-Host ("ERROR: target database '$dbName' does not exist. Aborting — nothing was started.")
+    Write-Host ("ERROR: target database '$dbName' does not exist. Aborting - nothing was started.")
     exit 1
 }
 Write-Host ("Target database verified: " + $dbName + "  (port " + $port + ")")
