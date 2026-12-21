@@ -1,0 +1,148 @@
+@model IntegrityWorkbenchViewModel
+@using SchoolYar.Web.Services
+@{
+    var issueOptions = new (SchoolYar.Web.ViewModels.IntegrityIssueKind K, string Label)[]
+    {
+        (SchoolYar.Web.ViewModels.IntegrityIssueKind.MissingCurrentEnrollment, "بدون ثبت‌نام سال جاری"),
+        (SchoolYar.Web.ViewModels.IntegrityIssueKind.EnrollmentWithoutClass, "ثبت‌نام بدون کلاس"),
+        (SchoolYar.Web.ViewModels.IntegrityIssueKind.YearMismatch, "مغایرت سال کلاس/ثبت‌نام"),
+        (SchoolYar.Web.ViewModels.IntegrityIssueKind.GradeMismatch, "مغایرت پایه"),
+        (SchoolYar.Web.ViewModels.IntegrityIssueKind.Duplicate, "رکورد تکراری"),
+        (SchoolYar.Web.ViewModels.IntegrityIssueKind.NeedsDecision, "نیازمند تصمیم مدیر"),
+        (SchoolYar.Web.ViewModels.IntegrityIssueKind.None, "ساختار سالم"),
+    };
+}
+
+@* OR-05 فاز B: میز کار یکپارچگی ثبت‌نام و تخصیص کلاس — تشخیص از دادهٔ واقعی، اصلاح با ویزارد *@
+<div class="card-sy p-3 mb-3">
+    <div class="d-flex justify-content-between align-items-center flex-wrap gap-2">
+        <h6 class="mb-0"><i class="bi bi-shield-check"></i> میز کار یکپارچگی ثبت‌نام و تخصیص کلاس</h6>
+        <div class="d-flex gap-2 no-print">
+            <a href="@Url.Action("Capacity", "Admissions")" class="btn btn-sm btn-outline-secondary"><i class="bi bi-arrow-right"></i> مدیریت ظرفیت</a>
+            <a asp-action="Export" asp-route-yearId="@Model.SelectedYearId" class="btn btn-sm btn-outline-success"><i class="bi bi-file-earmark-excel"></i> خروجی Excel گزارش</a>
+            <button type="button" class="btn btn-sm btn-outline-secondary no-print" onclick="window.print()"><i class="bi bi-printer"></i> چاپ</button>
+        </div>
+    </div>
+    <div class="small text-muted mt-1">سال هدف: @(string.IsNullOrEmpty(Model.TargetYearTitle) ? "— انتخاب سال —" : Model.TargetYearTitle) — ناسازگاری‌ها از دادهٔ واقعی تشخیص داده می‌شوند؛ هیچ ثبت‌نام خودکار یا حذف گروهی انجام نمی‌شود.</div>
+</div>
+
+@* ===== شاخص‌های گزارش مدیریتی (B05) ===== *@
+<div class="row g-2 mb-3">
+    <div class="col-6 col-md-3 col-xl"><div class="card-sy p-2 text-center h-100"><div class="fs-5 fw-bold text-success">@Model.ValidEnrollmentCount</div><div class="small text-muted">ثبت‌نام معتبر</div></div></div>
+    <div class="col-6 col-md-3 col-xl"><div class="card-sy p-2 text-center h-100"><div class="fs-5 fw-bold text-danger">@Model.WithoutCurrentEnrollmentCount</div><div class="small text-muted">بدون ثبت‌نام سال جاری</div></div></div>
+    <div class="col-6 col-md-3 col-xl"><div class="card-sy p-2 text-center h-100"><div class="fs-5 fw-bold text-warning">@Model.EnrollmentWithoutClassCount</div><div class="small text-muted">ثبت‌نام بدون کلاس</div></div></div>
+    <div class="col-6 col-md-3 col-xl"><div class="card-sy p-2 text-center h-100"><div class="fs-5 fw-bold text-warning">@Model.YearMismatchCount</div><div class="small text-muted">مغایرت سال</div></div></div>
+    <div class="col-6 col-md-3 col-xl"><div class="card-sy p-2 text-center h-100"><div class="fs-5 fw-bold text-info">@Model.GradeMismatchCount</div><div class="small text-muted">مغایرت پایه</div></div></div>
+    <div class="col-6 col-md-3 col-xl"><div class="card-sy p-2 text-center h-100"><div class="fs-5 fw-bold text-danger">@Model.DuplicateCount</div><div class="small text-muted">موارد تکراری</div></div></div>
+    <div class="col-6 col-md-3 col-xl"><div class="card-sy p-2 text-center h-100"><div class="fs-5 fw-bold text-primary">@Model.FixedCount</div><div class="small text-muted">اصلاح‌شده (@EnrollmentIntegrityService.FixMarker)</div></div></div>
+    <div class="col-6 col-md-3 col-xl"><div class="card-sy p-2 text-center h-100"><div class="fs-5 fw-bold text-secondary">@Model.NeedsDecisionCount</div><div class="small text-muted">نیازمند تصمیم مدیر</div></div></div>
+</div>
+
+@* ===== فیلترها ===== *@
+<div class="card-sy p-3 mb-3 no-print">
+    <form method="get" asp-action="Index" class="row g-2 align-items-end">
+        <div class="col-6 col-md-2">
+            <label class="form-label small mb-1">سال تحصیلی</label>
+            <select name="yearId" class="form-select form-select-sm">
+                @foreach (var y in Model.YearOptions)
+                {
+                    <option value="@y.Id" selected="@(y.Selected)">@y.Title</option>
+                }
+            </select>
+        </div>
+        <div class="col-6 col-md-2">
+            <label class="form-label small mb-1">پایه</label>
+            <select name="grade" class="form-select form-select-sm">
+                <option value="">— همه —</option>
+                @foreach (var g in Model.Grades)
+                {
+                    <option value="@g" selected="@(Model.SelectedGrade == g)">پایه @g</option>
+                }
+            </select>
+        </div>
+        <div class="col-6 col-md-3">
+            <label class="form-label small mb-1">کلاس</label>
+            <select name="classroomId" class="form-select form-select-sm">
+                <option value="">— همهٔ کلاس‌ها —</option>
+                @foreach (var c in Model.ClassroomOptions)
+                {
+                    <option value="@c.Id" selected="@(c.Selected)">@c.Title</option>
+                }
+            </select>
+        </div>
+        <div class="col-6 col-md-3">
+            <label class="form-label small mb-1">نوع ناسازگاری</label>
+            <select name="issue" class="form-select form-select-sm">
+                <option value="">— همه —</option>
+                @foreach (var io in issueOptions)
+                {
+                    <option value="@io.K" selected="@(Model.SelectedIssue == io.K)">@io.Label</option>
+                }
+            </select>
+        </div>
+        <div class="col-md-4">
+            <label class="form-label small mb-1">جست‌وجوی دانش‌آموز (نام یا شماره پرونده)</label>
+            <input name="search" value="@Model.Search" class="form-control form-control-sm" placeholder="مثلاً S1009 یا نام خانوادگی" />
+        </div>
+        <div class="col-md-2 d-flex gap-1">
+            <button class="btn btn-outline-primary btn-sm w-100"><i class="bi bi-funnel"></i> اعمال</button>
+        </div>
+    </form>
+</div>
+
+@* ===== جدول موارد ===== *@
+<div class="card-sy p-2">
+    <div class="table-responsive" style="max-height:640px">
+        <table class="table table-sm table-sy align-middle integrity-table">
+            <thead>
+                <tr>
+                    <th>پرونده</th><th>دانش‌آموز</th><th>وضعیت</th><th>کلاس تخصیص‌یافته</th><th>سال کلاس</th><th>سال پرونده</th>
+                    <th>ناسازگاری</th><th>اهمیت</th><th>علت دقیق</th><th>پیشنهاد</th><th>سوابق ثبت‌نام</th><th class="no-print">عملیات</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var r in Model.Rows)
+                {
+                    <tr>
+                        <td class="small">@r.FileNumber</td>
+                        <td class="small">@r.FullName</td>
+                        <td><span class="badge @(r.Status == 1 ? "text-bg-success" : "text-bg-secondary")">@r.StatusFa</span></td>
+                        <td class="small">@(r.ClassName ?? "—")@(r.ClassroomGrade is int gl ? " (پایه " + gl + ")" : "")</td>
+                        <td class="small">@(r.ClassroomYearTitle ?? "—")</td>
+                        <td class="small">@(r.StudentYearTitle ?? "—")</td>
+                        <td><span class="badge @(r.Issue == SchoolYar.Web.ViewModels.IntegrityIssueKind.None ? "text-bg-success" : "text-bg-light border")">@r.IssueFa</span></td>
+                        <td><span class="@r.SeverityClass fw-bold small">@r.SeverityFa</span></td>
+                        <td class="small" style="max-width:260px">@r.ReasonFa</td>
+                        <td class="small" style="max-width:220px">@r.SuggestionFa</td>
+                        <td class="small text-muted">
+                            @(r.EnrollmentSummaryFa ?? "بدون سابقه")
+                            @if (r.PreviouslyFixed)
+                            {
+                                <span class="badge text-bg-info">اصلاح‌شده</span>
+                            }
+                        </td>
+                        <td class="no-print text-nowrap">
+                            <a asp-action="Wizard" asp-route-id="@r.StudentId" asp-route-yearId="@r.TargetYearId" class="btn btn-sm btn-outline-primary"><i class="bi bi-tools"></i> بررسی و اصلاح</a>
+                            <a href="/Students/Details/@r.StudentId" class="btn btn-sm btn-outline-secondary" title="پرونده ۳۶۰"><i class="bi bi-person-badge"></i></a>
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+    @if (Model.Rows.Count == 0)
+    {
+        <div class="portal-empty"><i class="bi bi-clipboard-check"></i> موردی با فیلترهای فعلی یافت نشد. اگر این انتظار می‌رود، ساختار ثبت‌نام و تخصیص سالم است.</div>
+    }
+</div>
+
+@section Styles {
+    <style>
+        .integrity-table thead th { position: sticky; top: 0; background: #fff; z-index: 2; }
+        @@media print {
+            .no-print, .btn { display: none !important; }
+            .card-sy { border: none !important; box-shadow: none !important; }
+            .integrity-table td, .integrity-table th { border: 1px solid #ccc !important; font-size: .7rem; }
+        }
+    </style>
+}

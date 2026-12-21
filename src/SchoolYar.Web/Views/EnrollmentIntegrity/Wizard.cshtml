@@ -1,0 +1,158 @@
+@model IntegrityCaseViewModel
+@{
+    var r = Model.Row;
+    var canConfirm = r.AutoFixable;
+}
+
+@* OR-05 TASK B03: ویزارد اصلاح ثبت‌نام — بررسی، سوابق، انتخاب راهکار، پیش‌نمایش، کنترل قواعد، دلیل، تأیید نهایی *@
+<div class="card-sy p-3 mb-3">
+    <div class="d-flex justify-content-between align-items-center flex-wrap gap-2">
+        <h6 class="mb-0"><i class="bi bi-tools"></i> ویزارد اصلاح مورد: @(r.FullName) (@r.FileNumber)</h6>
+        <a asp-action="Index" asp-route-yearId="@r.TargetYearId" class="btn btn-sm btn-outline-secondary no-print"><i class="bi bi-arrow-right"></i> بازگشت به میز کار</a>
+    </div>
+    <div class="small text-muted mt-1">
+        مرحله @Model.Step از ۲ — سال هدف: @(string.IsNullOrEmpty(r.TargetYearTitle) ? "—" : r.TargetYearTitle)
+        @if (r.PreviouslyFixed)
+        {
+            <span class="badge text-bg-info ms-1">این پرونده قبلاً اصلاح شده است</span>
+        }
+    </div>
+</div>
+
+@* ===== مرحلهٔ ۱: مشاهدهٔ وضعیت موجود ===== *@
+<div class="card-sy p-3 mb-3">
+    <h6 class="mb-2"><i class="bi bi-eye"></i> ۱) وضعیت موجود</h6>
+    <div class="row g-2 small">
+        <div class="col-md-3"><span class="text-muted">شماره پرونده:</span> <strong>@r.FileNumber</strong></div>
+        <div class="col-md-3"><span class="text-muted">وضعیت دانش‌آموز:</span> <strong>@r.StatusFa</strong></div>
+        <div class="col-md-3"><span class="text-muted">کلاس تخصیص‌یافته:</span> <strong>@(r.ClassName ?? "—")</strong>@(r.ClassroomGrade is int glw ? " (پایه " + glw + ")" : "")</div>
+        <div class="col-md-3"><span class="text-muted">سال تحصیلی کلاس:</span> <strong>@(r.ClassroomYearTitle ?? "—")</strong></div>
+        <div class="col-md-3"><span class="text-muted">سال تحصیلی پرونده:</span> <strong>@(r.StudentYearTitle ?? "—")</strong></div>
+        <div class="col-md-3"><span class="text-muted">سال هدف میز کار:</span> <strong>@r.TargetYearTitle</strong></div>
+        <div class="col-md-3"><span class="text-muted">ناسازگاری:</span> <span class="badge text-bg-light border">@r.IssueFa</span> <span class="@r.SeverityClass fw-bold">اهمیت: @r.SeverityFa</span></div>
+        <div class="col-md-9"><span class="text-muted">تعداد سوابق ثبت‌نام:</span> <strong>@r.EnrollmentCount</strong></div>
+        <div class="col-12"><span class="text-muted">علت دقیق ناسازگاری:</span> @r.ReasonFa</div>
+        <div class="col-12"><span class="text-muted">پیشنهاد اصلاح:</span> @r.SuggestionFa</div>
+    </div>
+</div>
+
+@* ===== مرحلهٔ ۲: سوابق سنوات گذشته ===== *@
+<div class="card-sy p-3 mb-3">
+    <h6 class="mb-2"><i class="bi bi-clock-history"></i> ۲) سوابق ثبت‌نام موجود (سنوات گذشته)</h6>
+    @if (Model.History.Count == 0)
+    {
+        <div class="text-muted small">هیچ سابقهٔ ثبت‌نامی برای این دانش‌آموز وجود ندارد — همین یافته بخشی از تشخیص ناسازگاری است.</div>
+    }
+    else
+    {
+        <table class="table table-sm table-sy align-middle">
+            <thead><tr><th>سال تحصیلی</th><th>کلاس</th><th>پایه</th><th>وضعیت</th><th>جاری؟</th><th>تاریخ ثبت‌نام</th><th>یادداشت</th></tr></thead>
+            <tbody>
+                @foreach (var h in Model.History)
+                {
+                    <tr>
+                        <td class="small">@h.YearTitle</td>
+                        <td class="small">@(h.ClassName ?? "بدون کلاس")</td>
+                        <td class="small">@(h.GradeLevel?.ToString() ?? "—")</td>
+                        <td class="small">@h.StatusFa</td>
+                        <td>@(h.IsCurrent ? "بله" : "خیر")</td>
+                        <td class="small">@h.EnrollmentDateJalali</td>
+                        <td class="small text-muted">@h.Notes</td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    }
+</div>
+
+@* ===== مرحلهٔ ۳: انتخاب راهکار اصلاح ===== *@
+<div class="card-sy p-3 mb-3 no-print">
+    <h6 class="mb-2"><i class="bi bi-signpost-split"></i> ۳) انتخاب راهکار اصلاح</h6>
+    <form method="get" asp-action="Wizard" class="row g-2 align-items-end">
+        <input type="hidden" name="id" value="@r.StudentId" />
+        <input type="hidden" name="yearId" value="@r.TargetYearId" />
+        <input type="hidden" name="step" value="2" />
+        <div class="col-md-4">
+            <label class="form-label small mb-1">راهکار</label>
+            <select name="fixAction" class="form-select form-select-sm">
+                <option value="confirm" selected="@(canConfirm && Model.Action != "reassign")">تأیید ثبت‌نام سال جاری (هم‌گام‌سازی با کلاس فعلی)</option>
+                <option value="reassign" selected="@(Model.Action == "reassign")">انتخاب کلاس دیگر (انتقال کنترل‌شده)</option>
+            </select>
+            @if (!canConfirm)
+            {
+                <div class="form-hint mt-1 text-warning">این مورد پیشنهاد خودکار ندارد؛ فقط «انتخاب کلاس» با تصمیم صریح مدیر قابل اجراست.</div>
+            }
+        </div>
+        <div class="col-md-5">
+            <label class="form-label small mb-1">کلاس مقصد (برای انتخاب کلاس)</label>
+            <select name="targetClassroomId" class="form-select form-select-sm" disabled="@(Model.Action != "reassign")">
+                <option value="">— انتخاب کلاس —</option>
+                @foreach (var c in Model.AvailableClassrooms)
+                {
+                    <option value="@c.Id" selected="@(Model.TargetClassroomId == c.Id)">@c.Title</option>
+                }
+            </select>
+        </div>
+        <div class="col-md-3">
+            <button class="btn btn-outline-primary btn-sm w-100"><i class="bi bi-search"></i> ۴ و ۵) پیش‌نمایش و کنترل شرایط</button>
+        </div>
+    </form>
+</div>
+
+@if (Model.Step == 2 && !string.IsNullOrWhiteSpace(Model.Action))
+{
+    @* ===== پیش‌نمایش و کنترل ظرفیت/قواعد ===== *@
+    <div class="card-sy p-3 mb-3">
+        <h6 class="mb-2"><i class="bi bi-clipboard-data"></i> ۴) پیش‌نمایش وضعیت بعد از اصلاح &nbsp;•&nbsp; ۵) کنترل ظرفیت و قواعد ثبت‌نام</h6>
+        @if (Model.PreviewLines.Count > 0)
+        {
+            <ul class="small mb-2">
+                @foreach (var line in Model.PreviewLines)
+                {
+                    <li>@line</li>
+                }
+            </ul>
+        }
+        <ul class="small mb-0 list-unstyled">
+            @foreach (var v in Model.ValidationLines)
+            {
+                <li class="@(v.StartsWith("✗") ? "text-danger" : "text-success")">@v</li>
+            }
+        </ul>
+        @if (!string.IsNullOrWhiteSpace(Model.ErrorFa))
+        {
+            <div class="alert alert-danger small mt-2 mb-0 py-1"><i class="bi bi-exclamation-triangle"></i> @Model.ErrorFa</div>
+        }
+    </div>
+
+    @* ===== دلیل + تأیید نهایی + ثبت ===== *@
+    <div class="card-sy p-3 mb-3 no-print">
+        <h6 class="mb-2"><i class="bi bi-check2-square"></i> ۶ و ۷) ثبت دلیل اصلاح و تأیید نهایی</h6>
+        <form method="post" asp-action="Fix">
+            @Html.AntiForgeryToken()
+            <input type="hidden" name="id" value="@r.StudentId" />
+            <input type="hidden" name="yearId" value="@r.TargetYearId" />
+            <input type="hidden" name="fixAction" value="@Model.Action" />
+            <input type="hidden" name="targetClassroomId" value="@Model.TargetClassroomId" />
+            <div class="mb-2">
+                <label class="form-label small mb-1">دلیل اصلاح (الزامی — در Audit ثبت می‌شود)</label>
+                <textarea name="reason" rows="2" class="form-control form-control-sm" required placeholder="مثلاً: تأیید حضور واقعی دانش‌آموز در این کلاس طبق برنامه هفتگی"></textarea>
+            </div>
+            <div class="form-check mb-2">
+                <input class="form-check-input" type="checkbox" name="confirm" value="true" id="confirmFix" required />
+                <label class="form-check-label small" for="confirmFix">صحت اطلاعات واردشده را تأیید می‌کنم؛ سوابق قبلی حفظ می‌شوند و تغییر اشتباه سال تحصیلی انجام نمی‌شود.</label>
+            </div>
+            <button type="submit" class="btn btn-primary btn-sm" disabled="@(!Model.ValidationOk)"><i class="bi bi-shield-check"></i> ۸) اجرای اصلاح با ثبت Audit</button>
+            @if (!Model.ValidationOk)
+            {
+                <span class="small text-danger ms-2">اجرا تا برقراری همهٔ کنترل‌های مرحلهٔ ۵ ممکن نیست.</span>
+            }
+        </form>
+    </div>
+}
+else if (Model.Step == 2)
+{
+    <div class="card-sy p-3 no-print">
+        <div class="small text-muted">راهکار را انتخاب و دکمهٔ «پیش‌نمایش و کنترل شرایط» را بزنید تا مراحل ۴ تا ۸ فعال شوند.</div>
+    </div>
+}

@@ -71,6 +71,8 @@ builder.Services.AddSingleton<SchoolYar.Web.Services.BenchmarkRunner>();
 builder.Services.AddScoped<SchoolYar.Web.Services.AdmissionCapacityService>();
 builder.Services.AddScoped<SchoolYar.Web.Services.IEducationAccessService, SchoolYar.Web.Services.EducationAccessService>();
 builder.Services.AddScoped<SchoolYar.Web.Services.FinalEnrollmentService>();
+// OR-05 فاز B: میز کار یکپارچگی ثبت‌نام و تخصیص کلاس
+builder.Services.AddScoped<SchoolYar.Web.Services.IEnrollmentIntegrityService, SchoolYar.Web.Services.EnrollmentIntegrityService>();
 builder.Services.AddScoped<SchoolYar.Web.Services.IAdmissionAssessmentService, SchoolYar.Web.Services.AdmissionAssessmentService>();
 
 var app = builder.Build();
