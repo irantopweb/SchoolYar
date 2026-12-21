@@ -7,6 +7,9 @@
     <button type="button" class="btn btn-sm btn-primary" onclick="window.print()">
         <i class="bi bi-printer"></i> چاپ کارنامه
     </button>
+    <a class="btn btn-sm btn-outline-success" href="@Url.Action("Pdf", new { id = Model.StudentId, yearId = Model.YearId })">
+        <i class="bi bi-file-earmark-pdf"></i> دانلود PDF (A4 فارسی)
+    </a>
 </div>
 
 <div class="card-sy rc-card">
