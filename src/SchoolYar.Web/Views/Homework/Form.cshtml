@@ -2,11 +2,26 @@
 @using SchoolYar.Domain.Entities
 @{
     ViewData["Title"] = "تعریف تکلیف";
-    var subjects = ViewData["Subjects"] as List<dynamic>;
-    var classrooms = ViewData["Classrooms"] as List<dynamic>;
+    var classrooms = ViewData["Classrooms"] as List<SchoolYar.Web.Controllers.HomeworkController.ClassOption> ?? [];
+    var subjects = ViewData["Subjects"] as List<SchoolYar.Web.Controllers.HomeworkController.SubjectOption> ?? [];
+    var teacherScoped = ViewData["TeacherScoped"] as bool? ?? false;
+    var editId = ViewData["HomeworkId"] as Guid?;
+    var formAction = editId.HasValue ? $"/Homework/Edit/{editId.Value}" : "/Homework/Create";
+    var noScope = teacherScoped && classrooms.Count == 0;
 }
 
-<form method="post" action="/Homework/Create">
+@if (noScope)
+{
+    <div class="alert alert-warning d-flex gap-2 align-items-start">
+        <i class="bi bi-exclamation-triangle fs-5"></i>
+        <div>
+            <div class="fw-bold">محدودهٔ تدریس شما خالی است</div>
+            <div class="small">برای تعریف تکلیف، ابتدا باید تدریس کلاس و درس به شما تخصیص داده شود. از مدیر مدرسه بخواهید در «برنامهٔ هفتگی»، کلاس‌ها و دروس را به حساب معلم شما تخصیص دهد؛ پس از آن کلاس‌ها و دروس مجاز شما در این فرم نمایش داده می‌شوند.</div>
+        </div>
+    </div>
+}
+
+<form method="post" action="@formAction">
     @Html.AntiForgeryToken()
     <div class="card-sy p-3 mb-3">
         <div class="row g-3">
@@ -16,13 +31,24 @@
             </div>
             <div class="col-md-4">
                 <label class="form-label">درس <span class="text-danger">*</span></label>
-                <select name="SubjectId" class="form-select" required>
+                <select name="SubjectId" id="hwSubject" class="form-select" required>
                     <option value="">— انتخاب درس —</option>
-                    @foreach (dynamic s in subjects ?? [])
+                    @foreach (var s in subjects)
                     {
-                        <option value="@s.Id">@s.Name</option>
+                        @if (Model.SubjectId == s.Id)
+                        {
+                            <option value="@s.Id" data-classrooms="@string.Join(",", s.ClassroomIds)" selected>@s.Name</option>
+                        }
+                        else
+                        {
+                            <option value="@s.Id" data-classrooms="@string.Join(",", s.ClassroomIds)">@s.Name</option>
+                        }
                     }
                 </select>
+                @if (teacherScoped && subjects.Count > 0)
+                {
+                    <div class="form-text small">دروس مجاز بر اساس برنامهٔ تدریس شما؛ با انتخاب کلاس، دروس متناسب فیلتر می‌شوند.</div>
+                }
             </div>
             <div class="col-12">
                 <label class="form-label">شرح تکلیف</label>
@@ -31,16 +57,20 @@
             <div class="col-12">
                 <label class="form-label">کلاس‌های مجاز <span class="text-danger">*</span></label>
                 <div class="row">
-                    @foreach (dynamic c in classrooms ?? [])
+                    @foreach (var c in classrooms)
                     {
                         <div class="col-md-3 col-6">
                             <div class="form-check">
-                                <input class="form-check-input" type="checkbox" name="ClassroomIds" value="@c.Id" id="hw-class-@c.Id" />
-                                <label class="form-check-label" for="hw-class-@c.Id">@c.Name</label>
+                                <input class="form-check-input" type="checkbox" name="ClassroomIds" value="@c.Id" id="hw-class-@c.Id" @(Model.ClassroomIds.Contains(c.Id) ? "checked" : null) />
+                                <label class="form-check-label" for="hw-class-@c.Id">@c.Name@(c.GradeLevel > 0 ? $" (پایه {c.GradeLevel})" : "")</label>
                             </div>
                         </div>
                     }
                 </div>
+                @if (classrooms.Count == 0 && !noScope)
+                {
+                    <div class="form-text small">کلاسی برای انتخاب وجود ندارد.</div>
+                }
             </div>
             <div class="col-md-3">
                 <label class="form-label">مهلت تحویل (شمسی)</label>
@@ -61,11 +91,11 @@
             </div>
             <div class="col-md-3 d-flex align-items-end gap-3">
                 <div class="form-check">
-                    <input class="form-check-input" type="checkbox" name="AllowLateSubmission" value="true" checked="@Model.AllowLateSubmission" />
+                    <input class="form-check-input" type="checkbox" name="AllowLateSubmission" value="true" @(Model.AllowLateSubmission ? "checked" : null) />
                     <label class="form-check-label small">تحویل با تأخیر مجاز</label>
                 </div>
                 <div class="form-check">
-                    <input class="form-check-input" type="checkbox" name="AllowResubmission" value="true" checked="@Model.AllowResubmission" />
+                    <input class="form-check-input" type="checkbox" name="AllowResubmission" value="true" @(Model.AllowResubmission ? "checked" : null) />
                     <label class="form-check-label small">ارسال مجدد مجاز</label>
                 </div>
             </div>
@@ -88,6 +118,26 @@
 
 @section Scripts {
     <script>
+        // وابستگی درس↔کلاس در فرم تکلیف: با انتخاب کلاس‌های مجاز، فقط دروسِ تدریس‌شده در همان کلاس‌ها قابل انتخاب می‌مانند.
+        (function () {
+            var subj = document.getElementById('hwSubject');
+            var boxes = Array.prototype.slice.call(document.querySelectorAll('input[name="ClassroomIds"]'));
+            if (!subj) return;
+            function apply() {
+                var checked = boxes.filter(function (b) { return b.checked; }).map(function (b) { return b.value; });
+                Array.prototype.forEach.call(subj.options, function (o) {
+                    if (!o.value) { o.hidden = false; return; }
+                    var dc = (o.getAttribute('data-classrooms') || '').split(',').filter(Boolean);
+                    if (dc.length === 0) { o.hidden = false; return; }
+                    if (checked.length === 0) { o.hidden = false; return; }
+                    o.hidden = !dc.some(function (c) { return checked.indexOf(c) >= 0; });
+                });
+                var sel = subj.selectedIndex >= 0 ? subj.options[subj.selectedIndex] : null;
+                if (sel && sel.hidden) subj.selectedIndex = 0;
+            }
+            boxes.forEach(function (b) { b.addEventListener('change', apply); });
+            apply();
+        })();
         // Phase 4 §7: انتخاب تاریخ از روش استاندارد سامانه (data-pdatepicker + site.js) استفاده می‌شود.
         // کتابخانه persian-datepicker یک jQuery plugin (pDatepicker) است، نه تابع سراسری window.persianDatepicker.
         // مقدار خروجی شمسی با ارقام لاتین (1405/09/25) به DueAtLocal (DateTime?) بایند و با JalaliToUtc ذخیره می‌شود.
