@@ -76,8 +76,17 @@ public class Phase3MaturityTests
         Assert.True(CalendarRules.IsVisibleTo(evt, "Principal"));
         Assert.True(CalendarRules.IsVisibleTo(evt, "DeputyEducation"));
         Assert.True(CalendarRules.IsVisibleTo(evt, "Teacher"));
-        Assert.False(CalendarRules.IsVisibleTo(evt, "StudentRole")); // دانش‌آموز طبق مخاطب
-        Assert.False(CalendarRules.IsVisibleTo(evt, "ParentRole"));
+        // OR-06 (TASK 10) اصلاح تست بر اساس سیاست واقعی تقویم: این رویداد دقیقاً به مخاطبِ
+        // «Student,Parent» نوشته شده و طبق سیاست مستند در IsVisibleTo (یادداشت TASK 06: نام نقش
+        // دانش‌آموز «StudentRole» است ولی رویدادها «Student» را به کار می‌برند)، دانش‌آموز و والد
+        // باید رویدادهای خطاب به خودشان را ببینند؛ انتظار قبلی نسبت به این سیاست معکوس بود.
+        Assert.True(CalendarRules.IsVisibleTo(evt, "StudentRole")); // مخاطب Student ⇒ قابل دیدن برای دانش‌آموز
+        Assert.True(CalendarRules.IsVisibleTo(evt, "Parent"));      // مخاطب Parent ⇒ قابل دیدن برای والد
+        // رویدادِ خطاب‌شده فقط به والدین نباید برای نقش‌های غیرمخاطب دیده شود (تقویت، نه تضعیف):
+        var onlyParents = new SchoolCalendarEvent { Title = "جلسهٔ اولیا", AudienceCsv = "Parent" };
+        Assert.False(CalendarRules.IsVisibleTo(onlyParents, "StudentRole"));
+        Assert.True(CalendarRules.IsVisibleTo(onlyParents, "Parent"));
+        Assert.True(CalendarRules.IsVisibleTo(onlyParents, "Teacher"));
     }
 
     // ---------- مدارک و فایل‌ها ----------
