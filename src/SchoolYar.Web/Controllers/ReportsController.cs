@@ -21,9 +21,34 @@ public class ReportsController(
     SchoolYarDbContext db,
     IPdfReportService pdf,
     IFileStorage storage,
-    SchoolYar.Infrastructure.Services.IAcademicEvaluationService evaluation) : Controller
+    SchoolYar.Infrastructure.Services.IAcademicEvaluationService evaluation,
+    SchoolYar.Web.Services.IEducationAccessService access) : Controller
 {
     private Guid? SchoolId => Guid.TryParse(User.FindFirst("school_id")?.Value, out var id) ? id : null;
+
+    // ===== OR-06 TASK 01: سیاست مشترک دسترسی برای گزارش‌ها (معلم فقط محدودهٔ تدریس خود) =====
+    private string ActiveRoleClaim => User.FindFirst("active_role")?.Value ?? "";
+
+    /// <summary>دیدنی دانش‌آموز در گزارش‌ها: معلم فقط دانش‌آموزان کلاس‌های تحت تدریس خود؛ مدیر/کادر همه.</summary>
+    private async Task<bool> CanViewStudentInReportsAsync(Guid studentId)
+    {
+        var uid = Guid.TryParse(User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value, out var g) ? g : (Guid?)null;
+        var (isTeacher, staffId) = await access.GetTeacherScopeAsync(ActiveRoleClaim, uid);
+        if (!isTeacher || staffId is null) return true;
+        var taught = await access.TaughtClassroomIdsAsync(staffId.Value);
+        return await db.Students.IgnoreQueryFilters().AsNoTracking()
+            .AnyAsync(s => s.Id == studentId && s.ClassroomId != null && taught.Contains(s.ClassroomId.Value) && !s.IsDeleted);
+    }
+
+    /// <summary>همان سیاست برای کلاس (رستری/برنامهٔ هفتگی کلاس).</summary>
+    private async Task<bool> CanViewClassroomInReportsAsync(Guid classroomId)
+    {
+        var uid = Guid.TryParse(User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value, out var g) ? g : (Guid?)null;
+        var (isTeacher, staffId) = await access.GetTeacherScopeAsync(ActiveRoleClaim, uid);
+        if (!isTeacher || staffId is null) return true;
+        var taught = await access.TaughtClassroomIdsAsync(staffId.Value);
+        return taught.Contains(classroomId);
+    }
 
     /// <summary>فهرست گزارش‌های قابل تولید + انتخابگر دانش‌آموز/کلاس/سال (داده واقعی از پایگاه داده).</summary>
     [HttpGet]
@@ -39,6 +64,13 @@ public class ReportsController(
         };
         if (sid is null) return View(model);
 
+        // OR-06 TASK 01: فهرست گزارش‌ها برای معلم فقط کلاس‌ها و دانش‌آموزان تحت تدریس اوست
+        var (isTeacherR, staffIdR) = await access.GetTeacherScopeAsync(ActiveRoleClaim,
+            Guid.TryParse(User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value, out var uidR) ? uidR : null);
+        var restrict = isTeacherR && staffIdR is not null;
+        List<Guid> restrictedTo = [];
+        if (restrict && staffIdR is not null) restrictedTo = await access.TaughtClassroomIdsAsync(staffIdR.Value);
+
         // سال‌های تحصیلی مدرسه (برای فیلتر نمایشی)
         var years = await db.AcademicYears.IgnoreQueryFilters().AsNoTracking()
             .Where(y => y.SchoolId == sid && !y.IsDeleted)
@@ -53,6 +85,7 @@ public class ReportsController(
             .OrderBy(c => c.GradeLevel).ThenBy(c => c.Name)
             .Select(c => new { c.Id, c.Name, c.GradeLevel })
             .ToListAsync();
+        if (restrict) classrooms = classrooms.Where(c => restrictedTo.Contains(c.Id)).ToList();
         model.Classrooms = classrooms.Select(c => new SchoolYar.Web.ViewModels.ReportClassroomOption { Id = c.Id, Name = c.Name, GradeLevel = c.GradeLevel }).ToList();
         model.GradeLevels = model.Classrooms.Select(c => c.GradeLevel).Distinct().OrderBy(g => g).ToList();
         if (model.Classrooms.Count == 0)
@@ -63,6 +96,7 @@ public class ReportsController(
             .Where(s => s.SchoolId == sid && s.Status == StudentStatus.Active && !s.IsDeleted);
         if (classroomId is Guid cid) studentQuery = studentQuery.Where(s => s.ClassroomId == cid);
         if (grade is int gl) studentQuery = studentQuery.Where(s => s.Classroom != null && s.Classroom.GradeLevel == gl);
+        if (restrict) studentQuery = studentQuery.Where(s => s.ClassroomId != null && restrictedTo.Contains(s.ClassroomId.Value));
         var students = await studentQuery
             .OrderBy(s => s.FileNumber)
             .Select(s => new { s.Id, Name = s.FirstName + " " + s.LastName, s.FileNumber, s.ClassroomId, ClassroomName = s.Classroom != null ? s.Classroom.Name : null, GradeLevel = s.Classroom != null ? s.Classroom.GradeLevel : 0 })
@@ -105,6 +139,7 @@ public class ReportsController(
             .Include(s => s.Classroom).Include(s => s.AcademicYear)
             .FirstOrDefaultAsync(s => s.Id == id && s.SchoolId == SchoolId && !s.IsDeleted);
         if (student is null) return NotFound();
+        if (!await CanViewStudentInReportsAsync(id)) return Forbid(); // OR-06 TASK 01
 
         var guardians = await (from l in db.StudentGuardians.IgnoreQueryFilters().AsNoTracking()
                                join g in db.Guardians.IgnoreQueryFilters().AsNoTracking() on l.GuardianId equals g.Id
@@ -168,6 +203,7 @@ public class ReportsController(
             .Include(s => s.Classroom).Include(s => s.AcademicYear)
             .FirstOrDefaultAsync(s => s.Id == id && s.SchoolId == SchoolId && !s.IsDeleted);
         if (student is null) return NotFound();
+        if (!await CanViewStudentInReportsAsync(id)) return Forbid(); // OR-06 TASK 01
 
         // Phase 4 §4: معدل/رتبه با سرویس مرکزی (قواعد یکسان با کارنامهٔ صفحه‌ای)
         var evaluationResult = await evaluation.EvaluateAsync(student.Id, SchoolId!.Value);
@@ -201,6 +237,7 @@ public class ReportsController(
         var classroom = await db.Classrooms.IgnoreQueryFilters().AsNoTracking()
             .FirstOrDefaultAsync(c => c.Id == id && c.SchoolId == SchoolId && !c.IsDeleted);
         if (classroom is null) return NotFound();
+        if (!await CanViewClassroomInReportsAsync(id)) return Forbid(); // OR-06 TASK 01
         var slots = await db.ScheduleSlots.IgnoreQueryFilters().AsNoTracking()
             .Where(s => s.ClassroomId == id)
             .Include(s => s.Subject).Include(s => s.TeacherStaff)
@@ -239,6 +276,7 @@ public class ReportsController(
             .Include(s => s.Classroom).Include(s => s.AcademicYear)
             .FirstOrDefaultAsync(s => s.Id == id && s.SchoolId == SchoolId && !s.IsDeleted);
         if (student is null) return NotFound();
+        if (!await CanViewStudentInReportsAsync(id)) return Forbid(); // OR-06 TASK 01
 
         // توکن کارت: get-or-create (تصادفی، قابل ابطال، فاقد اطلاعات شخصی)
         var token = await db.StudentCardTokens.IgnoreQueryFilters().AsNoTracking()
@@ -290,6 +328,7 @@ public class ReportsController(
             .Include(s => s.Classroom).Include(s => s.AcademicYear)
             .FirstOrDefaultAsync(s => s.Id == id && s.SchoolId == SchoolId && !s.IsDeleted);
         if (student is null) return NotFound();
+        if (!await CanViewStudentInReportsAsync(id)) return Forbid(); // OR-06 TASK 01
         var guardians = await (from l in db.StudentGuardians.IgnoreQueryFilters().AsNoTracking()
                                join g in db.Guardians.IgnoreQueryFilters().AsNoTracking() on l.GuardianId equals g.Id
                                where l.StudentId == id && !l.IsDeleted
@@ -323,6 +362,7 @@ public class ReportsController(
             .Include(s => s.Classroom).Include(s => s.AcademicYear)
             .FirstOrDefaultAsync(s => s.Id == id && s.SchoolId == SchoolId && !s.IsDeleted);
         if (student is null) return NotFound();
+        if (!await CanViewStudentInReportsAsync(id)) return Forbid(); // OR-06 TASK 01
         var rows = new List<string[]>
         {
             new[] { "نام و نام خانوادگی", student.FirstName + " " + student.LastName },
@@ -357,6 +397,7 @@ public class ReportsController(
             .Include(s => s.Classroom).Include(s => s.AcademicYear)
             .FirstOrDefaultAsync(s => s.Id == id && s.SchoolId == SchoolId && !s.IsDeleted);
         if (student is null) return NotFound();
+        if (!await CanViewStudentInReportsAsync(id)) return Forbid(); // OR-06 TASK 01
         var today = PersianDateHelper.TodayInTimeZone();
         var input = new PersianReportInput(
             School: await BuildSchoolHeaderAsync(),
@@ -387,6 +428,7 @@ public class ReportsController(
             .Include(s => s.Classroom)
             .FirstOrDefaultAsync(s => s.Id == id && s.SchoolId == SchoolId && !s.IsDeleted);
         if (student is null) return NotFound();
+        if (!await CanViewStudentInReportsAsync(id)) return Forbid(); // OR-06 TASK 01
         var query = db.AttendanceRecords.IgnoreQueryFilters().AsNoTracking()
             .Where(a => a.StudentId == id);
         if (PersianDateHelper.TryParseJalali(from, out var f)) query = query.Where(a => a.Date >= f);
@@ -426,6 +468,7 @@ public class ReportsController(
             .Include(c => c.AcademicYear)
             .FirstOrDefaultAsync(c => c.Id == id && c.SchoolId == SchoolId && !c.IsDeleted);
         if (classroom is null) return NotFound();
+        if (!await CanViewClassroomInReportsAsync(id)) return Forbid(); // OR-06 TASK 01
         var students = await db.Students.IgnoreQueryFilters().AsNoTracking()
             .Where(s => s.ClassroomId == id && s.Status == StudentStatus.Active && !s.IsDeleted)
             .OrderBy(s => s.FileNumber).ToListAsync();

@@ -47,17 +47,27 @@ public class TeacherPortalController(
             .Where(s => s.TeacherStaffId == staffId && !s.IsDeleted)
             .Select(s => s.ClassroomId).Distinct().ToListAsync();
 
-    /// <summary>تکالیف مرتبط با معلم: ساختهٔ خودِ معلم یا متعلق به کلاس‌هایش.</summary>
-    private async Task<List<Homework>> MyHomeworksAsync(Guid staffId, Guid? userId, List<Guid> classroomIds)
+    /// <summary>
+    /// تکالیف مرتبط با معلم (OR-06 TASK 01): ساختهٔ خودِ معلم، یا تکلیفی که درس آن را در یکی از
+    /// کلاس‌های هدف تدریس می‌کند. صرفِ وجود کلاس در برنامهٔ هفتگی معلم، دسترسی به تکالیف سایر
+    /// دروس همان کلاس نمی‌دهد (همان سیاست مشترک IEducationAccessService در /Homework و دفتر نمرات).
+    /// </summary>
+    private async Task<List<Homework>> MyHomeworksAsync(Guid staffId, Guid? userId)
     {
+        var slots = await db.ScheduleSlots.IgnoreQueryFilters().AsNoTracking()
+            .Where(s => s.TeacherStaffId == staffId && !s.IsDeleted)
+            .Select(s => new { s.ClassroomId, s.SubjectId }).Distinct().ToListAsync();
         var list = await db.Homeworks.IgnoreQueryFilters().AsNoTracking()
             .Include(h => h.Subject)
             .Where(h => !h.IsDeleted && h.Status != HomeworkStatus.Draft && h.Status != HomeworkStatus.Scheduled)
             .ToListAsync();
         return list.Where(h =>
-                (userId is Guid u && h.CreatedByUserId == u) ||
-                h.ClassroomIdsCsv.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
-                    .Any(id => Guid.TryParse(id, out var cid) && classroomIds.Contains(cid)))
+            {
+                if (userId is Guid u && h.CreatedByUserId == u) return true;
+                var hwClasses = h.ClassroomIdsCsv.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+                    .Select(s => Guid.TryParse(s, out var cid) ? cid : Guid.Empty).Where(g => g != Guid.Empty).ToList();
+                return slots.Any(sl => sl.SubjectId == h.SubjectId && hwClasses.Contains(sl.ClassroomId));
+            })
             .OrderByDescending(h => h.CreatedAt).ToList();
     }
 
@@ -100,7 +110,7 @@ public class TeacherPortalController(
         }
 
         // تکالیف منتظر تصحیح + تحویل‌نشده‌ها
-        var myHomeworks = await MyHomeworksAsync(staff.Id, UserId, classroomIds);
+        var myHomeworks = await MyHomeworksAsync(staff.Id, UserId);
         var hwIds = myHomeworks.Select(h => h.Id).ToList();
         var pendingGradingCount = await db.HomeworkSubmissions.IgnoreQueryFilters().AsNoTracking()
             .Where(s => hwIds.Contains(s.HomeworkId) && !s.IsDeleted
@@ -201,8 +211,23 @@ public class TeacherPortalController(
         var exams = await db.Exams.IgnoreQueryFilters().AsNoTracking()
             .Where(e => e.ClassroomId == id && !e.IsDeleted)
             .OrderByDescending(e => e.Date).Take(6)
-            .Select(e => new ExamRow { Id = e.Id, Title = e.Title, Subject = e.Subject, DateJalali = PersianDateHelper.ToJalaliString(e.Date), MaxScore = e.MaxScore })
+            .Select(e => new ExamRow { Id = e.Id, Title = e.Title, Subject = e.Subject, DateJalali = PersianDateHelper.ToJalaliString(e.Date), MaxScore = e.MaxScore, SubjectId = e.SubjectId })
             .ToListAsync();
+
+        // OR-06 TASK 01: صفحهٔ کلاس فقط فعالیت‌های دروس تحت تدریس معلم را نشان دهد (سیاست مشترک؛
+        // آزمون قدیمی بدون SubjectId با نام درس تطبیق می‌یابد — همان قاعدهٔ دفتر نمرات)
+        var (isTeacherC, staffIdC) = await access.GetTeacherScopeAsync(ActiveRole, UserId);
+        if (isTeacherC && staffIdC is Guid tidC)
+        {
+            var taughtMapC = await access.TaughtSubjectsByClassroomAsync(tidC);
+            var taughtIdsC = taughtMapC.GetValueOrDefault(id, []);
+            var taughtNamesC = await db.Subjects.IgnoreQueryFilters().AsNoTracking()
+                .Where(s => taughtIdsC.Contains(s.Id) && !s.IsDeleted)
+                .Select(s => s.Name).ToListAsync();
+            homeworks = homeworks.Where(h => taughtIdsC.Contains(h.SubjectId)).ToList();
+            exams = exams.Where(e => (e.SubjectId is Guid es && taughtIdsC.Contains(es))
+                                     || (e.SubjectId is null && taughtNamesC.Contains(e.Subject))).ToList();
+        }
 
         ViewData["Classroom"] = classroom;
         ViewData["Roster"] = roster;
@@ -880,5 +905,7 @@ public class TeacherPortalController(
         public string Subject { get; set; } = string.Empty;
         public string DateJalali { get; set; } = string.Empty;
         public decimal MaxScore { get; set; }
+        /// <summary>شناسهٔ درس برای کنترل محدودهٔ تدریس معلم — OR-06 TASK 01.</summary>
+        public Guid? SubjectId { get; set; }
     }
 }

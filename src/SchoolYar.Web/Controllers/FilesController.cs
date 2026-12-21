@@ -237,12 +237,19 @@ public class FilesController(
     [HttpGet]
     public async Task<IActionResult> ListForOwner(DocumentOwnerType ownerType, Guid ownerId)
     {
-        var docs = await db.Documents.IgnoreQueryFilters()
+        var docsRaw = await db.Documents.IgnoreQueryFilters()
+            .Include(d => d.DocumentType)
             .Where(d => d.SchoolId == SchoolId && d.OwnerType == ownerType && d.OwnerId == ownerId && !d.IsDeleted)
             .OrderByDescending(d => d.UploadedAt)
-            .Select(d => new { d.Id, d.Title, d.OriginalFileName, d.SizeBytes, d.UploadedAt, Status = d.ValidationStatus.ToString(), Type = d.DocumentType!.Name })
             .ToListAsync();
-        return Json(docs);
+        // OR-06 TASK 01: فیلتر با سیاست مشترک دسترسی — متادیتا هم مثل خود فایل محافظت می‌شود
+        var allowed = new List<object>();
+        foreach (var d in docsRaw)
+        {
+            if (!await CanAccessDocumentAsync(d)) continue;
+            allowed.Add(new { d.Id, d.Title, d.OriginalFileName, d.SizeBytes, d.UploadedAt, Status = d.ValidationStatus.ToString(), Type = d.DocumentType?.Name });
+        }
+        return Json(allowed);
     }
     /// <summary>تأیید یا رد مدرک (اعلام نقص).</summary>
     [HttpPost]
