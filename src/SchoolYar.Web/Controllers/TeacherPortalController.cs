@@ -258,7 +258,7 @@ public class TeacherPortalController(
 
     /// <summary>جدول یکپارچه: دانش‌آموزان (ردیف) × فعالیت‌های ارزیابی (ستون) + وزن‌دهی.</summary>
     [HttpGet]
-    public async Task<IActionResult> Gradebook(Guid id)
+    public async Task<IActionResult> Gradebook(Guid id, Guid? yearId, int? term, Guid? subjectId, string avgMode = "simple")
     {
         if (!IsStaffView()) return Forbid();
         var classroomId = id; // مقدار مسیر "id" است؛ نام معنادار داخل اکشن حفظ می‌شود
@@ -274,15 +274,53 @@ public class TeacherPortalController(
             .Select(s => new GradebookStudentRow { Id = s.Id, Name = s.FirstName + " " + s.LastName, FileNumber = s.FileNumber })
             .ToListAsync();
 
-        // فعالیت‌ها: آزمون‌های کلاس + تکالیف کلاس
-        var examColumns = await db.Exams.IgnoreQueryFilters().AsNoTracking()
-            .Where(e => e.ClassroomId == classroomId && !e.IsDeleted)
+        // ===== OR-04 TASK 07: فیلترهای سال/ترم/درس =====
+        var displayYearId = yearId ?? await SchoolYar.Web.Services.AcademicYearContext.ResolveDisplayYearAsync(Request.Cookies, SchoolId!.Value, db);
+        ViewData["DisplayYearId"] = displayYearId;
+        ViewData["YearOptions"] = await db.AcademicYears.IgnoreQueryFilters().AsNoTracking()
+            .Where(y => y.SchoolId == SchoolId && !y.IsDeleted)
+            .OrderByDescending(y => y.StartJalaliYear)
+            .Select(y => new { y.Id, y.Title }).ToListAsync();
+        var termOptions = new (int Value, string Label)[] { (0, "همه"), (1, "نوبت اول"), (2, "نوبت دوم"), (3, "ارزشیابی مستمر") };
+        ViewData["TermOptions"] = termOptions;
+        ViewData["SelectedTerm"] = term ?? 0;
+        var subjects = await db.Subjects.IgnoreQueryFilters().AsNoTracking()
+            .Where(s => s.SchoolId == SchoolId && !s.IsDeleted)
+            .OrderBy(s => s.Name)
+            .Select(s => new { s.Id, s.Name }).ToListAsync();
+        ViewData["SubjectOptions"] = subjects;
+        ViewData["SelectedSubjectId"] = subjectId;
+        ViewData["AvgMode"] = avgMode == "weighted" ? "weighted" : "simple";
+
+        // فعالیت‌ها: آزمون‌های کلاس (با فیلتر سال/ترم/درس) + تکالیف کلاس (با فیلتر درس)
+        var examQuery = db.Exams.IgnoreQueryFilters().AsNoTracking()
+            .Where(e => e.ClassroomId == classroomId && !e.IsDeleted);
+        if (displayYearId is Guid dy) examQuery = examQuery.Where(e => e.AcademicYearId == dy);
+        if (term is int t && t > 0)
+        {
+            examQuery = t switch
+            {
+                1 => examQuery.Where(e => e.Type == ExamType.Midterm),
+                2 => examQuery.Where(e => e.Type == ExamType.Final),
+                3 => examQuery.Where(e => e.Type != ExamType.Midterm && e.Type != ExamType.Final),
+                _ => examQuery,
+            };
+        }
+        if (subjectId is Guid sidF) examQuery = examQuery.Where(e => e.SubjectId == sidF);
+        var examColumns = await examQuery
             .OrderBy(e => e.Date)
-            .Select(e => new ActivityColumn { Id = e.Id, Kind = "exam", Label = e.Title + " (" + e.Subject + ")", MaxScore = e.MaxScore })
+            .Select(e => new ActivityColumn { Id = e.Id, Kind = "exam", Label = e.Title + " (" + e.Subject + ")", MaxScore = e.MaxScore, Type = ExamType.Continuous })
             .ToListAsync();
+        // نوع آزمون برای برچسب ترم (استنتاج نوبت از نوع ارزشیابی)
+        var examTypeMap = await examQuery.Select(e => new { e.Id, e.Type }).ToListAsync();
+        foreach (var c in examColumns)
+            c.Type = examTypeMap.FirstOrDefault(x => x.Id == c.Id)?.Type ?? ExamType.Continuous;
+
         var classroomStr = classroomId.ToString();
-        var hwList = await db.Homeworks.IgnoreQueryFilters().AsNoTracking()
-            .Where(h => !h.IsDeleted && h.Status != HomeworkStatus.Draft && h.ClassroomIdsCsv.Contains(classroomStr))
+        var hwQuery = db.Homeworks.IgnoreQueryFilters().AsNoTracking()
+            .Where(h => !h.IsDeleted && h.Status != HomeworkStatus.Draft && h.ClassroomIdsCsv.Contains(classroomStr));
+        if (subjectId is Guid sidH) hwQuery = hwQuery.Where(h => h.SubjectId == sidH);
+        var hwList = await hwQuery
             .OrderBy(h => h.DueAtUtc)
             .Select(h => new ActivityColumn { Id = h.Id, Kind = "homework", Label = h.Title, MaxScore = h.MaxScore })
             .ToListAsync();
@@ -311,6 +349,9 @@ public class TeacherPortalController(
         ViewData["Students"] = students;
         ViewData["Columns"] = columns;
         ViewData["Config"] = config;
+        // OR-04 TASK 07: وزن مؤثر هر گروه برای میانگین وزنی (جمع وزن‌ها ≠ ۱۰۰ → نرمال‌سازی)
+        var hwW = config?.HomeworkWeight ?? 30; var exW = config?.ExamWeight ?? 50;
+        ViewData["HomeworkWeight"] = hwW; ViewData["ExamWeight"] = exW;
         return View();
     }
 
@@ -399,6 +440,109 @@ public class TeacherPortalController(
             summaryFa: "وزن‌دهی دفتر نمرات به‌روزرسانی شد.");
         TempData["Success"] = "وزن‌دهی ذخیره شد.";
         return RedirectToAction(nameof(Gradebook), new { id = classroomId });
+    }
+
+    /// <summary>
+    /// خروجی Excel دفتر نمرات (OR-04 TASK 07) — از موتور ExcelExporter موجود (ClosedXML).
+    /// ستون‌ها: دانش‌آموز + هر فعالیت (نمرهٔ خام و درصد نرمال‌شده) + میانگین وزنی/ساده.
+    /// </summary>
+    [HttpGet]
+    public async Task<IActionResult> GradebookExport(Guid id, Guid? yearId, int? term, Guid? subjectId, string avgMode = "simple")
+    {
+        if (!IsStaffView()) return Forbid();
+        var classroomId = id;
+        var classroom = await db.Classrooms.IgnoreQueryFilters().AsNoTracking()
+            .FirstOrDefaultAsync(c => c.Id == classroomId && !c.IsDeleted);
+        if (classroom is null) return NotFound();
+        if (!await access.CanAccessClassroomAsync(ActiveRole, UserId, classroomId)) return Forbid();
+
+        var displayYearId = yearId ?? await SchoolYar.Web.Services.AcademicYearContext.ResolveDisplayYearAsync(Request.Cookies, SchoolId!.Value, db);
+        var examQuery = db.Exams.IgnoreQueryFilters().AsNoTracking().Where(e => e.ClassroomId == classroomId && !e.IsDeleted);
+        if (displayYearId is Guid dy) examQuery = examQuery.Where(e => e.AcademicYearId == dy);
+        if (term is int t && t > 0)
+            examQuery = t switch
+            {
+                1 => examQuery.Where(e => e.Type == ExamType.Midterm),
+                2 => examQuery.Where(e => e.Type == ExamType.Final),
+                3 => examQuery.Where(e => e.Type != ExamType.Midterm && e.Type != ExamType.Final),
+                _ => examQuery,
+            };
+        if (subjectId is Guid sidF) examQuery = examQuery.Where(e => e.SubjectId == sidF);
+        var examColumns = await examQuery.OrderBy(e => e.Date)
+            .Select(e => new ActivityColumn { Id = e.Id, Kind = "exam", Label = e.Title + " (" + e.Subject + ")", MaxScore = e.MaxScore }).ToListAsync();
+        var classroomStr = classroomId.ToString();
+        var hwQuery = db.Homeworks.IgnoreQueryFilters().AsNoTracking()
+            .Where(h => !h.IsDeleted && h.Status != HomeworkStatus.Draft && h.ClassroomIdsCsv.Contains(classroomStr));
+        if (subjectId is Guid sidH) hwQuery = hwQuery.Where(h => h.SubjectId == sidH);
+        var hwList = await hwQuery.OrderBy(h => h.DueAtUtc)
+            .Select(h => new ActivityColumn { Id = h.Id, Kind = "homework", Label = h.Title, MaxScore = h.MaxScore }).ToListAsync();
+        var columns = examColumns.Concat(hwList).ToList();
+
+        var students = await db.Students.IgnoreQueryFilters().AsNoTracking()
+            .Where(s => s.ClassroomId == classroomId && s.Status == StudentStatus.Active && !s.IsDeleted)
+            .OrderBy(s => s.FileNumber)
+            .Select(s => new GradebookStudentRow { Id = s.Id, Name = s.FirstName + " " + s.LastName, FileNumber = s.FileNumber })
+            .ToListAsync();
+        var examIds = examColumns.Select(c => c.Id).ToList();
+        var hwIds = hwList.Select(c => c.Id).ToList();
+        var studentIds = students.Select(s => s.Id).ToList();
+        var examScores = await db.Scores.IgnoreQueryFilters().AsNoTracking()
+            .Where(sc => examIds.Contains(sc.ExamId) && studentIds.Contains(sc.StudentId) && !sc.IsDeleted)
+            .Select(sc => new { sc.ExamId, sc.StudentId, sc.ScoreValue }).ToListAsync();
+        var hwScores = await db.HomeworkSubmissions.IgnoreQueryFilters().AsNoTracking()
+            .Where(s => hwIds.Contains(s.HomeworkId) && studentIds.Contains(s.StudentId) && !s.IsDeleted && s.Score != null)
+            .Select(s => new { s.HomeworkId, s.StudentId, Score = s.Score!.Value }).ToListAsync();
+        foreach (var st in students)
+            foreach (var col in columns)
+                st.Scores[col.Id] = col.Kind == "exam"
+                    ? examScores.FirstOrDefault(x => x.ExamId == col.Id && x.StudentId == st.Id)?.ScoreValue
+                    : hwScores.FirstOrDefault(x => x.HomeworkId == col.Id && x.StudentId == st.Id)?.Score;
+
+        var config = await db.GradebookConfigs.IgnoreQueryFilters().AsNoTracking()
+            .FirstOrDefaultAsync(g => g.ClassroomId == classroomId && !g.IsDeleted);
+        var hwW = config?.HomeworkWeight ?? 30; var exW = config?.ExamWeight ?? 50;
+        var wSum = hwW + exW;
+
+        // ستون‌ها: دانش‌آموز + هر فعالیت (خام و درصد) + میانگین
+        var cols = new List<ExcelColumn> { new("شماره پرونده", r => ((GradebookStudentRow)r).FileNumber), new("دانش‌آموز", r => ((GradebookStudentRow)r).Name) };
+        foreach (var col in columns)
+        {
+            var c = col;
+            cols.Add(new ExcelColumn(c.Label + " (خام)", r =>
+            {
+                var v = ((GradebookStudentRow)r).Scores.TryGetValue(c.Id, out var sv) ? sv : (decimal?)null;
+                return v?.ToString("0.##");
+            }));
+            cols.Add(new ExcelColumn(c.Label + " (درصد)", r =>
+            {
+                var v = ((GradebookStudentRow)r).Scores.TryGetValue(c.Id, out var sv) ? sv : (decimal?)null;
+                return v is null ? null : GradingRules.Percentage(v.Value, c.MaxScore).ToString("0.#");
+            }));
+        }
+        cols.Add(new ExcelColumn(avgMode == "weighted" ? "میانگین وزنی (از ۲۰)" : "میانگین (از ۲۰)", r =>
+        {
+            var st = (GradebookStudentRow)r;
+            var scored = columns.Where(c => st.Scores.TryGetValue(c.Id, out var sv) && sv is not null).ToList();
+            if (scored.Count == 0) return null;
+            if (avgMode == "weighted" && wSum > 0)
+            {
+                decimal acc = 0m;
+                foreach (var c in scored)
+                {
+                    var pct = st.Scores[c.Id]!.Value * 20m / (c.MaxScore <= 0 ? 20m : c.MaxScore);
+                    var w = c.Kind == "exam" ? (decimal)exW : (decimal)hwW;
+                    acc += pct * w;
+                }
+                return Math.Round(acc / wSum, 1).ToString("0.#");
+            }
+            return Math.Round(scored.Average(c => st.Scores[c.Id]!.Value * 20m / (c.MaxScore <= 0 ? 20m : c.MaxScore)), 1).ToString("0.#");
+        }));
+
+        var bytes = ExcelExporter.Export(students.Cast<object>(), cols, "دفتر نمرات");
+        await auditService.LogAsync(nameof(Classroom), classroomId.ToString(), AuditAction.Update,
+            summaryFa: $"خروجی Excel دفتر نمرات کلاس «{classroom.Name}» تولید شد.");
+        return File(bytes, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+            $"gradebook-{classroom.Name}-{DateTime.UtcNow:yyyyMMdd-HHmm}.xlsx".Replace(" ", "-"));
     }
 
     // ===================== جلسات والد–معلم =====================
@@ -563,6 +707,8 @@ public class TeacherPortalController(
         public string Kind { get; set; } = string.Empty;
         public string Label { get; set; } = string.Empty;
         public decimal MaxScore { get; set; }
+        /// <summary>نوع ارزشیابی آزمون (برای برچسب نوبت/ترم) — OR-04 TASK 07.</summary>
+        public ExamType Type { get; set; } = ExamType.Continuous;
     }
 
     public sealed class MeetingRow

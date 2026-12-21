@@ -1,11 +1,23 @@
 ﻿@using SchoolYar.Domain.Entities
+@using SchoolYar.Domain.Services
 @{
     Layout = "_TeacherPortalLayout";
     var classroom = ViewData["Classroom"] as Classroom;
     var students = ViewData["Students"] as List<SchoolYar.Web.Controllers.TeacherPortalController.GradebookStudentRow> ?? [];
     var columns = ViewData["Columns"] as List<SchoolYar.Web.Controllers.TeacherPortalController.ActivityColumn> ?? [];
     var config = ViewData["Config"] as GradebookConfig;
+    var yearOptions = ViewData["YearOptions"] as List<dynamic> ?? [];
+    var termOptions = ViewData["TermOptions"] as (int Value, string Label)[] ?? [];
+    var selectedTerm = (int)(ViewData["SelectedTerm"] ?? 0);
+    var subjectOptions = ViewData["SubjectOptions"] as List<dynamic> ?? [];
+    var selectedSubjectId = ViewData["SelectedSubjectId"] as Guid?;
+    var selectedYearId = ViewData["DisplayYearId"] as Guid?;
+    var avgMode = ViewData["AvgMode"] as string ?? "simple";
+    var hwWeight = (int)(ViewData["HomeworkWeight"] ?? 30);
+    var examWeight = (int)(ViewData["ExamWeight"] ?? 50);
+    var wSum = hwWeight + examWeight;
     ViewData["Title"] = "دفتر نمرات — " + (classroom?.Name ?? "");
+    var exportQuery = $"id={classroom?.Id}&yearId={selectedYearId}&term={selectedTerm}&subjectId={selectedSubjectId}&avgMode={avgMode}";
 }
 <div class="card-sy p-3 mb-3 d-flex flex-wrap gap-2 align-items-center">
     <h6 class="mb-0"><i class="bi bi-table"></i> دفتر نمرات دیجیتال — @classroom?.Name</h6>
@@ -13,6 +25,55 @@
     <span class="badge text-bg-light">آزمون: @(config?.ExamWeight ?? 50)٪</span>
     <span class="badge text-bg-light">فعالیت: @(config?.ParticipationWeight ?? 10)٪</span>
     <span class="badge text-bg-light">مستمر: @(config?.ContinuousWeight ?? 10)٪</span>
+</div>
+
+@* OR-04 TASK 07: فیلترهای سال/ترم/درس + حالت میانگین + خروجی Excel/چاپ *@
+<div class="card-sy p-3 mb-3">
+    <form method="get" action="/TeacherPortal/Gradebook/@classroom?.Id" class="row g-2 align-items-end">
+        <div class="col-6 col-md-3">
+            <label class="form-label small mb-1">سال تحصیلی</label>
+            <select name="yearId" class="form-select form-select-sm">
+                <option value="">— سال جاری —</option>
+                @foreach (dynamic y in yearOptions)
+                {
+                    <option value="@y.Id" selected="@(selectedYearId == (Guid)y.Id)">@y.Title</option>
+                }
+            </select>
+        </div>
+        <div class="col-6 col-md-2">
+            <label class="form-label small mb-1">نوبت/ترم</label>
+            <select name="term" class="form-select form-select-sm">
+                @foreach (var (val, label) in termOptions)
+                {
+                    <option value="@val" selected="@(selectedTerm == val)">@label</option>
+                }
+            </select>
+        </div>
+        <div class="col-6 col-md-3">
+            <label class="form-label small mb-1">درس</label>
+            <select name="subjectId" class="form-select form-select-sm">
+                <option value="">— همهٔ دروس —</option>
+                @foreach (dynamic s in subjectOptions)
+                {
+                    <option value="@s.Id" selected="@(selectedSubjectId == (Guid)s.Id)">@s.Name</option>
+                }
+            </select>
+        </div>
+        <div class="col-6 col-md-2">
+            <label class="form-label small mb-1">نمای میانگین</label>
+            <select name="avgMode" class="form-select form-select-sm">
+                <option value="simple" selected="@(avgMode == "simple")">ساده (از ۲۰)</option>
+                <option value="weighted" selected="@(avgMode == "weighted")">وزنی (از ۲۰)</option>
+            </select>
+        </div>
+        <div class="col-md-2 d-flex gap-1">
+            <button class="btn btn-outline-primary btn-sm w-100"><i class="bi bi-funnel"></i> اعمال</button>
+        </div>
+    </form>
+    <div class="d-flex gap-2 mt-2">
+        <a href="/TeacherPortal/GradebookExport/@exportQuery" class="btn btn-outline-success btn-sm"><i class="bi bi-file-earmark-excel"></i> خروجی Excel</a>
+        <button type="button" class="btn btn-outline-secondary btn-sm gradebook-no-print" onclick="window.print()"><i class="bi bi-printer"></i> چاپ</button>
+    </div>
 </div>
 
 <form method="post" action="/TeacherPortal/WeightSave" class="card-sy p-3 mb-3">
@@ -38,10 +99,10 @@
                     {
                         <th class="text-center" style="min-width:90px">
                             <div class="small text-truncate" title="@col.Label">@col.Label</div>
-                            <div class="text-muted" style="font-size:.6rem">@col.Kind — از @col.MaxScore</div>
+                            <div class="text-muted" style="font-size:.6rem">@(col.Kind == "exam" ? PortalRules.TermFa(col.Type) : "تکلیف") — از @col.MaxScore</div>
                         </th>
                     }
-                    <th class="text-center">میانگین</th>
+                    <th class="text-center">@(avgMode == "weighted" ? "میانگین وزنی" : "میانگین")</th>
                 </tr>
             </thead>
             <tbody>
@@ -61,16 +122,33 @@
                                     <input type="hidden" name="studentId" value="@st.Id" />
                                     <input type="number" name="score" step="0.25" min="0" max="@col.MaxScore" value="@val"
                                            class="form-control form-control-sm gradebook-cell" style="width:64px" />
-                                    <button class="btn btn-sm btn-link p-0" title="ذخیره"><i class="bi bi-check"></i></button>
+                                    <button class="btn btn-sm btn-link p-0 gradebook-no-print" title="ذخیره"><i class="bi bi-check"></i></button>
                                 </form>
+                                @if (val is not null)
+                                {
+                                    <div class="text-muted gradebook-pct" style="font-size:.6rem">@GradingRules.Percentage(val.Value, col.MaxScore)٪</div>
+                                }
                             </td>
                         }
                         <td class="text-center">
                             @{
                                 var scored = columns.Where(c => st.Scores.TryGetValue(c.Id, out var sv) && sv is not null).ToList();
-                                var avg = scored.Count == 0 ? (decimal?)null : Math.Round(scored.Average(c => st.Scores[c.Id]!.Value * 20m / c.MaxScore), 1);
+                                decimal avg;
+                                if (scored.Count == 0) avg = -1m;
+                                else if (avgMode == "weighted" && wSum > 0)
+                                {
+                                    decimal acc = 0m;
+                                    foreach (var c in scored)
+                                    {
+                                        var pct = st.Scores[c.Id]!.Value * 20m / (c.MaxScore <= 0 ? 20m : c.MaxScore);
+                                        var w = c.Kind == "exam" ? (decimal)examWeight : (decimal)hwWeight;
+                                        acc += pct * w;
+                                    }
+                                    avg = Math.Round(acc / wSum, 1);
+                                }
+                                else avg = Math.Round(scored.Average(c => st.Scores[c.Id]!.Value * 20m / (c.MaxScore <= 0 ? 20m : c.MaxScore)), 1);
                             }
-                            <span class="badge @(avg is null ? "text-bg-light" : avg >= 10 ? "text-bg-success" : "text-bg-warning")">@(avg?.ToString("0.#") ?? "—")</span>
+                            <span class="badge @(avg < 0 ? "text-bg-light" : avg >= 10 ? "text-bg-success" : "text-bg-warning")">@(avg < 0 ? "—" : avg.ToString("0.#"))</span>
                         </td>
                     </tr>
                 }
@@ -79,7 +157,7 @@
     </div>
     @if (students.Count == 0 || columns.Count == 0)
     {
-        <div class="portal-empty"><i class="bi bi-table"></i> @(students.Count == 0 ? "دانش‌آموزی در این کلاس نیست." : "هنوز فعالیتی (آزمون/تکلیف) برای این کلاس ثبت نشده است.")</div>
+        <div class="portal-empty"><i class="bi bi-table"></i> @(students.Count == 0 ? "دانش‌آموزی در این کلاس نیست." : "فعالیتی با فیلترهای فعلی یافت نشد (آزمون/تکلیف). فیلترها را تغییر دهید یا فعالیت جدید ثبت کنید.")</div>
     }
 </div>
 
@@ -87,5 +165,11 @@
     <style>
         .gradebook-cell { text-align: center; }
         .gradebook-table thead th { position: sticky; top: 0; background: #fff; z-index: 2; }
+        /* OR-04 TASK 07: جدول آمادهٔ چاپ — حذف دکمه‌ها/فرم‌ها و نمایش تمیز */
+        @@media print {
+            .gradebook-no-print, .gradebook-cell, .gradebook-pct { display: none !important; }
+            .gradebook-table td, .gradebook-table th { border: 1px solid #ccc !important; }
+            .card-sy { border: none !important; box-shadow: none !important; }
+        }
     </style>
 }
