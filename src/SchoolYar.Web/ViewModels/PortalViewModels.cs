@@ -16,6 +16,10 @@ public class ParentGradeRow
     public string ExamTitle { get; set; } = string.Empty;
     public decimal Score { get; set; }
     public decimal MaxScore { get; set; }
+    /// <summary>برچسب سال تحصیلی نمره (OR-04 TASK 06 باقی‌مانده) — مثلاً «۱۴۰۴-۱۴۰۵».</summary>
+    public string? YearFa { get; set; }
+    /// <summary>برچسب نوبت/ترم از نوع ارزشیابی — مثلاً «نوبت اول».</summary>
+    public string? TermFa { get; set; }
 }
 
 public class ParentScheduleRow

@@ -72,15 +72,33 @@
     <div class="col-md-6">
         <div class="card-sy p-3 h-100">
             <h6 class="mb-3"><i class="bi bi-graph-up"></i> آخرین نمرات</h6>
-            @{ var grades = ViewData["RecentGrades"] as List<SchoolYar.Web.Controllers.StudentPortalController.GradeRow> ?? []; }
+            @{
+                var grades = ViewData["RecentGrades"] as List<SchoolYar.Web.Controllers.StudentPortalController.GradeRow> ?? [];
+                var displayYearTitle = ViewData["DisplayYearTitle"] as string;
+            }
             @foreach (var g in grades)
             {
                 <div class="d-flex justify-content-between border-bottom py-1 small">
-                    <span>@g.Subject — @g.Exam</span>
+                    <span>@g.Subject — @g.Exam
+                        <span class="text-muted">(@{
+                            var bits = new List<string>();
+                            if (!string.IsNullOrEmpty(g.YearFa)) bits.Add("سال " + g.YearFa);
+                            if (!string.IsNullOrEmpty(g.TermFa)) bits.Add(g.TermFa);
+                            @string.Join("، ", bits)
+                        })</span>
+                    </span>
                     <span><strong>@g.Score.ToString("0.##")</strong> / @g.Max.ToString("0.##")</span>
                 </div>
             }
-            @if (grades.Count == 0) { <p class="text-muted small mb-0">نمره‌ای ثبت نشده است.</p> }
+            @if (grades.Count == 0)
+            {
+                <p class="text-muted small mb-0">
+                    @if (!string.IsNullOrEmpty(displayYearTitle))
+                    { <span>در سال تحصیلی «@displayYearTitle» نمره‌ای ثبت نشده است. نمرات سال‌های قبل از طریق انتخاب سال در سربرگ قابل مشاهده است.</span> }
+                    else
+                    { <span>هنوز نمره‌ای ثبت نشده است.</span> }
+                </p>
+            }
         </div>
     </div>
 

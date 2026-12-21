@@ -64,12 +64,16 @@ public class ParentPortalController(SchoolYarDbContext db) : Controller
 
         // TASK 06: سال پیش‌فرض = سال انتخاب‌شده در سربرگ (کوکی، fallback سال جاری)؛ فقط نتایج منتشرشدهٔ آزمون؛
         // معدل فقط درون همان سال محاسبه می‌شود (ترکیب نمرات سال‌های مختلف ممنوع) و سوابق سال‌های قبل حفظ‌اند.
+        // OR-04 TASK 06 باقی‌مانده: برچسب سال/نوبت هر نمره + عنوان سال برای پیام «نبود نمره در سال جاری».
         var displayYearId = await SchoolYar.Web.Services.AcademicYearContext.ResolveDisplayYearAsync(Request.Cookies, student.SchoolId, db);
+        ViewData["DisplayYearTitle"] = displayYearId is Guid dyIdP
+            ? await db.AcademicYears.IgnoreQueryFilters().AsNoTracking().Where(y => y.Id == dyIdP).Select(y => y.Title).FirstOrDefaultAsync()
+            : null;
         var grades = await (from sc in db.Scores.AsNoTracking()
                             join e in db.Exams.AsNoTracking() on sc.ExamId equals e.Id
                             where sc.StudentId == id && e.Status == ExamStatus.Published
                             where displayYearId == null || e.AcademicYearId == displayYearId
-                            select new ParentGradeRow { Subject = e.Subject, ExamTitle = e.Title, Score = sc.ScoreValue, MaxScore = e.MaxScore }).ToListAsync();
+                            select new ParentGradeRow { Subject = e.Subject, ExamTitle = e.Title, Score = sc.ScoreValue, MaxScore = e.MaxScore, YearFa = e.AcademicYear!.Title, TermFa = PortalRules.TermFa(e.Type) }).ToListAsync();
         model.Grades = grades;
         if (grades.Count > 0)
             model.AverageScore = PortalRules.AverageFrom20(grades.Select(g => (g.Score, g.MaxScore)));

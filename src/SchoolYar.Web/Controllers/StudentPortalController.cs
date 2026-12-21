@@ -59,12 +59,17 @@ public class StudentPortalController(SchoolYarDbContext db) : Controller
 
         // Phase 3.1: نمرات و کلاس‌های مجازی دانش‌آموز
         // TASK 06: نمرات فقط سال تحصیلی جاری را نشان دهند؛ نمرات تاریخی سال‌های قبل به‌عنوان نمرات سال جاری نمایش داده نشوند.
+        // OR-04 TASK 06 باقی‌مانده: برچسب سال/نوبت هر نمره + پیام «نبود نمره در سال جاری».
         var displayYearId = await SchoolYar.Web.Services.AcademicYearContext.ResolveDisplayYearAsync(Request.Cookies, student.SchoolId, db);
+        ViewData["DisplayYearId"] = displayYearId;
+        ViewData["DisplayYearTitle"] = displayYearId is Guid dyId
+            ? await db.AcademicYears.IgnoreQueryFilters().AsNoTracking().Where(y => y.Id == dyId).Select(y => y.Title).FirstOrDefaultAsync()
+            : null;
         var recentGrades = await (from sc in db.Scores.AsNoTracking()
                                   join e in db.Exams.AsNoTracking() on sc.ExamId equals e.Id
                                   where sc.StudentId == student.Id && e.Status == ExamStatus.Published
                                   where displayYearId == null || e.AcademicYearId == displayYearId
-                                  select new GradeRow { Subject = e.Subject, Exam = e.Title, Score = sc.ScoreValue, Max = e.MaxScore })
+                                  select new GradeRow { Subject = e.Subject, Exam = e.Title, Score = sc.ScoreValue, Max = e.MaxScore, YearFa = e.AcademicYear!.Title, TermFa = PortalRules.TermFa(e.Type) })
                                   .Take(8).ToListAsync();
         var myVirtual = student.ClassroomId is Guid vcid2
             ? await db.VirtualClassSessions.AsNoTracking()
@@ -205,6 +210,10 @@ public class StudentPortalController(SchoolYarDbContext db) : Controller
 
         // TASK 06: سال انتخاب‌شده در سربرگ + فقط نتایج منتشرشده (نمرهٔ پیش‌نویس برای دانش‌آموز قابل مشاهده نیست)
         var displayYearId = await SchoolYar.Web.Services.AcademicYearContext.ResolveDisplayYearAsync(Request.Cookies, student.SchoolId, db);
+        // OR-04 TASK 06 باقی‌مانده: عنوان سال نمایشی برای پیام «نبود نمره در سال جاری».
+        ViewData["DisplayYearTitle"] = displayYearId is Guid dyIdS
+            ? await db.AcademicYears.IgnoreQueryFilters().AsNoTracking().Where(y => y.Id == dyIdS).Select(y => y.Title).FirstOrDefaultAsync()
+            : null;
         ViewData["Exams"] = await db.Exams.IgnoreQueryFilters().AsNoTracking()
             .Where(e => e.Subject == subjectName && !e.IsDeleted && e.Status == ExamStatus.Published && (cid == null || e.ClassroomId == cid)
                 && (displayYearId == null || e.AcademicYearId == displayYearId))
@@ -212,11 +221,12 @@ public class StudentPortalController(SchoolYarDbContext db) : Controller
             .Select(e => new { e.Title, DateJalali = PersianDateHelper.ToJalaliString(e.Date), e.MaxScore })
             .ToListAsync();
 
+        // OR-04 TASK 06 باقی‌مانده: برچسب سال/نوبت هر نمره در نمای درس.
         ViewData["Grades"] = await (from sc in db.Scores.IgnoreQueryFilters().AsNoTracking()
                                     join e in db.Exams.IgnoreQueryFilters().AsNoTracking() on sc.ExamId equals e.Id
                                     where sc.StudentId == student.Id && e.Subject == subjectName && !e.IsDeleted && e.Status == ExamStatus.Published
                                         && (displayYearId == null || e.AcademicYearId == displayYearId)
-                                    select new { e.Title, sc.ScoreValue, e.MaxScore }).Take(10).ToListAsync();
+                                    select new { e.Title, sc.ScoreValue, e.MaxScore, YearFa = e.AcademicYear!.Title, TermFa = PortalRules.TermFa(e.Type) }).Take(10).ToListAsync();
 
         ViewData["Feedback"] = await (from sub in db.HomeworkSubmissions.IgnoreQueryFilters().AsNoTracking()
                                       join hw in db.Homeworks.IgnoreQueryFilters().AsNoTracking() on sub.HomeworkId equals hw.Id
@@ -250,7 +260,7 @@ public class StudentPortalController(SchoolYarDbContext db) : Controller
     public sealed class SlotRow { public int PeriodIndex { get; set; } public string Subject { get; set; } = string.Empty; public string? Teacher { get; set; } }
     public sealed class HomeworkRow { public Guid Id { get; set; } public string Title { get; set; } = string.Empty; public string Subject { get; set; } = string.Empty; public DateTime? DueAtUtc { get; set; } public SubmissionStatus Status { get; set; } public string StatusFa { get; set; } = string.Empty; public decimal? Score { get; set; } }
     public sealed class AnnouncementRow { public string Title { get; set; } = string.Empty; public string Body { get; set; } = string.Empty; public DateTime CreatedAt { get; set; } public string? LinkUrl { get; set; } public string TypeFa { get; set; } = string.Empty; }
-    public sealed class GradeRow { public string Subject { get; set; } = string.Empty; public string Exam { get; set; } = string.Empty; public decimal Score { get; set; } public decimal Max { get; set; } }
+    public sealed class GradeRow { public string Subject { get; set; } = string.Empty; public string Exam { get; set; } = string.Empty; public decimal Score { get; set; } public decimal Max { get; set; } public string? YearFa { get; set; } public string? TermFa { get; set; } }
     public sealed class VirtualRow { public Guid Id { get; set; } public string Title { get; set; } = string.Empty; public DateTime ScheduledStartUtc { get; set; } public VirtualSessionStatus Status { get; set; } public string StatusFa { get; set; } = string.Empty; }
 
     /// <summary>تخمین زنگ جاری از ساعت محلی مدرسه (ساده، بدون وابستگی به برنامه‌ریزی).</summary>

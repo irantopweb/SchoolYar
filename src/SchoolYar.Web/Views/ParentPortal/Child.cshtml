@@ -15,18 +15,35 @@
 </div>
 <div class="card-sy p-3 mb-3">
     <h6 class="mb-2"><i class="bi bi-journal-text"></i> نمرات</h6>
+    @{ var displayYearTitle = ViewData["DisplayYearTitle"] as string; }
     @if (!Model.Grades.Any())
     {
-        <div class="text-muted">هنوز نمره‌ای ثبت نشده است.</div>
+        <div class="text-muted">
+            @if (!string.IsNullOrEmpty(displayYearTitle))
+            { <span>در سال تحصیلی «@displayYearTitle» هنوز نمره‌ای ثبت نشده است.</span> }
+            else
+            { <span>هنوز نمره‌ای ثبت نشده است.</span> }
+        </div>
     }
     else
     {
         <table class="table table-sy">
-            <thead><tr><th>درس</th><th>ارزیابی</th><th>نمره</th><th>از</th></tr></thead>
+            <thead><tr><th>درس</th><th>ارزیابی</th><th>سال / نوبت</th><th>نمره</th><th>از</th></tr></thead>
             <tbody>
                 @foreach (var g in Model.Grades)
                 {
-                    <tr><td>@g.Subject</td><td>@g.ExamTitle</td><td>@g.Score</td><td>@g.MaxScore</td></tr>
+                    <tr>
+                        <td>@g.Subject</td>
+                        <td>@g.ExamTitle</td>
+                        <td class="small text-muted">@{
+                            var pb = new List<string>();
+                            if (!string.IsNullOrEmpty(g.YearFa)) pb.Add("سال " + g.YearFa);
+                            if (!string.IsNullOrEmpty(g.TermFa)) pb.Add(g.TermFa);
+                            @string.Join("، ", pb)
+                        }</td>
+                        <td>@g.Score</td>
+                        <td>@g.MaxScore</td>
+                    </tr>
                 }
             </tbody>
         </table>

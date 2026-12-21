@@ -129,14 +129,31 @@ else if (tab == "grades")
 {
     <div class="card-sy p-3">
         <h6 class="mb-2"><i class="bi bi-graph-up"></i> نمرات این درس</h6>
+        @{ var displayYearTitle = ViewData["DisplayYearTitle"] as string; }
         @foreach (dynamic g in grades)
         {
             <div class="border-bottom py-1 small d-flex justify-content-between">
-                <span>@g.Title</span>
+                <span>@g.Title
+                    <span class="text-muted">(@{
+                        var gb = new List<string>();
+                        if (g.YearFa is not null) gb.Add("سال " + (string)g.YearFa);
+                        if (g.TermFa is not null) gb.Add((string)g.TermFa);
+                        @string.Join("، ", gb)
+                    })</span>
+                </span>
                 <span><strong>@g.ScoreValue</strong> / @g.MaxScore</span>
             </div>
         }
-        @if (grades.Count == 0) { <div class="portal-empty"><i class="bi bi-graph-up"></i> نمره‌ای ثبت نشده است.</div> }
+        @if (grades.Count == 0)
+        {
+            <div class="portal-empty">
+                <i class="bi bi-graph-up"></i>
+                @if (!string.IsNullOrEmpty(displayYearTitle))
+                { <span>در سال تحصیلی «@displayYearTitle» برای این درس نمره‌ای ثبت نشده است.</span> }
+                else
+                { <span>نمره‌ای ثبت نشده است.</span> }
+            </div>
+        }
         @if (feedback.Count > 0)
         {
             <h6 class="mt-3 mb-2"><i class="bi bi-chat-left-text"></i> بازخوردهای معلم</h6>
