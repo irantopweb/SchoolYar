@@ -36,7 +36,12 @@ public class ParentChildDetailViewModel
     public string FullName { get; set; } = string.Empty;
     public string FileNumber { get; set; } = string.Empty;
     public string? ClassName { get; set; }
-    public decimal AverageScore { get; set; }
+    /// <summary>معدل ساده از ۲۰ — null یعنی «محاسبه نشده» (فقدان نمرهٔ منتشرشده)، نه صفر (OR-05 TASK A04).</summary>
+    public decimal? AverageScore { get; set; }
+    /// <summary>معدل وزنی بر اساس ضریب درس‌ها — null یعنی محاسبه نشده (OR-05 TASK A04/A05).</summary>
+    public decimal? WeightedAverageScore { get; set; }
+    /// <summary>علت محاسبه‌نشدن معدل (فقدان نمره / نمرات منتشرنشده / سال دیگر) — OR-05 TASK A04.</summary>
+    public string? GpaReasonFa { get; set; }
     public int PresentCount { get; set; }
     public int AbsentCount { get; set; }
     public int LateCount { get; set; }

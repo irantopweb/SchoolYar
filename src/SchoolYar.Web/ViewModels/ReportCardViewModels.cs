@@ -32,6 +32,8 @@ public class ReportCardViewModel
     public List<SubjectReport> Subjects { get; set; } = [];
     /// <summary>معدل کل از ۲۰ — null یعنی محاسبه نشده (فقدان نمرهٔ معتبر)، نه صفر.</summary>
     public double? Gpa { get; set; }
+    /// <summary>معدل کل وزنی بر اساس ضریب درس‌ها (OR-05 TASK A04/A05) — null یعنی محاسبه نشده.</summary>
+    public double? WeightedGpa { get; set; }
     /// <summary>رتبه در کلاس — null یعنی محاسبه نشده (فقدان نمرهٔ معتبر).</summary>
     public int? Rank { get; set; }
     public int ClassSize { get; set; }

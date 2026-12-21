@@ -81,6 +81,7 @@ public class ReportCardsController(
             GradeLevel = student.Classroom?.GradeLevel ?? 0,
             Subjects = evaluationResult.Subjects,
             Gpa = evaluationResult.Gpa,
+            WeightedGpa = evaluationResult.WeightedGpa,
             Rank = evaluationResult.Rank,
             ClassSize = evaluationResult.ClassSize,
             OverallPassed = evaluationResult.Gpa is double g && ReportCardRules.IsOverallPassed(g),
@@ -115,10 +116,8 @@ public class ReportCardsController(
         var effectiveYear = yearId ?? await SchoolYar.Web.Services.AcademicYearContext.ResolveDisplayYearAsync(Request.Cookies, sid.Value, db);
         var evaluationResult = await evaluation.EvaluateAsync(student.Id, sid.Value, effectiveYear);
 
-        // ---------- ضریب هر درس (ضریب پیش‌فرض ۱؛ منبع توسعهٔ آتی: ضریب درس واقعی) ----------
-        var subjectCoefficients = new Dictionary<string, decimal>(StringComparer.OrdinalIgnoreCase);
-        foreach (var subj in evaluationResult.Subjects)
-            subjectCoefficients[subj.Subject] = 1m;
+        // ---------- ضریب هر درس از سرویس مرکزی (OR-05 TASK A04/A05؛ منبع واقعی: Subject.Coefficient) ----------
+        var subjectCoefficients = evaluationResult.SubjectCoefficients;
 
         // ---------- وضعیت حضور (رکوردهای واقعی سال) ----------
         var attQuery = db.AttendanceRecords.IgnoreQueryFilters().AsNoTracking()
@@ -138,7 +137,8 @@ public class ReportCardsController(
             ? "رکورد حضوری در این سال ثبت نشده است."
             : $"نرخ حضور {attendanceRate:0.#}٪ — حاضر/با تأخیر: {presentCount}، غایب: {absentCount}، موجه: {excusedCount}.";
 
-        var weightedGpa = ComputeWeightedGpa(evaluationResult.Subjects, subjectCoefficients);
+        // OR-05 TASK A04: معدل وزنی از قاعدهٔ مشترک سرویس مرکزی — یکسان با کارنامه وب و پنل والد/دانش‌آموز
+        var weightedGpa = evaluationResult.WeightedGpa;
 
         // ---------- سربرگ + لوگو ----------
         byte[]? logo = null;
@@ -198,21 +198,6 @@ public class ReportCardsController(
             PhotoBytes: null);
 
         return File(pdfReportService.Generate(input), "application/pdf", $"report-card-{student.FileNumber}.pdf");
-    }
-
-    /// <summary>معدل وزنی بر اساس ضریب درس‌ها (OR-04 TASK 08)؛ بدون درس → null.</summary>
-    private static double? ComputeWeightedGpa(List<SubjectReport> subjects, Dictionary<string, decimal> coefficients)
-    {
-        if (subjects.Count == 0) return null;
-        decimal weightedSum = 0m, weightTotal = 0m;
-        foreach (var s in subjects)
-        {
-            var coef = coefficients.GetValueOrDefault(s.Subject, 1m);
-            if (coef <= 0m) coef = 1m;
-            weightedSum += (decimal)s.Average * coef;
-            weightTotal += coef;
-        }
-        return weightTotal <= 0m ? null : Math.Round((double)(weightedSum / weightTotal), 2);
     }
 
     private async Task FillYearOptionsAsync(Guid sid, Guid? selected)

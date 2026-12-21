@@ -108,6 +108,28 @@ public static class ReportCardRules
     }
 
     /// <summary>
+    /// معدل کل وزنی (OR-05 TASK A04): معدل هر درس در ضرب ضریب آن درس؛ تقسیم بر جمع ضرایب.
+    /// قاعدهٔ مشترک کارنامهٔ وب، PDF و پنل والد/دانش‌آموز:
+    /// نبود درس → null (محاسبه نشده)؛ ضریب نامعریف یا نامعتبر (≤۰) → وزن ۱.
+    /// </summary>
+    public static double? WeightedOverallGpaOrNull(
+        IEnumerable<SubjectReport> subjects,
+        Func<string, decimal?>? coefficientLookup = null)
+    {
+        var list = subjects.ToList();
+        if (list.Count == 0) return null;
+        decimal weightedSum = 0m, weightTotal = 0m;
+        foreach (var s in list)
+        {
+            var coef = coefficientLookup?.Invoke(s.Subject);
+            if (coef is null || coef <= 0m) coef = 1m;
+            weightedSum += (decimal)s.Average * coef.Value;
+            weightTotal += coef.Value;
+        }
+        return weightTotal <= 0m ? null : Math.Round((double)(weightedSum / weightTotal), 2);
+    }
+
+    /// <summary>
     /// رتبه با تشخیص فقدان: فقط بین دانش‌آموزان دارای نمرهٔ معتبر رتبه‌بندی می‌شود.
     /// اگر معدل خودِ دانش‌آموز null (بدون نمرهٔ معتبر) باشد → null (رتبه محاسبه نشده).
     /// </summary>

@@ -82,6 +82,20 @@
                         }
                     </td>
                 </tr>
+                @* OR-05 TASK A04/A05: معدل وزنی بر اساس ضریب درس‌ها — همان قاعدهٔ مشترک PDF و پنل والد *@
+                <tr>
+                    <td><strong>معدل وزنی (ضریب دروس)</strong></td>
+                    <td colspan="4">
+                        @if (Model.WeightedGpa is double wgpaVal)
+                        {
+                            <strong>@wgpaVal.ToString("0.##") از ۲۰</strong>
+                        }
+                        else
+                        {
+                            <strong class="text-muted">محاسبه نشده</strong>
+                        }
+                    </td>
+                </tr>
             </tfoot>
         </table>
         @if (!string.IsNullOrWhiteSpace(Model.ReasonFa))

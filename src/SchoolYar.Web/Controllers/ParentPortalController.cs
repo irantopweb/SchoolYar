@@ -11,7 +11,9 @@ namespace SchoolYar.Web.Controllers;
 
 /// <summary>پنل والدین: فرزندان متصل و تجمیع نمرات/حضور/مالی/برنامه هر فرزند.</summary>
 [Authorize]
-public class ParentPortalController(SchoolYarDbContext db) : Controller
+public class ParentPortalController(
+    SchoolYarDbContext db,
+    SchoolYar.Infrastructure.Services.IAcademicEvaluationService evaluation) : Controller
 {
     private Guid? UserId =>
         Guid.TryParse(User.FindFirst(ClaimTypes.NameIdentifier)?.Value, out var id) ? id : null;
@@ -75,8 +77,13 @@ public class ParentPortalController(SchoolYarDbContext db) : Controller
                             where displayYearId == null || e.AcademicYearId == displayYearId
                             select new ParentGradeRow { Subject = e.Subject, ExamTitle = e.Title, Score = sc.ScoreValue, MaxScore = e.MaxScore, YearFa = e.AcademicYear!.Title, TermFa = PortalRules.TermFa(e.Type) }).ToListAsync();
         model.Grades = grades;
-        if (grades.Count > 0)
-            model.AverageScore = PortalRules.AverageFrom20(grades.Select(g => (g.Score, g.MaxScore)));
+        // OR-05 TASK A04: معدل از سرویس مرکزی محاسبات آموزشی — قواعد یکسان با کارنامه وب/PDF و پنل دانش‌آموز؛
+        // نبود نمرهٔ منتشرشده ≠ نمره صفر (معدل null → «محاسبه نشده» + علت)، نمرات پیش‌نویس وارد معدل رسمی نمی‌شوند،
+        // نمرات سال‌های مختلف ترکیب نمی‌شوند و هر ارزشیابی فقط یک بار شمرده می‌شود.
+        var evaluationResult = await evaluation.EvaluateAsync(id, student.SchoolId, displayYearId);
+        model.AverageScore = evaluationResult.Gpa is double gv ? Math.Round((decimal)gv, 2) : null;
+        model.WeightedAverageScore = evaluationResult.WeightedGpa is double wv ? Math.Round((decimal)wv, 2) : null;
+        model.GpaReasonFa = evaluationResult.ReasonFa;
 
         var att = await db.AttendanceRecords.AsNoTracking().Where(a => a.StudentId == id)
             .GroupBy(a => a.Status.ToString()).Select(g => new { g.Key, C = g.Count() }).ToListAsync();

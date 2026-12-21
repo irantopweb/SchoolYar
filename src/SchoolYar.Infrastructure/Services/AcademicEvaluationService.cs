@@ -10,6 +10,10 @@ public sealed record AcademicEvaluationResult
     public List<SubjectReport> Subjects { get; init; } = [];
     /// <summary>معدل کل از ۲۰ — null یعنی «محاسبه نشده» (فقدان نمرهٔ معتبر)، نه صفر.</summary>
     public double? Gpa { get; init; }
+    /// <summary>معدل کل وزنی بر اساس ضریب درس‌ها (OR-05 TASK A04/A05) — null یعنی محاسبه نشده.</summary>
+    public double? WeightedGpa { get; init; }
+    /// <summary>ضریب هر درس بر اساس نام درس (OR-05 TASK A05)؛ پیش‌فرض ۱ تا زمانی که ضریب واقعی تعریف شود.</summary>
+    public IReadOnlyDictionary<string, decimal> SubjectCoefficients { get; init; } = new Dictionary<string, decimal>();
     /// <summary>رتبه در کلاس — null یعنی «محاسبه نشده» (فقدان نمرهٔ معتبر).</summary>
     public int? Rank { get; init; }
     public int ClassSize { get; init; }
@@ -51,11 +55,13 @@ public class AcademicEvaluationService(SchoolYarDbContext db) : IAcademicEvaluat
                 .FirstOrDefaultAsync(y => y.Id == yid && !y.IsDeleted, ct)
             : null;
 
-        // ---------- نمرات معتبر (حذف‌نشده، آزمون حذف‌نشده، در محدودهٔ سال) ----------
+        // ---------- نمرات معتبر (حذف‌نشده، آزمون حذف‌نشده و «منتشرشده»، در محدودهٔ سال) ----------
+        // OR-05 TASK A04: معدل رسمی فقط از نتایج منتشرشده محاسبه می‌شود؛ نمرات پیش‌نویس/ثبت‌شدهٔ منتشرنشده وارد معدل نمی‌شوند.
         var scoresQuery = db.Scores.IgnoreQueryFilters().AsNoTracking()
-            .Where(sc => sc.SchoolId == schoolId && sc.StudentId == studentId && !sc.IsDeleted);
+            .Where(sc => sc.SchoolId == schoolId && sc.StudentId == studentId && !sc.IsDeleted
+                         && !sc.Exam.IsDeleted && sc.Exam.Status == ExamStatus.Published);
         if (resolvedYearId is Guid ry)
-            scoresQuery = scoresQuery.Where(sc => !sc.Exam.IsDeleted && sc.Exam.AcademicYearId == ry);
+            scoresQuery = scoresQuery.Where(sc => sc.Exam.AcademicYearId == ry);
 
         var raw = await scoresQuery
             .Select(sc => new ScoreEntry(sc.Exam.Subject, sc.ScoreValue, sc.Exam.MaxScore))
@@ -63,25 +69,39 @@ public class AcademicEvaluationService(SchoolYarDbContext db) : IAcademicEvaluat
 
         var subjects = ReportCardRules.BuildSubjectReports(raw);
         var gpa = ReportCardRules.OverallGpaOrNull(subjects);
-        // ---------- شفاف‌سازی: اگر در سال هدف نمره نیست ولی در سال دیگر هست ----------
+        // OR-05 TASK A04: معدل وزنی با قاعدهٔ مشترک ( ضریب درس‌ها؛ فعلاً همه ۱ تا تعریف ضریب واقعی در A05)
+        var weightedGpa = ReportCardRules.WeightedOverallGpaOrNull(subjects);
+        // ---------- شفاف‌سازی: اگر در سال هدف نمرهٔ منتشرشده نیست ولی دادهٔ دیگری هست ----------
         string? reason = null;
         if (subjects.Count == 0)
         {
-            var otherYears = await db.Scores.IgnoreQueryFilters().AsNoTracking()
-                .Where(sc => sc.SchoolId == schoolId && sc.StudentId == studentId && !sc.IsDeleted && !sc.Exam.IsDeleted
-                             && (resolvedYearId == null || sc.Exam.AcademicYearId != resolvedYearId))
-                .Select(sc => sc.Exam.AcademicYearId)
-                .Distinct().ToListAsync(ct);
-            var otherYearTitles = new List<string>();
-            foreach (var oy in otherYears.Where(o => o.HasValue).Select(o => o!.Value).Take(3))
+            // OR-05 TASK A04: تفکیک «نمرهٔ ثبت‌شده اما منتشرنشده» از «نبود نمره»
+            var hasUnpublishedInYear = await db.Scores.IgnoreQueryFilters().AsNoTracking()
+                .AnyAsync(sc => sc.SchoolId == schoolId && sc.StudentId == studentId && !sc.IsDeleted
+                                && !sc.Exam.IsDeleted && sc.Exam.Status != ExamStatus.Published
+                                && (resolvedYearId == null || sc.Exam.AcademicYearId == resolvedYearId), ct);
+            if (hasUnpublishedInYear)
             {
-                var t = await db.AcademicYears.IgnoreQueryFilters().AsNoTracking()
-                    .Where(y => y.Id == oy).Select(y => y.Title).FirstOrDefaultAsync(ct);
-                if (!string.IsNullOrWhiteSpace(t)) otherYearTitles.Add(t);
+                reason = "نمراتی برای این دانش‌آموز ثبت شده اما هنوز منتشر نشده‌اند (پیش‌نویس/آمادهٔ ثبت)؛ معدل رسمی فقط از نتایج منتشرشده محاسبه می‌شود.";
             }
-            reason = otherYearTitles.Count > 0
-                ? $"نمرهٔ معتبری در سال تحصیلی «{year?.Title ?? "—"}» ثبت نشده است؛ نمره‌های این دانش‌آموز در سال «{string.Join("»، «", otherYearTitles)}» است."
-                : "برای این دانش‌آموز در این سال تحصیلی نمرهٔ معتبری ثبت نشده است (نمرهٔ صفر با فقدان نمره متفاوت است).";
+            else
+            {
+                var otherYears = await db.Scores.IgnoreQueryFilters().AsNoTracking()
+                    .Where(sc => sc.SchoolId == schoolId && sc.StudentId == studentId && !sc.IsDeleted && !sc.Exam.IsDeleted
+                                 && (resolvedYearId == null || sc.Exam.AcademicYearId != resolvedYearId))
+                    .Select(sc => sc.Exam.AcademicYearId)
+                    .Distinct().ToListAsync(ct);
+                var otherYearTitles = new List<string>();
+                foreach (var oy in otherYears.Where(o => o.HasValue).Select(o => o!.Value).Take(3))
+                {
+                    var t = await db.AcademicYears.IgnoreQueryFilters().AsNoTracking()
+                        .Where(y => y.Id == oy).Select(y => y.Title).FirstOrDefaultAsync(ct);
+                    if (!string.IsNullOrWhiteSpace(t)) otherYearTitles.Add(t);
+                }
+                reason = otherYearTitles.Count > 0
+                    ? $"نمرهٔ معتبری در سال تحصیلی «{year?.Title ?? "—"}» منتشر نشده است؛ نمره‌های این دانش‌آموز در سال «{string.Join("»، «", otherYearTitles)}» است."
+                    : "برای این دانش‌آموز در این سال تحصیلی نمرهٔ معتبری ثبت نشده است (نمرهٔ صفر با فقدان نمره متفاوت است).";
+            }
         }
 
         // ---------- رتبه در کلاس: فقط بین دانش‌آموزان دارای نمرهٔ معتبر ----------
@@ -95,7 +115,8 @@ public class AcademicEvaluationService(SchoolYarDbContext db) : IAcademicEvaluat
             classSize = classmates.Count;
 
             var classScoresQuery = db.Scores.IgnoreQueryFilters().AsNoTracking()
-                .Where(sc => sc.SchoolId == schoolId && classmates.Contains(sc.StudentId) && !sc.IsDeleted && !sc.Exam.IsDeleted);
+                .Where(sc => sc.SchoolId == schoolId && classmates.Contains(sc.StudentId) && !sc.IsDeleted
+                             && !sc.Exam.IsDeleted && sc.Exam.Status == ExamStatus.Published);
             if (resolvedYearId is Guid ry2)
                 classScoresQuery = classScoresQuery.Where(sc => sc.Exam.AcademicYearId == ry2);
             var classRaw = await classScoresQuery
@@ -108,10 +129,18 @@ public class AcademicEvaluationService(SchoolYarDbContext db) : IAcademicEvaluat
             rank = ReportCardRules.ComputeRankOrNull(gpa, classGpas);
         }
 
+        // OR-05 TASK A04/A05: ضریب هر درس — در این لایه فقط قاعدهٔ مشترک پیاده شده است؛
+        // منبع ضریب واقعی (Subject.Coefficient) در TASK A05 به همین نقطه متصل می‌شود. پیش‌فرض ۱.
+        var coefficients = new Dictionary<string, decimal>(StringComparer.OrdinalIgnoreCase);
+        foreach (var s in subjects)
+            coefficients[s.Subject] = 1m;
+
         return new AcademicEvaluationResult
         {
             Subjects = subjects,
             Gpa = gpa,
+            WeightedGpa = ReportCardRules.WeightedOverallGpaOrNull(subjects, name => coefficients.GetValueOrDefault(name)),
+            SubjectCoefficients = coefficients,
             Rank = rank,
             ClassSize = classSize,
             ReasonFa = reason,

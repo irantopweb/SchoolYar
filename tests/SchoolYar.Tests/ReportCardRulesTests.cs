@@ -97,4 +97,51 @@ public class ReportCardRulesTests
         Assert.True(ReportCardRules.IsOverallPassed(12.0));
         Assert.False(ReportCardRules.IsOverallPassed(8.0));
     }
+
+    // ===================== OR-05 TASK A04: معدل وزنی با قاعدهٔ مشترک =====================
+
+    [Fact]
+    public void WeightedOverallGpa_Empty_ReturnsNull_NotZero()
+        => Assert.Null(ReportCardRules.WeightedOverallGpaOrNull(Array.Empty<SubjectReport>()));
+
+    [Fact]
+    public void WeightedOverallGpa_WithoutCoefficients_EqualsSimpleAverage()
+    {
+        var subjects = new[]
+        {
+            new SubjectReport("ریاضی", 16.0, 2, "خوب", true),
+            new SubjectReport("علوم", 12.0, 1, "متوسط", true),
+        };
+        // همهٔ ضرایب پیش‌فرض ۱ ⇒ وزن‌دار == میانگین ساده
+        Assert.Equal(14.0, ReportCardRules.WeightedOverallGpaOrNull(subjects));
+    }
+
+    [Fact]
+    public void WeightedOverallGpa_AppliesSubjectCoefficients()
+    {
+        var subjects = new[]
+        {
+            new SubjectReport("ریاضی", 15.0, 2, "خوب", true),   // ضریب ۲
+            new SubjectReport("ورزش", 20.0, 1, "عالی", true),  // ضریب ۰.۵ (نامعتبر نیست ولی کوچک)
+        };
+        var coefficients = new Dictionary<string, decimal>(StringComparer.OrdinalIgnoreCase)
+        {
+            ["ریاضی"] = 2m,
+            ["ورزش"] = 0.5m,
+        };
+        // (15*2 + 20*0.5) / (2 + 0.5) = 40 / 2.5 = 16
+        var gpa = ReportCardRules.WeightedOverallGpaOrNull(subjects, name => coefficients.GetValueOrDefault(name));
+        Assert.Equal(16.0, gpa);
+    }
+
+    [Fact]
+    public void WeightedOverallGpa_InvalidCoefficient_FallsBackToOne()
+    {
+        var subjects = new[] { new SubjectReport("ریاضی", 17.0, 1, "خوب", true) };
+        // ضریب صفر/منفی بدون قاعدهٔ معتبر ⇒ وزن ۱ (نتیجه همان معدل درس)
+        var gpa = ReportCardRules.WeightedOverallGpaOrNull(subjects, _ => 0m);
+        Assert.Equal(17.0, gpa);
+        var gpaNegative = ReportCardRules.WeightedOverallGpaOrNull(subjects, _ => -3m);
+        Assert.Equal(17.0, gpaNegative);
+    }
 }
