@@ -1,4 +1,5 @@
 ﻿using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using SchoolYar.Domain.Entities;
@@ -21,7 +22,8 @@ public class HomeworkController(
     INotificationDispatcher notifications,
     ICalendarSyncService calendarSync,
     IAuditService audit,
-    SchoolYar.Web.Services.IEducationAccessService access) : Controller
+    SchoolYar.Web.Services.IEducationAccessService access,
+    IFileStorage fileStorage) : Controller
 {
     private Guid? SchoolId => Guid.TryParse(User.FindFirst("school_id")?.Value, out var id) ? id : null;
     private Guid? UserId => Guid.TryParse(User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value, out var id) ? id : null;
@@ -60,12 +62,16 @@ public class HomeworkController(
         public List<Guid> ClassroomIds { get; set; } = [];
         public List<Guid>? SelectedStudentIds { get; set; }
         public DateTime? DueAtLocal { get; set; }
+        /// <summary>ساعت دقیق مهلت تحویل (OR-04 TASK 03 باقی‌مانده) — با DueAtLocal ترکیب می‌شود.</summary>
+        public string? DueTime { get; set; }
         public decimal MaxScore { get; set; } = 20m;
         public bool AllowLateSubmission { get; set; } = true;
         public bool AllowResubmission { get; set; }
         public HomeworkResponseKind ResponseKind { get; set; } = HomeworkResponseKind.TextAndFile;
         public string? Rubric { get; set; }
         public string? ResourceLinks { get; set; }
+        /// <summary>پیوست‌های ایجادشده همراه فرم (OR-04 TASK 03 باقی‌مانده) — پس از ایجاد تکلیف ذخیره می‌شوند.</summary>
+        public List<IFormFile>? Attachments { get; set; }
     }
 
     public sealed class HomeworkRow
@@ -180,6 +186,7 @@ public class HomeworkController(
 
     [HttpPost]
     [ValidateAntiForgeryToken]
+    [RequestSizeLimit(32 * 1024 * 1024)]
     public async Task<IActionResult> Create(HomeworkForm form)
     {
         if (string.IsNullOrWhiteSpace(form.Title) || form.SubjectId == Guid.Empty || form.ClassroomIds.Count == 0)
@@ -203,7 +210,9 @@ public class HomeworkController(
             SubjectId = form.SubjectId,
             ClassroomIdsCsv = string.Join(",", form.ClassroomIds),
             SelectedStudentIdsCsv = form.SelectedStudentIds is { Count: > 0 } sel ? string.Join(",", sel) : null,
-            DueAtUtc = form.DueAtLocal is DateTime due ? PersianDateHelper.JalaliToUtc(due) : null,
+            // OR-04 TASK 03 باقی‌مانده: ساعت دقیق مهلت (LocalToUtc زمان را حفظ می‌کند؛ JalaliToUtc نیمه‌شب می‌گیرد)
+            DueAtUtc = CombineDueLocal(form.DueAtLocal, form.DueTime) is DateTime dueLocal
+                ? PersianDateHelper.LocalToUtc(dueLocal) : null,
             MaxScore = form.MaxScore <= 0 ? 20m : form.MaxScore,
             AllowLateSubmission = form.AllowLateSubmission,
             AllowResubmission = form.AllowResubmission,
@@ -216,6 +225,7 @@ public class HomeworkController(
         db.Homeworks.Add(hw);
         await db.SaveChangesAsync();
         await EnsureSubmissionsAsync(hw);
+        await SaveAttachmentsAsync(hw, form.Attachments);
         await audit.LogAsync(nameof(Homework), hw.Id.ToString(), AuditAction.Create, summaryFa: $"تکلیف «{hw.Title}» ایجاد شد.");
         TempData["Success"] = "تکلیف ایجاد شد. برای دانش‌آموزان آن را منتشر کنید.";
         return RedirectToAction(nameof(Details), new { id = hw.Id });
@@ -239,12 +249,16 @@ public class HomeworkController(
             MaxScore = hw.MaxScore, AllowLateSubmission = hw.AllowLateSubmission,
             AllowResubmission = hw.AllowResubmission, ResponseKind = hw.ResponseKind,
             Rubric = hw.Rubric, ResourceLinks = hw.ResourceLinksCsv,
+            // OR-04 TASK 03 باقی‌مانده: بازگردانی تاریخ و ساعت مهلت برای ویرایش
+            DueAtLocal = hw.DueAtUtc is DateTime dueUtc ? PersianDateHelper.UtcToLocal(dueUtc) : null,
+            DueTime = hw.DueAtUtc is DateTime dueUtc2 ? PersianDateHelper.UtcToLocal(dueUtc2).ToString("HH:mm") : null,
         };
         return View("Form", form);
     }
 
     [HttpPost]
     [ValidateAntiForgeryToken]
+    [RequestSizeLimit(32 * 1024 * 1024)]
     public async Task<IActionResult> Edit(Guid id, HomeworkForm form)
     {
         var hw = await db.Homeworks.IgnoreQueryFilters().FirstOrDefaultAsync(h => h.Id == id && h.SchoolId == SchoolId && !h.IsDeleted);
@@ -261,7 +275,8 @@ public class HomeworkController(
         hw.SubjectId = form.SubjectId;
         hw.ClassroomIdsCsv = string.Join(",", form.ClassroomIds);
         hw.SelectedStudentIdsCsv = form.SelectedStudentIds is { Count: > 0 } sel ? string.Join(",", sel) : null;
-        if (form.DueAtLocal is DateTime due) hw.DueAtUtc = PersianDateHelper.JalaliToUtc(due);
+        // OR-04 TASK 03 باقی‌مانده: ساعت دقیق مهلت (LocalToUtc زمان را حفظ می‌کند)
+        if (CombineDueLocal(form.DueAtLocal, form.DueTime) is DateTime dueLocal) hw.DueAtUtc = PersianDateHelper.LocalToUtc(dueLocal);
         hw.MaxScore = form.MaxScore <= 0 ? 20m : form.MaxScore;
         hw.AllowLateSubmission = form.AllowLateSubmission;
         hw.AllowResubmission = form.AllowResubmission;
@@ -269,6 +284,7 @@ public class HomeworkController(
         hw.Rubric = form.Rubric;
         hw.ResourceLinksCsv = form.ResourceLinks;
         await db.SaveChangesAsync();
+        await SaveAttachmentsAsync(hw, form.Attachments);
         // مهلت جدید → انعکاس خودکار در تقویم
         await calendarSync.SyncHomeworkDeadlineAsync(hw.SchoolId, hw.Id, hw.Title, hw.DueAtUtc,
             hw.Status is HomeworkStatus.Published or HomeworkStatus.Closed, "Student,Parent");
@@ -315,7 +331,23 @@ public class HomeworkController(
         ViewData["Homework"] = hw;
         ViewData["SubmittedCount"] = rows.Count(r => r.Status is SubmissionStatus.Submitted or SubmissionStatus.UnderReview or SubmissionStatus.Late or SubmissionStatus.Graded or SubmissionStatus.PublishedResult);
         ViewData["GradedCount"] = rows.Count(r => r.Score is not null);
+        // OR-04 TASK 03 باقی‌مانده: پیوست‌های تکلیف (فایل‌های بارگذاری‌شده) در صفحهٔ جزئیات
+        ViewData["Attachments"] = await db.Documents.IgnoreQueryFilters().AsNoTracking()
+            .Where(d => d.OwnerType == DocumentOwnerType.Homework && d.OwnerId == id && !d.IsDeleted)
+            .OrderByDescending(d => d.UploadedAt)
+            .Select(d => new AttachmentRow { Id = d.Id, Title = d.Title, OriginalFileName = d.OriginalFileName, SizeBytes = d.SizeBytes, UploadedAtUtc = d.UploadedAt })
+            .ToListAsync();
         return View(rows);
+    }
+
+    /// <summary>ردیف پیوست تکلیف در صفحهٔ جزئیات (OR-04 TASK 03 باقی‌مانده).</summary>
+    public sealed class AttachmentRow
+    {
+        public Guid Id { get; set; }
+        public string Title { get; set; } = string.Empty;
+        public string OriginalFileName { get; set; } = string.Empty;
+        public long SizeBytes { get; set; }
+        public DateTime UploadedAtUtc { get; set; }
     }
 
     public sealed class SubmissionRow
@@ -466,6 +498,86 @@ public class HomeworkController(
     }
 
     // ===================== کمک‌ها =====================
+
+    /// <summary>
+    /// ترکیب تاریخ شمسی و ساعت مهلت به یک DateTime محلی مدرسه (OR-04 TASK 03 باقی‌مانده).
+    /// ساعت خالی/نامعتبر یعنی نیمه‌شب (رفتار قبلی حفظ می‌شود). ارقام فارسی/عربی ساعت نرمال می‌شوند.
+    /// </summary>
+    private static DateTime? CombineDueLocal(DateTime? dueDate, string? dueTime)
+    {
+        if (dueDate is not DateTime d) return null;
+        var t = NormalizeDueTime(dueTime);
+        return t is TimeSpan ts ? d.Date + ts : d.Date;
+    }
+
+    /// <summary>نرمال‌سازی ساعت ورودی (HH:mm با ارقام فارسی/عربی) به TimeSpan؛ null یعنی بدون ساعت.</summary>
+    private static TimeSpan? NormalizeDueTime(string? dueTime)
+    {
+        if (string.IsNullOrWhiteSpace(dueTime)) return null;
+        var sb = new System.Text.StringBuilder();
+        foreach (var ch in dueTime.Trim())
+        {
+            if (ch >= '\u06F0' && ch <= '\u06F9') sb.Append((char)(ch - '\u06F0' + '0'));
+            else if (ch >= '\u0660' && ch <= '\u0669') sb.Append((char)(ch - '\u0660' + '0'));
+            else sb.Append(ch);
+        }
+        var text = sb.ToString().Trim();
+        if (text.Length == 0) return null;
+        // پذیرش HH:mm یا HH:mm:ss (آرایهٔ صریح string[] برای رفع ابهام overloadها + TimeSpanStyles)
+        if (!System.TimeSpan.TryParseExact(text, new string[] { @"hh\:mm", @"hh\:mm\:ss" },
+                System.Globalization.CultureInfo.InvariantCulture, System.Globalization.TimeSpanStyles.None, out var ts))
+            return null;
+        return ts;
+    }
+
+    /// <summary>
+    /// ذخیرهٔ پیوست‌های ایجادشده همراه فرم تکلیف (OR-04 TASK 03 باقی‌مانده).
+    /// اعتبارسنجی پسوند/حجم مطابق سیاست مدارک سامانه؛ ذخیره از طریق IFileStorage موجود.
+    /// </summary>
+    private async Task SaveAttachmentsAsync(Homework hw, List<IFormFile>? files)
+    {
+        if (files is null || SchoolId is not Guid sid) return;
+        var saved = 0;
+        foreach (var file in files)
+        {
+            if (file.Length == 0) continue;
+            if (!DocumentRules.IsExtensionAllowed(file.FileName))
+            {
+                TempData["Error"] = $"پیوست «{file.FileName}» رد شد (پسوند مجاز نیست).";
+                continue;
+            }
+            const long maxBytes = 8 * 1024 * 1024;
+            if (file.Length > maxBytes)
+            {
+                TempData["Error"] = $"پیوست «{file.FileName}» بیش از ۸ مگابایت است.";
+                continue;
+            }
+            await using var fs = file.OpenReadStream();
+            var stored = await fileStorage.SaveAsync(fs, file.FileName, "documents/" + DocumentOwnerType.Homework, sid, maxBytes);
+            db.Documents.Add(new Document
+            {
+                SchoolId = sid,
+                OwnerType = DocumentOwnerType.Homework,
+                OwnerId = hw.Id,
+                Title = Path.GetFileNameWithoutExtension(file.FileName),
+                StoredFileName = stored.RelativePath,
+                OriginalFileName = file.FileName,
+                ContentType = stored.ContentType,
+                SizeBytes = stored.SizeBytes,
+                Sha256 = stored.Sha256,
+                UploadedByUserId = UserId,
+                UploadedAt = DateTime.UtcNow,
+                Version = 1,
+            });
+            saved++;
+        }
+        if (saved > 0)
+        {
+            await db.SaveChangesAsync();
+            await audit.LogAsync(nameof(Document), hw.Id.ToString(), AuditAction.Create,
+                summaryFa: $"{saved} پیوست برای تکلیف «{hw.Title}» بارگذاری شد.");
+        }
+    }
 
     /// <summary>اعتبارسنجی سمت سرور تخصیص — واگذاری به سیاست مشترک دسترسی آموزشی (TASK 01: درس باید در «همهٔ» کلاس‌های انتخاب‌شده تدریس شود؛ اشتراک نه اجتماع).</summary>
     private Task<string?> ValidateAssignmentScopeAsync(Guid subjectId, List<Guid> classroomIds)
