@@ -21,6 +21,10 @@ public interface ICalendarSyncService
     /// <summary>همگام‌سازی آزمون ورودی در تقویم مدرسه (Phase 7.1.4 §6).</summary>
     Task SyncAdmissionExamAsync(Guid schoolId, Guid examId, string titleFa,
         DateTime? examAtUtc, bool active, CancellationToken ct = default);
+
+    /// <summary>همگام‌سازی آزمون ارزشیابی در تقویم مدرسه (Operational Readiness — TASK 04).</summary>
+    Task SyncExamAsync(Guid schoolId, Guid examId, string titleFa,
+        DateTime? examAtUtc, bool active, string audienceCsv, CancellationToken ct = default);
 }
 
 public sealed class CalendarSyncService(SchoolYarDbContext db) : ICalendarSyncService
@@ -58,6 +62,15 @@ public sealed class CalendarSyncService(SchoolYarDbContext db) : ICalendarSyncSe
         await UpsertAsync(schoolId, CalendarEventSource.AdmissionExam, examId,
             $"آزمون ورودی: {titleFa}", CalendarEventCategory.AdmissionExam,
             examAtUtc.Value, examAtUtc.Value.AddHours(2), active, "Staff", ct);
+    }
+
+    public async Task SyncExamAsync(Guid schoolId, Guid examId, string titleFa,
+        DateTime? examAtUtc, bool active, string audienceCsv, CancellationToken ct = default)
+    {
+        if (examAtUtc is null) { await CancelAsync(schoolId, CalendarEventSource.Exam, examId, ct); return; }
+        await UpsertAsync(schoolId, CalendarEventSource.Exam, examId,
+            $"آزمون: {titleFa}", CalendarEventCategory.Exam,
+            examAtUtc.Value, examAtUtc.Value.AddHours(2), active, audienceCsv, ct);
     }
 
     private async Task UpsertAsync(Guid schoolId, CalendarEventSource source, Guid sourceId,

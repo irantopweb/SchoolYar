@@ -59,11 +59,11 @@ public class StudentPortalController(SchoolYarDbContext db) : Controller
 
         // Phase 3.1: نمرات و کلاس‌های مجازی دانش‌آموز
         // TASK 06: نمرات فقط سال تحصیلی جاری را نشان دهند؛ نمرات تاریخی سال‌های قبل به‌عنوان نمرات سال جاری نمایش داده نشوند.
-        var currentYearId = await SchoolYar.Web.Services.AcademicYearContext.ResolveCurrentYearAsync(student.SchoolId, db);
+        var displayYearId = await SchoolYar.Web.Services.AcademicYearContext.ResolveDisplayYearAsync(Request.Cookies, student.SchoolId, db);
         var recentGrades = await (from sc in db.Scores.AsNoTracking()
                                   join e in db.Exams.AsNoTracking() on sc.ExamId equals e.Id
-                                  where sc.StudentId == student.Id
-                                  where currentYearId == null || e.AcademicYearId == currentYearId
+                                  where sc.StudentId == student.Id && e.Status == ExamStatus.Published
+                                  where displayYearId == null || e.AcademicYearId == displayYearId
                                   select new GradeRow { Subject = e.Subject, Exam = e.Title, Score = sc.ScoreValue, Max = e.MaxScore })
                                   .Take(8).ToListAsync();
         var myVirtual = student.ClassroomId is Guid vcid2
@@ -203,15 +203,19 @@ public class StudentPortalController(SchoolYarDbContext db) : Controller
             .Select(c => new { c.Title, c.Chapter, c.Description, c.MaterialLinksCsv, c.SessionNumber })
             .ToListAsync();
 
+        // TASK 06: سال انتخاب‌شده در سربرگ + فقط نتایج منتشرشده (نمرهٔ پیش‌نویس برای دانش‌آموز قابل مشاهده نیست)
+        var displayYearId = await SchoolYar.Web.Services.AcademicYearContext.ResolveDisplayYearAsync(Request.Cookies, student.SchoolId, db);
         ViewData["Exams"] = await db.Exams.IgnoreQueryFilters().AsNoTracking()
-            .Where(e => e.Subject == subjectName && !e.IsDeleted && (cid == null || e.ClassroomId == cid))
+            .Where(e => e.Subject == subjectName && !e.IsDeleted && e.Status == ExamStatus.Published && (cid == null || e.ClassroomId == cid)
+                && (displayYearId == null || e.AcademicYearId == displayYearId))
             .OrderByDescending(e => e.Date).Take(6)
             .Select(e => new { e.Title, DateJalali = PersianDateHelper.ToJalaliString(e.Date), e.MaxScore })
             .ToListAsync();
 
         ViewData["Grades"] = await (from sc in db.Scores.IgnoreQueryFilters().AsNoTracking()
                                     join e in db.Exams.IgnoreQueryFilters().AsNoTracking() on sc.ExamId equals e.Id
-                                    where sc.StudentId == student.Id && e.Subject == subjectName && !e.IsDeleted
+                                    where sc.StudentId == student.Id && e.Subject == subjectName && !e.IsDeleted && e.Status == ExamStatus.Published
+                                        && (displayYearId == null || e.AcademicYearId == displayYearId)
                                     select new { e.Title, sc.ScoreValue, e.MaxScore }).Take(10).ToListAsync();
 
         ViewData["Feedback"] = await (from sub in db.HomeworkSubmissions.IgnoreQueryFilters().AsNoTracking()

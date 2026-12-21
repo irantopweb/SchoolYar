@@ -19,7 +19,8 @@ namespace SchoolYar.Web.Controllers;
 [HasPermission(Permissions.ScheduleView)]
 public class TeacherPortalController(
     SchoolYarDbContext db,
-    IAuditService auditService) : Controller
+    IAuditService auditService,
+    SchoolYar.Web.Services.IEducationAccessService access) : Controller
 {
     private Guid? SchoolId =>
         Guid.TryParse(User.FindFirst("school_id")?.Value, out var id) ? id : null;
@@ -221,6 +222,8 @@ public class TeacherPortalController(
             .Include(h => h.Subject)
             .FirstOrDefaultAsync(h => h.Id == id && !h.IsDeleted);
         if (homework is null) return NotFound();
+        // TASK 02: سیاست مشترک دسترسی — معلم فقط میز تصحیح تکالیف کلاس/درس خود را ببیند
+        if (!await access.CanManageHomeworkAsync(ActiveRole, UserId, homework)) return Forbid();
 
         var submissions = await db.HomeworkSubmissions.IgnoreQueryFilters().AsNoTracking()
             .Where(s => s.HomeworkId == id && !s.IsDeleted)
@@ -262,6 +265,8 @@ public class TeacherPortalController(
         var classroom = await db.Classrooms.IgnoreQueryFilters().AsNoTracking()
             .FirstOrDefaultAsync(c => c.Id == classroomId && !c.IsDeleted);
         if (classroom is null) return NotFound();
+        // TASK 02/07: معلم فقط دفتر نمرات کلاس‌های تحت تدریس خود را ببیند؛ مدیر/کادر همه را
+        if (!await access.CanAccessClassroomAsync(ActiveRole, UserId, classroomId)) return Forbid();
 
         var students = await db.Students.IgnoreQueryFilters().AsNoTracking()
             .Where(s => s.ClassroomId == classroomId && s.Status == StudentStatus.Active && !s.IsDeleted)
@@ -315,14 +320,31 @@ public class TeacherPortalController(
     public async Task<IActionResult> GradebookSave(Guid classroomId, string kind, Guid activityId, Guid studentId, decimal? score)
     {
         if (!IsStaffView()) return Forbid();
+        // TASK 02: سیاست مشترک دسترسی — معلم فقط فعالیت‌های کلاس/درس خود را مدیریت کند
+        if (!await access.CanAccessClassroomAsync(ActiveRole, UserId, classroomId)) return Forbid();
+        var studentInClass = await db.Students.IgnoreQueryFilters().AsNoTracking()
+            .AnyAsync(s => s.Id == studentId && s.ClassroomId == classroomId && s.Status == StudentStatus.Active && !s.IsDeleted);
+        if (!studentInClass)
+        {
+            TempData["Error"] = "دانش‌آموز در کلاس انتخاب‌شده فعال نیست؛ نمره ثبت نشد.";
+            return RedirectToAction(nameof(Gradebook), new { id = classroomId });
+        }
+
         if (kind == "exam")
         {
+            var exam = await db.Exams.IgnoreQueryFilters().FirstOrDefaultAsync(e => e.Id == activityId && !e.IsDeleted);
+            if (exam is null) return NotFound();
+            if (exam.ClassroomId != classroomId || !await access.CanManageExamAsync(ActiveRole, UserId, exam)) return Forbid();
+            // TASK 05: محدودهٔ معتبر نمره
+            if (score is decimal ev && (ev < 0 || ev > exam.MaxScore))
+            {
+                TempData["Error"] = $"نمره باید بین ۰ و نمره کامل ({exam.MaxScore}) باشد.";
+                return RedirectToAction(nameof(Gradebook), new { id = classroomId });
+            }
             var scoreRow = await db.Scores.IgnoreQueryFilters()
                 .FirstOrDefaultAsync(sc => sc.ExamId == activityId && sc.StudentId == studentId && !sc.IsDeleted);
             if (scoreRow is null && score is not null)
             {
-                var exam = await db.Exams.IgnoreQueryFilters().FirstOrDefaultAsync(e => e.Id == activityId);
-                if (exam is null) return NotFound();
                 db.Scores.Add(new Score { SchoolId = exam.SchoolId, ExamId = activityId, StudentId = studentId, ScoreValue = score.Value, RecordedByUserId = UserId });
             }
             else if (scoreRow is not null)
@@ -330,14 +352,25 @@ public class TeacherPortalController(
                 scoreRow.ScoreValue = score ?? 0m;
                 scoreRow.RecordedByUserId = UserId;
             }
+            if (score is not null && exam.Status == ExamStatus.Draft) exam.Status = ExamStatus.ScoreReady;
         }
         else
         {
+            var hw = await db.Homeworks.IgnoreQueryFilters().FirstOrDefaultAsync(h => h.Id == activityId && !h.IsDeleted);
+            if (hw is null) return NotFound();
+            if (!hw.ClassroomIdsCsv.Contains(classroomId.ToString()) || !await access.CanManageHomeworkAsync(ActiveRole, UserId, hw)) return Forbid();
+            if (score is decimal hv && (hv < 0 || hv > hw.MaxScore))
+            {
+                TempData["Error"] = $"نمره باید بین ۰ و نمره کامل ({hw.MaxScore}) باشد.";
+                return RedirectToAction(nameof(Gradebook), new { id = classroomId });
+            }
             var sub = await db.HomeworkSubmissions.IgnoreQueryFilters()
                 .FirstOrDefaultAsync(s => s.HomeworkId == activityId && s.StudentId == studentId && !s.IsDeleted);
             if (sub is not null) sub.Score = score;
         }
         await db.SaveChangesAsync();
+        await auditService.LogAsync(kind == "exam" ? nameof(Score) : nameof(HomeworkSubmission), activityId.ToString(), AuditAction.Update,
+            summaryFa: $"ثبت/به‌روزرسانی نمرهٔ {kind} در دفتر نمرات.", schoolId: SchoolId);
         TempData["Success"] = "نمره ثبت شد.";
         return RedirectToAction(nameof(Gradebook), new { id = classroomId });
     }
@@ -348,6 +381,8 @@ public class TeacherPortalController(
     public async Task<IActionResult> WeightSave(Guid classroomId, int homeworkWeight, int examWeight, int participationWeight, int continuousWeight)
     {
         if (!IsStaffView()) return Forbid();
+        // TASK 02: مدیریت وزن‌دهی فقط برای کلاس‌های تحت تدریس معلم
+        if (!await access.CanAccessClassroomAsync(ActiveRole, UserId, classroomId)) return Forbid();
         var config = await db.GradebookConfigs.IgnoreQueryFilters()
             .FirstOrDefaultAsync(g => g.ClassroomId == classroomId && !g.IsDeleted);
         if (config is null)

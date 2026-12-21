@@ -45,6 +45,9 @@
                         }
                     }
                 </select>
+                <div class="form-text small text-warning" id="hwNoCommonSubject" hidden>
+                    <i class="bi bi-exclamation-triangle"></i> هیچ درس مشترکی بین کلاس‌های انتخاب‌شده وجود ندارد؛ درس باید در همهٔ کلاس‌های هدف تدریس شود. ترکیب کلاس و درس را اصلاح کنید.
+                </div>
                 @if (teacherScoped && subjects.Count > 0)
                 {
                     <div class="form-text small">دروس مجاز بر اساس برنامهٔ تدریس شما؛ با انتخاب کلاس، دروس متناسب فیلتر می‌شوند.</div>
@@ -124,16 +127,21 @@
             var boxes = Array.prototype.slice.call(document.querySelectorAll('input[name="ClassroomIds"]'));
             if (!subj) return;
             function apply() {
+                var msg = document.getElementById('hwNoCommonSubject');
                 var checked = boxes.filter(function (b) { return b.checked; }).map(function (b) { return b.value; });
+                var visibleSubjects = 0;
                 Array.prototype.forEach.call(subj.options, function (o) {
                     if (!o.value) { o.hidden = false; return; }
                     var dc = (o.getAttribute('data-classrooms') || '').split(',').filter(Boolean);
-                    if (dc.length === 0) { o.hidden = false; return; }
-                    if (checked.length === 0) { o.hidden = false; return; }
-                    o.hidden = !dc.some(function (c) { return checked.indexOf(c) >= 0; });
+                    if (dc.length === 0) { o.hidden = false; visibleSubjects++; return; }
+                    if (checked.length === 0) { o.hidden = false; visibleSubjects++; return; }
+                    // TASK 01: اشتراک — درس باید در «همهٔ» کلاس‌های انتخاب‌شده تدریس شود (نه اجتماع آن‌ها)
+                    o.hidden = !checked.every(function (c) { return dc.indexOf(c) >= 0; });
+                    if (!o.hidden) visibleSubjects++;
                 });
                 var sel = subj.selectedIndex >= 0 ? subj.options[subj.selectedIndex] : null;
                 if (sel && sel.hidden) subj.selectedIndex = 0;
+                if (msg) msg.hidden = !(checked.length > 1 && visibleSubjects === 0);
             }
             boxes.forEach(function (b) { b.addEventListener('change', apply); });
             apply();

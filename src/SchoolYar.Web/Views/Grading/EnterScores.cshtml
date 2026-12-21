@@ -10,6 +10,10 @@
     var perms = Guid.TryParse(userId, out var pid) ? await PermEval.GetEffectivePermissionsAsync(pid, activeRole) : new HashSet<string>();
     bool Can(string p) => perms.Contains("*") || perms.Contains(p);
     var canManage = Can(Permissions.GradingManage);
+    var statusFa = SchoolYar.Domain.Entities.Exam.ToFa(Model.Exam.Status);
+    var isPublished = Model.Exam.Status == SchoolYar.Domain.Entities.ExamStatus.Published;
+    var badgeClass = Model.Exam.Status == SchoolYar.Domain.Entities.ExamStatus.Published ? "text-bg-success"
+        : Model.Exam.Status == SchoolYar.Domain.Entities.ExamStatus.ScoreReady ? "text-bg-info" : "text-bg-secondary";
 }
 
 <div class="card-sy p-3 mb-3">
@@ -20,6 +24,16 @@
                 @Model.Exam.Subject — @Model.ClassName —
                 @PersianDateHelper.ToJalaliString(Model.Exam.Date) — نمره کامل @Model.Exam.MaxScore.ToString("0.#")
             </span>
+        </div>
+        <div class="d-flex align-items-center gap-2 flex-wrap">
+            <span class="badge @badgeClass">@statusFa</span>
+            @if (canManage && !isPublished)
+            {
+                <form method="post" asp-action="PublishExam" asp-route-id="@Model.Exam.Id" onsubmit="return confirm('نتایج این آزمون برای دانش‌آموزان و والدین منتشر شود؟');">
+                    @Html.AntiForgeryToken()
+                    <button type="submit" class="btn btn-sm btn-success"><i class="bi bi-megaphone"></i> انتشار نتایج</button>
+                </form>
+            }
         </div>
         <div class="text-center">
             <div class="stat-value @(Model.AveragePercent >= 70 ? "text-success" : Model.AveragePercent >= 50 ? "text-warning" : "text-danger")">
@@ -62,6 +76,13 @@ else
                                 <input type="number" name="Entries[@i].ScoreValue"
                                        value="@(row.ScoreValue?.ToString(System.Globalization.CultureInfo.InvariantCulture))"
                                        class="form-control form-control-sm" min="0" max="@Model.Exam.MaxScore.ToString(System.Globalization.CultureInfo.InvariantCulture)" step="0.25" />
+                                <div class="btn-group btn-group-sm mt-1" role="group" aria-label="quick">
+                                    <button type="button" class="btn btn-outline-secondary qscore" data-idx="@i" data-score="0">صفر</button>
+                                    <button type="button" class="btn btn-outline-warning qscore" data-idx="@i" data-score="0" data-comment="غیبت موجه">غیبت موجه</button>
+                                    <button type="button" class="btn btn-outline-danger qscore" data-idx="@i" data-score="0" data-comment="غیبت غیرموجه">غیبت غیرموجه</button>
+                                    <button type="button" class="btn btn-outline-secondary qclear" data-idx="@i">پاک</button>
+                                </div>
+                                <span class="small text-muted d-block qpreview" data-idx="@i"></span>
                             </td>
                             <td><input type="text" name="Entries[@i].Comment" value="@row.Comment" class="form-control form-control-sm" maxlength="500" /></td>
                         </tr>
@@ -82,4 +103,56 @@ else
             }
         </div>
     </form>
+}
+
+@section Scripts {
+    <script>
+        // TASK 05: ورود سریع نمره — ارقام فارسی/عربی، پیمایش با Enter/جهت‌ها، پیش‌نمایش درصد و دکمه‌های صفر/غیبت/پاک
+        (function () {
+            function toLatin(s) {
+                return s.replace(/[۰-۹]/g, function (d) { return String(d.charCodeAt(0) - 0x06F0); })
+                       .replace(/[٠-٩]/g, function (d) { return String(d.charCodeAt(0) - 0x0660); });
+            }
+            function scoreInput(idx) { return document.querySelector('input[name="Entries[' + idx + '].ScoreValue"]'); }
+            function commentInput(idx) { return document.querySelector('input[name="Entries[' + idx + '].Comment"]'); }
+            function preview(idx) {
+                var inp = scoreInput(idx), el = document.querySelector('.qpreview[data-idx="' + idx + '"]');
+                if (!el) return;
+                if (!inp || inp.value === '' || isNaN(parseFloat(inp.value))) { el.textContent = '—'; return; }
+                var max = parseFloat(inp.getAttribute('max'));
+                el.textContent = (max > 0 ? (parseFloat(inp.value) / max * 100).toFixed(1) : '0') + '٪';
+            }
+            var inputs = Array.prototype.slice.call(document.querySelectorAll('input[name*="ScoreValue"]'));
+            inputs.forEach(function (inp, idx) {
+                inp.addEventListener('input', function () {
+                    var v = toLatin(inp.value);
+                    if (v !== inp.value) inp.value = v;
+                    preview(idx);
+                });
+                inp.addEventListener('keydown', function (e) {
+                    if (e.key === 'Enter' || e.key === 'ArrowDown') { e.preventDefault(); if (inputs[idx + 1]) { inputs[idx + 1].focus(); inputs[idx + 1].select(); } }
+                    else if (e.key === 'ArrowUp') { e.preventDefault(); if (inputs[idx - 1]) { inputs[idx - 1].focus(); inputs[idx - 1].select(); } }
+                });
+                preview(idx);
+            });
+            document.querySelectorAll('.qscore').forEach(function (b) {
+                b.addEventListener('click', function () {
+                    var idx = parseInt(b.getAttribute('data-idx'), 10);
+                    var inp = scoreInput(idx), com = commentInput(idx);
+                    if (inp) { inp.value = b.getAttribute('data-score') || ''; inp.focus(); }
+                    if (com) com.value = b.getAttribute('data-comment') || '';
+                    preview(idx);
+                });
+            });
+            document.querySelectorAll('.qclear').forEach(function (b) {
+                b.addEventListener('click', function () {
+                    var idx = parseInt(b.getAttribute('data-idx'), 10);
+                    var inp = scoreInput(idx), com = commentInput(idx);
+                    if (inp) inp.value = '';
+                    if (com) com.value = '';
+                    preview(idx);
+                });
+            });
+        })();
+    </script>
 }

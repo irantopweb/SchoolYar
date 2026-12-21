@@ -62,9 +62,13 @@ public class ParentPortalController(SchoolYarDbContext db) : Controller
             ClassName = student.Classroom == null ? null : student.Classroom.Name,
         };
 
+        // TASK 06: سال پیش‌فرض = سال انتخاب‌شده در سربرگ (کوکی، fallback سال جاری)؛ فقط نتایج منتشرشدهٔ آزمون؛
+        // معدل فقط درون همان سال محاسبه می‌شود (ترکیب نمرات سال‌های مختلف ممنوع) و سوابق سال‌های قبل حفظ‌اند.
+        var displayYearId = await SchoolYar.Web.Services.AcademicYearContext.ResolveDisplayYearAsync(Request.Cookies, student.SchoolId, db);
         var grades = await (from sc in db.Scores.AsNoTracking()
                             join e in db.Exams.AsNoTracking() on sc.ExamId equals e.Id
-                            where sc.StudentId == id
+                            where sc.StudentId == id && e.Status == ExamStatus.Published
+                            where displayYearId == null || e.AcademicYearId == displayYearId
                             select new ParentGradeRow { Subject = e.Subject, ExamTitle = e.Title, Score = sc.ScoreValue, MaxScore = e.MaxScore }).ToListAsync();
         model.Grades = grades;
         if (grades.Count > 0)
@@ -133,7 +137,8 @@ public class ParentPortalController(SchoolYarDbContext db) : Controller
         // روند تحصیلی: درصد هر ارزشیابی به ترتیب تاریخ (برای نمودار کوچک)
         var trend = await (from sc in db.Scores.AsNoTracking()
                            join e in db.Exams.AsNoTracking() on sc.ExamId equals e.Id
-                           where sc.StudentId == id && !e.IsDeleted
+                           where sc.StudentId == id && !e.IsDeleted && e.Status == ExamStatus.Published
+                               && (displayYearId == null || e.AcademicYearId == displayYearId)
                            orderby e.Date
                            select new TrendPoint { Label = e.Title, Value = e.MaxScore > 0 ? (double)Math.Round(sc.ScoreValue * 100 / e.MaxScore, 1) : 0d })
                            .Take(10).ToListAsync();

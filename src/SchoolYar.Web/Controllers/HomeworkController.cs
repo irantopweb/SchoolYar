@@ -20,7 +20,8 @@ public class HomeworkController(
     SchoolYarDbContext db,
     INotificationDispatcher notifications,
     ICalendarSyncService calendarSync,
-    IAuditService audit) : Controller
+    IAuditService audit,
+    SchoolYar.Web.Services.IEducationAccessService access) : Controller
 {
     private Guid? SchoolId => Guid.TryParse(User.FindFirst("school_id")?.Value, out var id) ? id : null;
     private Guid? UserId => Guid.TryParse(User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value, out var id) ? id : null;
@@ -85,21 +86,31 @@ public class HomeworkController(
     [HttpGet]
     public async Task<IActionResult> Index(string? status, Guid? subjectId, Guid? classroomId, string? search)
     {
-        var query = db.Homeworks.AsNoTracking().Where(h => h.SchoolId == SchoolId);
+        var query = db.Homeworks.AsNoTracking().Include(h => h.Subject).Where(h => h.SchoolId == SchoolId);
         if (Enum.TryParse<HomeworkStatus>(status, true, out var st)) query = query.Where(h => h.Status == st);
         if (subjectId is Guid sid) query = query.Where(h => h.SubjectId == sid);
         if (classroomId is Guid cid) query = query.Where(h => h.ClassroomIdsCsv.Contains(cid.ToString()));
         if (!string.IsNullOrWhiteSpace(search)) query = query.Where(h => h.Title.Contains(search));
 
-        var list = await query.OrderByDescending(h => h.CreatedAt)
-            .Select(h => new HomeworkRow
-            {
-                Id = h.Id, Title = h.Title, SubjectName = h.Subject!.Name,
-                Status = h.Status, StatusFa = HomeworkRules.ToFa(h.Status),
-                DueAtUtc = h.DueAtUtc, MaxScore = h.MaxScore,
-                ClassroomCount = h.ClassroomIdsCsv.Split(',', StringSplitOptions.RemoveEmptyEntries).Length,
-                CreatedAt = h.CreatedAt,
-            }).ToListAsync();
+        var entities = await query.OrderByDescending(h => h.CreatedAt).ToListAsync();
+        // TASK 02: محدودهٔ معلم — فقط تکالیف کلاس/درسی که واقعاً تدریس می‌کند (سیاست مشترک)
+        var (isTeacher, staffId) = await access.GetTeacherScopeAsync(ActiveRole, UserId);
+        if (isTeacher && staffId is not null)
+        {
+            var slots = await db.ScheduleSlots.IgnoreQueryFilters().AsNoTracking()
+                .Where(s => s.TeacherStaffId == staffId.Value && !s.IsDeleted)
+                .Select(s => new { s.ClassroomId, s.SubjectId }).Distinct().ToListAsync();
+            entities = entities.Where(h => slots.Any(sl => sl.SubjectId == h.SubjectId
+                && h.ClassroomIdsCsv.Contains(sl.ClassroomId.ToString()))).ToList();
+        }
+        var list = entities.Select(h => new HomeworkRow
+        {
+            Id = h.Id, Title = h.Title, SubjectName = h.Subject?.Name ?? string.Empty,
+            Status = h.Status, StatusFa = HomeworkRules.ToFa(h.Status),
+            DueAtUtc = h.DueAtUtc, MaxScore = h.MaxScore,
+            ClassroomCount = h.ClassroomIdsCsv.Split(',', StringSplitOptions.RemoveEmptyEntries).Length,
+            CreatedAt = h.CreatedAt,
+        }).ToList();
         await FillFormBagsAsync();
         ViewData["FilterStatus"] = status;
         return View(list);
@@ -456,34 +467,13 @@ public class HomeworkController(
 
     // ===================== کمک‌ها =====================
 
-    /// <summary>اعتبارسنجی سمت سرور تخصیص: معلم فقط به کلاس‌ها و دروس با تخصیص واقعی خود (برنامهٔ هفتگی) بتواند تکلیف تخصیص دهد.</summary>
-    private async Task<string?> ValidateAssignmentScopeAsync(Guid subjectId, List<Guid> classroomIds)
-    {
-        var staff = await MyStaffAsync();
-        if (ActiveRole != AppRoles.Teacher || staff is null) return null; // مدیر/کادر: بدون محدودیت
-        if (classroomIds.Count == 0) return "حداقل یک کلاس الزامی است.";
-        var slots = await db.ScheduleSlots.IgnoreQueryFilters().AsNoTracking()
-            .Where(s => s.TeacherStaffId == staff.Id && !s.IsDeleted)
-            .Select(s => new { s.ClassroomId, s.SubjectId }).Distinct().ToListAsync();
-        var myClasses = slots.Select(s => s.ClassroomId).ToHashSet();
-        if (classroomIds.Any(c => !myClasses.Contains(c)))
-            return "یکی از کلاس‌های انتخاب‌شده در محدودهٔ تدریس شما نیست.";
-        if (!slots.Any(s => s.SubjectId == subjectId && classroomIds.Contains(s.ClassroomId)))
-            return "درس انتخاب‌شده در کلاس‌های انتخاب‌شده توسط شما تدریس نمی‌شود.";
-        return null;
-    }
+    /// <summary>اعتبارسنجی سمت سرور تخصیص — واگذاری به سیاست مشترک دسترسی آموزشی (TASK 01: درس باید در «همهٔ» کلاس‌های انتخاب‌شده تدریس شود؛ اشتراک نه اجتماع).</summary>
+    private Task<string?> ValidateAssignmentScopeAsync(Guid subjectId, List<Guid> classroomIds)
+        => access.ValidateHomeworkAssignmentAsync(ActiveRole, UserId, subjectId, classroomIds);
 
-    /// <summary>مالکیت تکلیف: معلم فقط تکالیف کلاس/درسِ خود را مدیریت کند؛ مدیر/کادر همهٔ تکالیف مدرسه را.</summary>
-    private async Task<bool> CanManageHomeworkAsync(Homework hw)
-    {
-        var staff = await MyStaffAsync();
-        if (ActiveRole != AppRoles.Teacher || staff is null) return true; // مدیر/کادر: بدون محدودیت
-        var classIds = hw.ClassroomIdsCsv.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
-            .Select(s => Guid.TryParse(s, out var g) ? g : Guid.Empty).Where(g => g != Guid.Empty).ToList();
-        return await db.ScheduleSlots.IgnoreQueryFilters().AsNoTracking()
-            .AnyAsync(s => s.TeacherStaffId == staff.Id && !s.IsDeleted
-                && s.SubjectId == hw.SubjectId && classIds.Contains(s.ClassroomId));
-    }
+    /// <summary>مالکیت تکلیف — واگذاری به سیاست مشترک دسترسی آموزشی (TASK 02): معلم فقط تکالیف کلاس/درس خود؛ مدیر/کادر همهٔ مدرسه.</summary>
+    private Task<bool> CanManageHomeworkAsync(Homework hw)
+        => access.CanManageHomeworkAsync(ActiveRole, UserId, hw);
 
     private async Task EnsureSubmissionsAsync(Homework hw)
     {

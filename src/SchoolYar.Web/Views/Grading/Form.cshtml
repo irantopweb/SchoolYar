@@ -2,9 +2,17 @@
 @{
     ViewData["Title"] = "ایجاد آزمون";
     ViewData["PageDescription"] = "آزمون را برای یک کلاس و درس تعریف کنید";
+    var noScope = Model.TeacherScoped && Model.ClassroomOptions.Count == 0;
+}
+@if (noScope)
+{
+    <div class="alert alert-warning">
+        <div class="fw-bold">محدودهٔ تدریس شما خالی است</div>
+        <div class="small">برای ایجاد آزمون، ابتدا باید تدریس کلاس و درس به شما تخصیص داده شود. از مدیر مدرسه بخواهید در «برنامهٔ هفتگی» کلاس‌ها و دروس را به حساب معلم شما تخصیص دهد.</div>
+    </div>
 }
 <div class="row">
-    <div class="col-lg-7">
+    <div class="col-lg-8">
         <div class="card-sy p-4">
             <form method="post" asp-action="Create" data-dirty-guard>
                 @Html.AntiForgeryToken()
@@ -12,19 +20,36 @@
                 <div class="row g-3">
                     <div class="col-md-6">
                         <label asp-for="ClassroomId" class="form-label">کلاس<span class="required-star">*</span></label>
-                        <select asp-for="ClassroomId" asp-items="Model.ClassroomOptions" class="form-select">
+                        <select asp-for="ClassroomId" asp-items="Model.ClassroomOptions" class="form-select" id="examClassroom">
                             <option value="">— انتخاب کلاس —</option>
                         </select>
                         <span asp-validation-for="ClassroomId" class="text-danger small"></span>
                     </div>
                     <div class="col-md-6">
-                        <label asp-for="Subject" class="form-label">درس<span class="required-star">*</span></label>
-                        <input asp-for="Subject" class="form-control" maxlength="100" placeholder="مثلاً ریاضی" />
-                        <span asp-validation-for="Subject" class="text-danger small"></span>
+                        <label asp-for="SubjectId" class="form-label">درس<span class="required-star">*</span></label>
+                        <select asp-for="SubjectId" class="form-select" id="examSubject" required>
+                            <option value="">— انتخاب درس —</option>
+                            @foreach (var s in Model.SubjectOptions)
+                            {
+                                if (Model.SubjectId == s.Id)
+                                {
+                                    <option value="@s.Id" data-classrooms="@string.Join(",", s.ClassroomIds)" selected>@s.Name</option>
+                                }
+                                else
+                                {
+                                    <option value="@s.Id" data-classrooms="@string.Join(",", s.ClassroomIds)">@s.Name</option>
+                                }
+                            }
+                        </select>
+                        <span asp-validation-for="SubjectId" class="text-danger small"></span>
+                        @if (Model.TeacherScoped && Model.SubjectOptions.Count > 0)
+                        {
+                            <div class="form-text small">دروس بر اساس برنامهٔ تدریس شما؛ با انتخاب کلاس فیلتر می‌شوند.</div>
+                        }
                     </div>
                     <div class="col-12">
                         <label asp-for="Title" class="form-label">عنوان آزمون<span class="required-star">*</span></label>
-                        <input asp-for="Title" class="form-control" maxlength="200" placeholder="مثلاً آزمون میان‌ترم ریاضی" />
+                        <input asp-for="Title" class="form-control" maxlength="200" />
                         <span asp-validation-for="Title" class="text-danger small"></span>
                     </div>
                     <div class="col-md-4">
@@ -32,14 +57,27 @@
                         <select asp-for="Type" asp-items="Model.TypeOptions" class="form-select"></select>
                     </div>
                     <div class="col-md-4">
+                        <label asp-for="AcademicYearId" class="form-label">سال تحصیلی</label>
+                        <select asp-for="AcademicYearId" asp-items="Model.YearOptions" class="form-select">
+                            <option value="">— سال تحصیلی کلاس —</option>
+                        </select>
+                    </div>
+                    <div class="col-md-4">
                         <label asp-for="DateJalali" class="form-label">تاریخ برگزاری (شمسی)</label>
-                        <input asp-for="DateJalali" class="form-control" data-pdatepicker placeholder="1404/09/20" />
+                        <input asp-for="DateJalali" class="form-control" data-pdatepicker placeholder="1404-09-20" />
                         <span asp-validation-for="DateJalali" class="text-danger small"></span>
+                    </div>
+                    <div class="col-md-4">
+                        <label asp-for="TimeString" class="form-label">ساعت برگزاری (اختیاری)</label>
+                        <input asp-for="TimeString" type="time" class="form-control" />
                     </div>
                     <div class="col-md-4">
                         <label asp-for="MaxScore" class="form-label">نمره کامل</label>
                         <input asp-for="MaxScore" type="number" min="1" max="100" step="0.5" class="form-control" />
                         <span asp-validation-for="MaxScore" class="text-danger small"></span>
+                    </div>
+                    <div class="col-12">
+                        <div class="form-text">ایجاد در وضعیت «پیش‌نویس»؛ انتشار نتایج پس از ثبت نمرات از فهرست آزمون‌ها. رویداد آزمون در تقویم مدرسه ثبت می‌شود.</div>
                     </div>
                 </div>
                 <div class="mt-4 d-flex gap-2">
@@ -52,4 +90,29 @@
 </div>
 @section Scripts {
     <partial name="_ValidationScriptsPartial" />
+    <script>
+        // TASK 04: وابستگی کلاس↔درس (فقط برای معلم؛ مدیر/کادر همهٔ دروس را می‌بیند)
+        @if (Model.TeacherScoped)
+        {
+            <text>
+            (function () {
+                var cls = document.getElementById('examClassroom'), subj = document.getElementById('examSubject');
+                if (!cls || !subj) return;
+                function apply() {
+                    var v = cls.value;
+                    Array.prototype.forEach.call(subj.options, function (o) {
+                        if (!o.value) { o.hidden = false; return; }
+                        var dc = (o.getAttribute('data-classrooms') || '').split(',').filter(Boolean);
+                        if (!dc.length || !v) { o.hidden = false; return; }
+                        o.hidden = dc.indexOf(v) < 0;
+                    });
+                    var sel = subj.selectedIndex >= 0 ? subj.options[subj.selectedIndex] : null;
+                    if (sel && sel.hidden) subj.selectedIndex = 0;
+                }
+                cls.addEventListener('change', apply);
+                apply();
+            })();
+            </text>
+        }
+    </script>
 }

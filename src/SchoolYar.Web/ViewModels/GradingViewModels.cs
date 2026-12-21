@@ -46,9 +46,12 @@ public class ExamFormViewModel
     [Display(Name = "عنوان آزمون")]
     public string Title { get; set; } = string.Empty;
 
-    [Required(ErrorMessage = "نام درس الزامی است.")]
-    [StringLength(100)]
+    [Required(ErrorMessage = "انتخاب درس الزامی است.")]
     [Display(Name = "درس")]
+    public Guid? SubjectId { get; set; }
+
+    /// <summary>نام درس — از موجودیت واقعی درس پر می‌شود (نمایش و سازگاری با دادهٔ قدیمی).</summary>
+    [StringLength(100)]
     public string Subject { get; set; } = string.Empty;
 
     [Display(Name = "نوع ارزشیابی")]
@@ -57,9 +60,26 @@ public class ExamFormViewModel
     [Display(Name = "تاریخ برگزاری (شمسی)")]
     public string DateJalali { get; set; } = string.Empty;
 
+    [Display(Name = "ساعت برگزاری (اختیاری)")]
+    public string? TimeString { get; set; }
+
     [Range(1, 100, ErrorMessage = "نمره کامل باید بین ۱ تا ۱۰۰ باشد.")]
     [Display(Name = "نمره کامل")]
     public decimal MaxScore { get; set; } = 20m;
+
+    /// <summary>گزینه‌های درس (از موجودیت واقعی Subject) برای وابستگی کلاس↔درس.</summary>
+    public List<ExamSubjectOption> SubjectOptions { get; set; } = [];
+
+    /// <summary>آیا فرم در محدودهٔ تدریس معلم است؟ (JS وابستگی کلاس↔درس فقط برای معلم)</summary>
+    public bool TeacherScoped { get; set; }
+}
+
+/// <summary>گزینهٔ درس در فرم آزمون، همراه کلاس‌هایی که این درس در آن‌ها تدریس می‌شود.</summary>
+public class ExamSubjectOption
+{
+    public Guid Id { get; set; }
+    public string Name { get; set; } = string.Empty;
+    public List<Guid> ClassroomIds { get; set; } = [];
 }
 
 // ===================== ثبت نمرات =====================

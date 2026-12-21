@@ -53,6 +53,8 @@
     var displayYearCookie = Context.Request.Cookies["sy-display-year"];
     if (Guid.TryParse(displayYearCookie, out var dyGuid) && schoolYears.Any(y => y.Id == dyGuid))
         selectedYearId = dyGuid;
+    // TASK 10: در محیط آزمایشی (SchoolYar_Test) نشان واضح در رابط کاربری تا با محیط عملیاتی اشتباه نشود.
+    var isTestEnv = (Db.Database.GetConnectionString() ?? string.Empty).Contains("SchoolYar_Test", StringComparison.OrdinalIgnoreCase);
     var todayJalaliHeader = SchoolYar.Domain.Services.PersianDateHelper.ToJalaliString(
         SchoolYar.Domain.Services.PersianDateHelper.TodayInTimeZone());
 }
@@ -270,6 +272,12 @@
                             }
                         </select>
                     </div>
+                }
+                @if (isTestEnv)
+                {
+                    <span class="badge text-bg-warning align-middle me-2" title="این Instance به دیتابیس آزمایشی SchoolYar_Test متصل است — دادهٔ عملیاتی وارد نکنید.">
+                        <i class="bi bi-exclamation-triangle-fill"></i> محیط آزمایشی
+                    </span>
                 }
                 <span class="header-today-date d-none d-xl-inline"><i class="bi bi-calendar3"></i> @todayJalaliHeader</span>
                 <div class="header-spacer"></div>

@@ -19,7 +19,8 @@ public class FilesController(
     SchoolYarDbContext db,
     IFileStorage storage,
     IImageService imageService,
-    IAuditService audit) : Controller
+    IAuditService audit,
+    SchoolYar.Web.Services.IEducationAccessService access) : Controller
 {
     private Guid? SchoolId =>
         Guid.TryParse(User.FindFirst("school_id")?.Value, out var id) ? id : null;
@@ -157,6 +158,15 @@ public class FilesController(
         if (ownerType == DocumentOwnerType.AdmissionRequest
             && !Can(perms, Permissions.AdmissionCreate) && !Can(perms, Permissions.AdmissionProcess) && !Can(perms, Permissions.DocumentManage))
             return Forbid();
+        // TASK 02/03: پیوست تکلیف — فقط با مجوز مدیریت تکلیف و برای تکلیفی که کاربر قابل مدیریت آن است (سیاست مشترک)
+        if (ownerType == DocumentOwnerType.Homework)
+        {
+            if (!Can(perms, Permissions.HomeworkManage)) return Forbid();
+            if (ownerId is not Guid hwId) { TempData["Error"] = "شناسهٔ تکلیف نامعتبر است."; return Back(); }
+            var hwDoc = await db.Homeworks.IgnoreQueryFilters().FirstOrDefaultAsync(h => h.Id == hwId && h.SchoolId == SchoolId && !h.IsDeleted);
+            if (hwDoc is null) { TempData["Error"] = "تکلیف یافت نشد."; return Back(); }
+            if (!await access.CanManageHomeworkAsync(ActiveRole, UserId, hwDoc)) return Forbid();
+        }
         if (files is null || files.Count == 0) { TempData["Error"] = "فایلی انتخاب نشده است."; return Back(); }
 
         foreach (var file in files)
@@ -277,7 +287,7 @@ public class FilesController(
             DocumentOwnerType.Staff => Can(perms, Permissions.StaffView),
             DocumentOwnerType.Guardian => Can(perms, Permissions.GuardianView),
             DocumentOwnerType.Classroom => Can(perms, Permissions.ClassroomView) || Can(perms, Permissions.StudentView),
-            DocumentOwnerType.Homework => await IsHomeworkVisibleToStudentAsync(doc.OwnerId!.Value),
+            DocumentOwnerType.Homework => await IsHomeworkAccessibleToUserAsync(doc.OwnerId!.Value),
             DocumentOwnerType.LearningContent => true,
             DocumentOwnerType.VirtualSession => await IsSessionParticipantAsync(doc.OwnerId!.Value),
             DocumentOwnerType.School => Can(perms, Permissions.StudentView) || Can(perms, Permissions.StaffView),
@@ -300,6 +310,19 @@ public class FilesController(
         => ActiveRole == AppRoles.Student
             && await db.HomeworkSubmissions.IgnoreQueryFilters()
                 .AnyAsync(s => s.HomeworkId == homeworkId && s.Student!.UserId == UserId && !s.IsDeleted);
+
+    /// <summary>دسترسی به پیوست تکلیف (TASK 02/03): دانش‌آموزِ دارای پاسخ، یا معلم/کادرِ قابل مدیریتِ آن تکلیف (سیاست مشترک).</summary>
+    private async Task<bool> IsHomeworkAccessibleToUserAsync(Guid homeworkId)
+    {
+        if (ActiveRole == AppRoles.Student)
+            return await IsHomeworkVisibleToStudentAsync(homeworkId);
+        var perms = await PermsAsync();
+        if (!Can(perms, Permissions.HomeworkManage)) return false;
+        var hw = await db.Homeworks.IgnoreQueryFilters()
+            .FirstOrDefaultAsync(h => h.Id == homeworkId && h.SchoolId == SchoolId && !h.IsDeleted);
+        if (hw is null) return false;
+        return await access.CanManageHomeworkAsync(ActiveRole, UserId, hw);
+    }
 
     private async Task<bool> IsSessionParticipantAsync(Guid sessionId)
     {
