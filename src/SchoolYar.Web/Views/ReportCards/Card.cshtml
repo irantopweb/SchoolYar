@@ -38,6 +38,7 @@
                 <tr>
                     <th>درس</th>
                     <th>معدل (از ۲۰)</th>
+                    <th>ضریب</th>
                     <th>تعداد ارزشیابی</th>
                     <th>توصیف</th>
                     <th>وضعیت</th>
@@ -49,6 +50,7 @@
                     <tr>
                         <td>@s.Subject</td>
                         <td>@s.Average.ToString("0.##")</td>
+                        <td>@Model.SubjectCoefficients.GetValueOrDefault(s.Subject, 1m).ToString("0.#")</td>
                         <td>@s.ExamCount</td>
                         <td>@s.Description</td>
                         <td>
@@ -65,13 +67,13 @@
                 }
                 @if (Model.Subjects.Count == 0)
                 {
-                    <tr><td colspan="5" class="text-center text-muted py-3">برای این دانش‌آموز نمره‌ای ثبت نشده است.</td></tr>
+                    <tr><td colspan="6" class="text-center text-muted py-3">برای این دانش‌آموز نمره‌ای ثبت نشده است.</td></tr>
                 }
             </tbody>
             <tfoot>
                 <tr>
                     <td><strong>معدل کل</strong></td>
-                    <td colspan="4">
+                    <td colspan="5">
                         @if (Model.Gpa is double gpaVal)
                         {
                             <strong>@gpaVal.ToString("0.##") از ۲۰</strong>
@@ -85,7 +87,7 @@
                 @* OR-05 TASK A04/A05: معدل وزنی بر اساس ضریب درس‌ها — همان قاعدهٔ مشترک PDF و پنل والد *@
                 <tr>
                     <td><strong>معدل وزنی (ضریب دروس)</strong></td>
-                    <td colspan="4">
+                    <td colspan="5">
                         @if (Model.WeightedGpa is double wgpaVal)
                         {
                             <strong>@wgpaVal.ToString("0.##") از ۲۰</strong>

@@ -10,7 +10,7 @@
     </div>
     <table class="table table-sy align-middle">
         <thead>
-            <tr><th>نام درس</th><th>کد</th><th>ساعت هفتگی</th><th>زنگ‌های برنامه</th><th>وضعیت</th><th></th></tr>
+            <tr><th>نام درس</th><th>کد</th><th>ساعت هفتگی</th><th>ضریب</th><th>زنگ‌های برنامه</th><th>وضعیت</th><th></th></tr>
         </thead>
         <tbody>
             @foreach (var s in Model)
@@ -19,6 +19,7 @@
                     <td>@s.Name</td>
                     <td>@(s.Code ?? "—")</td>
                     <td>@s.WeeklyHours</td>
+                    <td>@s.Coefficient.ToString("0.#")</td>
                     <td>@s.SlotCount</td>
                     <td><span class="badge @(s.IsActive ? "text-bg-success" : "text-bg-secondary")">@(s.IsActive ? "فعال" : "غیرفعال")</span></td>
                     <td class="text-end"><a href="/Subjects/Edit/@s.Id" class="btn btn-sm btn-outline-secondary"><i class="bi bi-pencil"></i> ویرایش</a></td>

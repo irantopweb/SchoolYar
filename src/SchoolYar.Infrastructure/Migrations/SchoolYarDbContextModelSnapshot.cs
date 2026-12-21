@@ -4592,6 +4592,12 @@ namespace SchoolYar.Infrastructure.Migrations
                         .HasMaxLength(30)
                         .HasColumnType("nvarchar(30)");
 
+                    b.Property<decimal>("Coefficient")
+                        .ValueGeneratedOnAdd()
+                        .HasPrecision(6, 2)
+                        .HasColumnType("decimal(6,2)")
+                        .HasDefaultValue(1m);
+
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("datetime2");
 

@@ -82,6 +82,7 @@ public class ReportCardsController(
             Subjects = evaluationResult.Subjects,
             Gpa = evaluationResult.Gpa,
             WeightedGpa = evaluationResult.WeightedGpa,
+            SubjectCoefficients = evaluationResult.SubjectCoefficients,
             Rank = evaluationResult.Rank,
             ClassSize = evaluationResult.ClassSize,
             OverallPassed = evaluationResult.Gpa is double g && ReportCardRules.IsOverallPassed(g),
@@ -194,7 +195,7 @@ public class ReportCardsController(
                 null),
             QrPayload: null,
             SignatureLineFa: "مهر و امضای مدرسه",
-            FooterNotes: ["این کارنامه توسط سامانهٔ مدرسه‌یار تولید شده است.", "معدل وزنی بر اساس ضریب ارزشیابی هر درس محاسبه می‌شود."],
+            FooterNotes: ["این کارنامه توسط سامانهٔ مدرسه‌یار تولید شده است.", "معدل وزنی بر اساس ضریب تعریف‌شدهٔ هر درس محاسبه می‌شود (پیش‌فرض ۱)."],
             PhotoBytes: null);
 
         return File(pdfReportService.Generate(input), "application/pdf", $"report-card-{student.FileNumber}.pdf");

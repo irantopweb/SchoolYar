@@ -20,6 +20,13 @@
             <label class="form-label">ساعت هفتگی</label>
             <input name="WeeklyHours" value="@Model.WeeklyHours" type="number" min="1" max="20" class="form-control" />
         </div>
+        @* OR-05 TASK A05: ضریب درس در معدل وزنی کارنامه — متفاوت از وزن انواع ارزشیابی (دفتر نمرات) *@
+        <div class="mb-3">
+            <label class="form-label">ضریب درس (در معدل وزنی کارنامه)</label>
+            <input name="Coefficient" value="@Model.Coefficient" type="number" step="0.1" min="0.1" class="form-control" />
+            <span class="text-danger">@Html.ValidationMessage("Coefficient")</span>
+            <div class="form-hint mt-1">پیش‌فرض ۱ (وزن برابر). فقط مقدار بزرگ‌تر از صفر پذیرفته می‌شود. این ضریب با وزن تکالیف/آزمون/فعالیت/مستمر در دفتر نمرات تفاوت دارد و بر کارنامهٔ وب، PDF و معدل وزنی اعمال می‌شود.</div>
+        </div>
         <div class="form-check mb-3">
             <input class="form-check-input" type="checkbox" name="IsActive" value="true" checked="@Model.IsActive" />
             <label class="form-check-label">فعال</label>

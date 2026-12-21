@@ -12,6 +12,8 @@ public class SubjectConfiguration : IEntityTypeConfiguration<Subject>
         b.ToTable("Subjects");
         b.Property(x => x.Name).HasMaxLength(100).IsRequired();
         b.Property(x => x.Code).HasMaxLength(30);
+        // OR-05 TASK A05: ضریب درس در معدل وزنی — پیش‌فرض ۱ برای دادهٔ موجود و دروس جدید
+        b.Property(x => x.Coefficient).HasPrecision(6, 2).HasDefaultValue(1m);
         b.HasIndex(x => new { x.SchoolId, x.Name }).IsUnique();
         b.Property(x => x.RowVersion).IsRowVersion();
     }

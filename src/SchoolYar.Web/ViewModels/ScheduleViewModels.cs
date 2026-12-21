@@ -9,6 +9,8 @@ public class SubjectFormViewModel
     public string Name { get; set; } = string.Empty;
     public string? Code { get; set; }
     public int WeeklyHours { get; set; } = 4;
+    /// <summary>ضریب درس در معدل وزنی کارنامه (OR-05 TASK A05؛ پیش‌فرض ۱، باید بزرگ‌تر از صفر باشد).</summary>
+    public decimal Coefficient { get; set; } = 1m;
     public bool IsActive { get; set; } = true;
     /// <summary>درس سنگین (ساعات بالا) — موتور از تجمع آن‌ها در یک روز جریمه می‌گیرد (S3).</summary>
     public bool IsHeavy { get; set; }
@@ -22,6 +24,8 @@ public class SubjectRow
     public string Name { get; set; } = string.Empty;
     public string? Code { get; set; }
     public int WeeklyHours { get; set; }
+    /// <summary>ضریب درس (OR-05 TASK A05).</summary>
+    public decimal Coefficient { get; set; } = 1m;
     public int SlotCount { get; set; }
     public bool IsActive { get; set; }
 }

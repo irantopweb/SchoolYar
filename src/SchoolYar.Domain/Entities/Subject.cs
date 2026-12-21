@@ -12,6 +12,12 @@ public class Subject : AuditableEntity, ISchoolScoped
     public string? Code { get; set; }
     /// <summary>ساعت هفتگی مصوب (تعداد زنگ).</summary>
     public int WeeklyHours { get; set; } = 4;
+    /// <summary>
+    /// ضریب درس در محاسبهٔ معدل وزنی کارنامه (OR-05 TASK A05). پیش‌فرض ۱؛
+    /// فقط بزرگ‌تر از صفر معتبر است (در لایه کنترل رد می‌شود). تفاوتش را با وزن انواع ارزشیابی
+    /// (GradebookConfig: تکالیف/آزمون/فعالیت/مستمر) نگه دارید — این ضریب سطح درس است، نه نوع ارزشیابی.
+    /// </summary>
+    public decimal Coefficient { get; set; } = 1m;
     public bool IsActive { get; set; } = true;
 
     // ---------- ورودی‌های موتور زمان‌بندی (مأموریت هوشمند برنامه‌ریزی) ----------

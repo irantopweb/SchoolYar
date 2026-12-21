@@ -129,11 +129,22 @@ public class AcademicEvaluationService(SchoolYarDbContext db) : IAcademicEvaluat
             rank = ReportCardRules.ComputeRankOrNull(gpa, classGpas);
         }
 
-        // OR-05 TASK A04/A05: ضریب هر درس — در این لایه فقط قاعدهٔ مشترک پیاده شده است؛
-        // منبع ضریب واقعی (Subject.Coefficient) در TASK A05 به همین نقطه متصل می‌شود. پیش‌فرض ۱.
+        // OR-05 TASK A05: ضریب واقعی هر درس از موجودیت Subject (تعریف مدیر در /Subjects)؛
+        // تطبیق با نام درس (SubjectReport بر اساس نام است) و پیش‌فرض ۱ برای دروس بدون تعریف یا آزمون‌های قدیمی.
+        var coefRows = await db.Subjects.IgnoreQueryFilters().AsNoTracking()
+            .Where(s => s.SchoolId == schoolId && !s.IsDeleted)
+            .Select(s => new { s.Name, s.Coefficient }).ToListAsync(ct);
+        var coefByName = new Dictionary<string, decimal>(StringComparer.OrdinalIgnoreCase);
+        foreach (var row in coefRows)
+            coefByName[row.Name] = row.Coefficient;
+
         var coefficients = new Dictionary<string, decimal>(StringComparer.OrdinalIgnoreCase);
         foreach (var s in subjects)
-            coefficients[s.Subject] = 1m;
+        {
+            var coef = coefByName.GetValueOrDefault(s.Subject, 1m);
+            if (coef <= 0m) coef = 1m; // دادهٔ نامعتبر قدیمی: وزن ۱ (ورودی جدید در لایه کنترل رد می‌شود)
+            coefficients[s.Subject] = coef;
+        }
 
         return new AcademicEvaluationResult
         {
