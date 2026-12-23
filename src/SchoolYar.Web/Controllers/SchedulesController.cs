@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.Mvc.Rendering;
 using Microsoft.EntityFrameworkCore;
 using SchoolYar.Domain.Entities;
 using SchoolYar.Domain.Security;
+using SchoolYar.Domain.Services;
 using SchoolYar.Infrastructure.Data;
 using SchoolYar.Infrastructure.Services;
 using SchoolYar.Web.Security;
@@ -155,6 +156,134 @@ public class SchedulesController(SchoolYarDbContext db, IAuditService auditServi
             summaryFa: "زنگ برنامه حذف شد.");
         TempData["Success"] = "زنگ برنامه حذف شد.";
         return RedirectToAction(nameof(Index), new { classroomId = back });
+    }
+
+    // ===================== OR-06 TASK 03: ساعت‌بندی واقعی روز آموزشی (زنگ‌ها) =====================
+
+    [HttpGet]
+    [HasPermission(Permissions.ScheduleManage)]
+    public async Task<IActionResult> Bells(Guid? yearId, int? dayOfWeek)
+    {
+        var model = await BuildBellFormAsync(yearId, dayOfWeek);
+        return View(model);
+    }
+
+    [HttpPost]
+    [HasPermission(Permissions.ScheduleManage)]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> Bells(BellScheduleFormViewModel model)
+    {
+        var sid = SchoolId;
+        if (sid is null)
+        {
+            TempData["Error"] = "این کاربر به مدرسه‌ای متصل نیست.";
+            return RedirectToAction(nameof(Index));
+        }
+
+        // تبدیل و اعتبارسنجی ردیف‌های ورودی
+        var parsed = new List<BellScheduleRules.Row>();
+        foreach (var r in model.Rows ?? [])
+        {
+            if (string.IsNullOrWhiteSpace(r.Title) && string.IsNullOrWhiteSpace(r.Start) && string.IsNullOrWhiteSpace(r.End))
+                continue; // ردیف خالی نادیده گرفته می‌شود
+
+            var kind = (BellPeriodKind)r.Kind;
+            var title = (r.Title ?? string.Empty).Trim();
+            if (!TryParseClock(r.Start, out var start) || !TryParseClock(r.End, out var end))
+            {
+                ModelState.AddModelError(string.Empty,
+                    $"ردیف «{(string.IsNullOrWhiteSpace(title) ? r.OrderIndex.ToString() : title)}»: قالب ساعت نامعتبر است (نمونهٔ صحیح: 07:30).");
+                continue;
+            }
+            parsed.Add(new BellScheduleRules.Row(r.OrderIndex, kind == BellPeriodKind.Lesson ? r.PeriodIndex : null,
+                kind, start, end, title));
+        }
+
+        var errors = BellScheduleRules.Validate(parsed);
+        if (errors.Count > 0 || !ModelState.IsValid)
+        {
+            foreach (var e in errors) ModelState.AddModelError(string.Empty, e);
+            var form = await BuildBellFormAsync(model.YearId, model.DayOfWeek);
+            form.Rows = model.Rows ?? [];
+            form.ErrorFa = errors.Count > 0 ? string.Join(" ", errors) : null;
+            return View(form);
+        }
+
+        // جای‌گذاری مجموعهٔ جدید در همان دامنه (سال/روز): حذف منطقی مجموعهٔ قبلی + افزودن ردیف‌های تازه
+        var old = await db.SchoolBellPeriods
+            .Where(p => p.SchoolId == sid.Value
+                        && p.AcademicYearId == model.YearId
+                        && p.DayOfWeek == model.DayOfWeek)
+            .ToListAsync();
+        foreach (var o in old) o.IsDeleted = true;
+
+        int idx = 0;
+        foreach (var row in parsed.OrderBy(r => r.Start))
+        {
+            idx++;
+            db.SchoolBellPeriods.Add(new SchoolBellPeriod
+            {
+                SchoolId = sid.Value,
+                AcademicYearId = model.YearId,
+                DayOfWeek = model.DayOfWeek,
+                OrderIndex = idx,
+                PeriodIndex = row.Kind == BellPeriodKind.Lesson ? row.PeriodIndex : null,
+                Kind = row.Kind,
+                Title = row.Title,
+                StartTime = row.Start,
+                EndTime = row.End,
+                IsActive = true,
+            });
+        }
+
+        await db.SaveChangesAsync();
+        await auditService.LogAsync(nameof(SchoolBellPeriod), sid.Value.ToString(), AuditAction.Update,
+            summaryFa: $"ساعت‌بندی روز آموزشی ({BellPeriodKindFa.DayFa(model.DayOfWeek)}) با {parsed.Count} ردیف ذخیره شد.");
+        TempData["Success"] = "ساعت‌بندی روز آموزشی ذخیره شد.";
+        return RedirectToAction(nameof(Bells), new { yearId = model.YearId, dayOfWeek = model.DayOfWeek });
+    }
+
+    /// <summary>پارس ساعت «HH:mm» با پذیرش ارقام فارسی/عربی (OR-06 TASK 03).</summary>
+    private static bool TryParseClock(string? raw, out TimeSpan value)
+    {
+        value = default;
+        if (string.IsNullOrWhiteSpace(raw)) return false;
+        var text = PersianSearchNormalizer.NormalizeDigits(raw.Trim()).Replace('٫', ':').Replace('.', ':');
+        return TimeSpan.TryParse(text, System.Globalization.CultureInfo.InvariantCulture, out value)
+               && value >= TimeSpan.Zero && value <= TimeSpan.FromHours(24);
+    }
+
+    private async Task<BellScheduleFormViewModel> BuildBellFormAsync(Guid? yearId, int? dayOfWeek)
+    {
+        var sid = SchoolId;
+        var model = new BellScheduleFormViewModel { YearId = yearId, DayOfWeek = dayOfWeek };
+        model.Days = [new SelectListItem("همهٔ روزها", "", dayOfWeek is null)];
+        for (int d = 0; d <= 5; d++)
+            model.Days.Add(new SelectListItem(BellPeriodKindFa.DayFa(d), d.ToString(), dayOfWeek == d));
+        if (sid is null) return model;
+
+        model.Years = await db.AcademicYears.AsNoTracking()
+            .Where(y => y.SchoolId == sid)
+            .OrderByDescending(y => y.StartJalaliYear)
+            .Select(y => new SelectListItem(y.Title, y.Id.ToString(), yearId == y.Id))
+            .ToListAsync();
+
+        var q = db.SchoolBellPeriods.AsNoTracking().Where(p => p.SchoolId == sid);
+        q = dayOfWeek is null ? q.Where(p => p.DayOfWeek == null) : q.Where(p => p.DayOfWeek == dayOfWeek);
+        q = yearId is null ? q.Where(p => p.AcademicYearId == null) : q.Where(p => p.AcademicYearId == yearId);
+
+        var rows = await q.OrderBy(p => p.StartTime).ThenBy(p => p.OrderIndex).ToListAsync();
+        model.Existing = rows;
+        model.Rows = rows.Select((r, i) => new BellScheduleRowInput
+        {
+            OrderIndex = i + 1,
+            PeriodIndex = r.PeriodIndex,
+            Kind = (int)r.Kind,
+            Title = r.Title,
+            Start = $"{r.StartTime.Hours:00}:{r.StartTime.Minutes:00}",
+            End = $"{r.EndTime.Hours:00}:{r.EndTime.Minutes:00}",
+        }).ToList();
+        return model;
     }
 
     private async Task<ScheduleSlotFormViewModel> BuildSlotFormAsync(ScheduleSlot? slot, ScheduleSlotFormViewModel? submitted = null)

@@ -11,7 +11,7 @@ namespace SchoolYar.Web.Controllers;
 
 /// <summary>پنل دانش‌آموز: نمرات، حضور و برنامه هفتگی خود دانش‌آموز.</summary>
 [Authorize]
-public class StudentPortalController(SchoolYarDbContext db) : Controller
+public class StudentPortalController(SchoolYarDbContext db, SchoolYar.Web.Services.IBellScheduleService bellSchedule) : Controller
 {
     private Guid? UserId =>
         Guid.TryParse(User.FindFirst(ClaimTypes.NameIdentifier)?.Value, out var id) ? id : null;
@@ -41,9 +41,13 @@ public class StudentPortalController(SchoolYarDbContext db) : Controller
                 .ToListAsync()
             : [];
 
-        var currentPeriod = EstimateCurrentPeriod(DateTime.UtcNow);
+        // OR-06 TASK 03/04: زنگ جاری/بعدی از ساعت‌بندی واقعی مدرسه (بدون عدد ثابت ۷ صبح / ۹۰ دقیقه)
+        var bellNow = await bellSchedule.GetNowAsync(student.SchoolId, null, engineDay);
+        var currentPeriod = bellNow.CurrentPeriod ?? -1;
         var current = todaySlots.FirstOrDefault(s => s.PeriodIndex == currentPeriod);
-        var upcoming = todaySlots.FirstOrDefault(s => s.PeriodIndex > currentPeriod);
+        var upcoming = currentPeriod > 0
+            ? todaySlots.FirstOrDefault(s => s.PeriodIndex > currentPeriod)
+            : (bellNow.NextPeriod is int np ? todaySlots.FirstOrDefault(s => s.PeriodIndex >= np) : null);
 
         var homeworks = await (from sub in db.HomeworkSubmissions.AsNoTracking()
                                join hw in db.Homeworks.AsNoTracking() on sub.HomeworkId equals hw.Id
@@ -107,6 +111,8 @@ public class StudentPortalController(SchoolYarDbContext db) : Controller
             .Select(s => new { s.DayOfWeek, s.PeriodIndex, s.SubjectId, SubjectName = s.Subject!.Name, Teacher = s.TeacherStaff == null ? null : s.TeacherStaff.FirstName + " " + s.TeacherStaff.LastName })
             .ToListAsync();
         var todayEngineDay = ((int)PersianDateHelper.TodayInTimeZone().DayOfWeek + 1) % 7;
+        var todayBell = await bellSchedule.GetNowAsync(student.SchoolId, null, todayEngineDay);
+        var currentPeriodNow = todayBell.CurrentPeriod ?? 99;
 
         var subjectIds = slots.Select(s => s.SubjectId).Distinct().ToList();
         var hwOpen = await db.HomeworkSubmissions.IgnoreQueryFilters().AsNoTracking()
@@ -120,7 +126,7 @@ public class StudentPortalController(SchoolYarDbContext db) : Controller
         var rows = slots.GroupBy(s => s.SubjectId).Select(g =>
         {
             var subjectId = g.Key;
-            var next = g.Where(s => s.DayOfWeek > todayEngineDay || (s.DayOfWeek == todayEngineDay && s.PeriodIndex > CurrentPeriodNow()))
+            var next = g.Where(s => s.DayOfWeek > todayEngineDay || (s.DayOfWeek == todayEngineDay && s.PeriodIndex > currentPeriodNow))
                        .OrderBy(s => s.DayOfWeek).ThenBy(s => s.PeriodIndex).FirstOrDefault();
             var openCount = publishedHw.Count(h => h.SubjectId == subjectId && hwOpen.Contains(h.Id));
             var newContent = db.LearningContents.IgnoreQueryFilters().Count(c => !c.IsDeleted && c.SubjectId == subjectId && c.Status == LearningContentStatus.Published);
@@ -138,12 +144,6 @@ public class StudentPortalController(SchoolYarDbContext db) : Controller
 
         ViewData["Subjects"] = rows;
         return View();
-    }
-
-    private static int CurrentPeriodNow()
-    {
-        var local = PersianDateHelper.UtcToLocal(DateTime.UtcNow);
-        return local.Hour >= 7 && local.Hour < 18 ? Math.Clamp(((local.Hour - 7) * 60 + local.Minute) / 90 + 1, 1, 8) : 99;
     }
 
     /// <summary>دانش‌آموز متعلق به کاربر وارد‌شده (از لینک Student.UserId).</summary>
@@ -263,15 +263,6 @@ public class StudentPortalController(SchoolYarDbContext db) : Controller
     public sealed class GradeRow { public string Subject { get; set; } = string.Empty; public string Exam { get; set; } = string.Empty; public decimal Score { get; set; } public decimal Max { get; set; } public string? YearFa { get; set; } public string? TermFa { get; set; } }
     public sealed class VirtualRow { public Guid Id { get; set; } public string Title { get; set; } = string.Empty; public DateTime ScheduledStartUtc { get; set; } public VirtualSessionStatus Status { get; set; } public string StatusFa { get; set; } = string.Empty; }
 
-    /// <summary>تخمین زنگ جاری از ساعت محلی مدرسه (ساده، بدون وابستگی به برنامه‌ریزی).</summary>
-    private static int EstimateCurrentPeriod(DateTime utcNow)
-    {
-        var tz = TimeZoneInfo.FindSystemTimeZoneById("Iran Standard Time");
-        var local = TimeZoneInfo.ConvertTimeFromUtc(utcNow.Kind == DateTimeKind.Utc ? utcNow : DateTime.SpecifyKind(utcNow, DateTimeKind.Utc), tz);
-        if (local.Hour < 7 || local.Hour >= 18) return -1;
-        var minutes = (local.Hour - 7) * 60 + local.Minute;
-        return Math.Clamp(minutes / 90 + 1, 1, 8);
-    }
     // ===================== تکالیف من =====================
 
     [HttpGet]

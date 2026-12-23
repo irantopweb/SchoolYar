@@ -69,7 +69,14 @@ else
                 {
                     var isCurrent = s.Period == currentPeriod;
                     <div class="timeline-slot @(isCurrent ? "current" : "")">
-                        <div class="slot-period">زنگ @s.Period @(isCurrent ? "— اکنون" : "")</div>
+                        <div class="slot-period">
+                            زنگ @s.Period
+                            @if (!string.IsNullOrEmpty(s.StartFa))
+                            {
+                                <span class="text-muted small ltr-inline">(@s.StartFa–@s.EndFa)</span>
+                            }
+                            @(isCurrent ? "— اکنون" : "")
+                        </div>
                         <div class="small">@s.Subject — @s.Classroom</div>
                     </div>
                 }

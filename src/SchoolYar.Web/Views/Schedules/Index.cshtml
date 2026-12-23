@@ -1,25 +1,39 @@
 @model Dictionary<int, List<SchoolYar.Web.ViewModels.ScheduleCellViewModel>>
 @using Microsoft.AspNetCore.Mvc.Rendering
 @using SchoolYar.Domain.Entities
+@using System.Security.Claims
+@inject SchoolYar.Infrastructure.Services.IPermissionEvaluator PermissionEvaluator
 @{
     ViewData["Title"] = "برنامه هفتگی";
     ViewData["PageDescription"] = "شبکه هفتگی زنگ‌های درسی هر کلاس با آموزش‌دهنده";
     var classrooms = ViewData["Classrooms"] as List<SelectListItem> ?? [];
     var selected = ViewData["SelectedClassroomId"] as Guid?;
     int[] days = [0, 1, 2, 3, 4, 5];
+    HashSet<string> perms = [];
+    if (Guid.TryParse(User.FindFirst(ClaimTypes.NameIdentifier)?.Value, out var __uid))
+        perms = await PermissionEvaluator.GetEffectivePermissionsAsync(__uid, User.FindFirst("active_role")?.Value ?? "");
+    bool Can(string p) => perms.Contains("*") || perms.Contains(p);
 }
 <div class="card-sy p-3">
     <div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
         <h6 class="mb-0"><i class="bi bi-calendar-week"></i> برنامه هفتگی</h6>
-        <form method="get" class="d-flex">
-            <select name="classroomId" class="form-select form-select-sm" onchange="this.form.submit()">
-                <option value="">— انتخاب کلاس —</option>
-                @foreach (var c in classrooms)
-                {
-                    <option value="@c.Value" selected="@(c.Selected == true)">@c.Text</option>
-                }
-            </select>
-        </form>
+        <div class="d-flex gap-2 align-items-center">
+            @if (Can(SchoolYar.Domain.Security.Permissions.ScheduleManage))
+            {
+                <a class="btn btn-outline-primary btn-sm" href="/Schedules/Bells" title="تعریف ساعت شروع و پایان زنگ‌ها">
+                    <i class="bi bi-clock-history"></i> ساعت‌بندی روز آموزشی
+                </a>
+            }
+            <form method="get" class="d-flex">
+                <select name="classroomId" class="form-select form-select-sm" onchange="this.form.submit()">
+                    <option value="">— انتخاب کلاس —</option>
+                    @foreach (var c in classrooms)
+                    {
+                        <option value="@c.Value" selected="@(c.Selected == true)">@c.Text</option>
+                    }
+                </select>
+            </form>
+        </div>
     </div>
     @if (selected is null)
     {

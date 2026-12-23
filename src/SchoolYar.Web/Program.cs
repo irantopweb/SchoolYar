@@ -74,6 +74,8 @@ builder.Services.AddScoped<SchoolYar.Web.Services.FinalEnrollmentService>();
 // OR-05 فاز B: میز کار یکپارچگی ثبت‌نام و تخصیص کلاس
 builder.Services.AddScoped<SchoolYar.Web.Services.IEnrollmentIntegrityService, SchoolYar.Web.Services.EnrollmentIntegrityService>();
 builder.Services.AddScoped<SchoolYar.Web.Services.IAdmissionAssessmentService, SchoolYar.Web.Services.AdmissionAssessmentService>();
+// OR-06 TASK 03/04: منبع یگانهٔ ساعت‌بندی مدرسه (زنگ‌ها) برای داشبورد، پرتال‌ها و میز کار معلم
+builder.Services.AddScoped<SchoolYar.Web.Services.IBellScheduleService, SchoolYar.Web.Services.BellScheduleService>();
 
 var app = builder.Build();
 

@@ -1,0 +1,169 @@
+@model SchoolYar.Web.ViewModels.BellScheduleFormViewModel
+@{
+    ViewData["Title"] = "ساعت‌بندی روز آموزشی";
+    var rows = Model.Rows ?? new List<SchoolYar.Web.ViewModels.BellScheduleRowInput>();
+    if (rows.Count == 0) { rows.Add(new SchoolYar.Web.ViewModels.BellScheduleRowInput { OrderIndex = 1, Kind = 0, PeriodIndex = 1 }); }
+}
+
+<div class="d-flex justify-content-between align-items-center mb-3">
+    <div>
+        <h5 class="mb-1">ساعت‌بندی روز آموزشی (زنگ‌ها)</h5>
+        <div class="text-muted small">ساعت شروع و پایان هر زنگ و زمان‌های استراحت/ناهار/نماز — مبنای نمایش زنگ جاری و بعدی در داشبورد و پورتال‌ها.</div>
+    </div>
+    <a class="btn btn-outline-secondary btn-sm" href="/Schedules">بازگشت به برنامه هفتگی</a>
+</div>
+
+@if (!string.IsNullOrWhiteSpace(Model.ErrorFa))
+{
+    <div class="alert alert-danger py-2 small">@Model.ErrorFa</div>
+}
+
+<div class="card-sy p-3 mb-3">
+    <form method="get" action="/Schedules/Bells" class="row g-2 align-items-end">
+        <div class="col-md-4">
+            <label class="form-label small">سال تحصیلی</label>
+            <select name="yearId" class="form-select form-select-sm">
+                <option value="">پیش‌فرض همهٔ سال‌ها</option>
+                @foreach (var y in Model.Years)
+                {
+                    <option value="@y.Value" selected="@y.Selected">@y.Text</option>
+                }
+            </select>
+        </div>
+        <div class="col-md-3">
+            <label class="form-label small">روز هفته</label>
+            <select name="dayOfWeek" class="form-select form-select-sm">
+                @foreach (var d in Model.Days)
+                {
+                    <option value="@d.Value" selected="@d.Selected">@d.Text</option>
+                }
+            </select>
+        </div>
+        <div class="col-md-3">
+            <button type="submit" class="btn btn-outline-primary btn-sm">نمایش الگوی این دامنه</button>
+        </div>
+    </form>
+</div>
+
+<div class="card-sy p-3">
+    <form method="post" action="/Schedules/Bells" id="bellsForm" autocomplete="off">
+        @Html.AntiForgeryToken()
+        <input type="hidden" name="YearId" value="@(Model.YearId?.ToString() ?? "")" />
+        <input type="hidden" name="DayOfWeek" value="@(Model.DayOfWeek?.ToString() ?? "")" />
+
+        <div asp-validation-summary="All" class="text-danger small mb-2"></div>
+
+        <div class="table-responsive">
+            <table class="table table-sm align-middle" id="bellsTable">
+                <thead>
+                    <tr>
+                        <th style="width:70px">ردیف</th>
+                        <th style="width:150px">نوع</th>
+                        <th style="width:90px">شمارهٔ زنگ</th>
+                        <th>عنوان</th>
+                        <th style="width:130px">شروع</th>
+                        <th style="width:130px">پایان</th>
+                        <th style="width:70px"></th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @for (int i = 0; i < rows.Count; i++)
+                    {
+                        var r = rows[i];
+                        <tr class="bell-row">
+                            <td>
+                                <input type="hidden" name="Rows[@i].OrderIndex" value="@(i + 1)" class="ord" />
+                                <span class="bell-ord">@(i + 1)</span>
+                            </td>
+                            <td>
+                                <select name="Rows[@i].Kind" class="form-select form-select-sm kind">
+                                    <option value="0" selected="@(r.Kind == 0)">زنگ درس</option>
+                                    <option value="1" selected="@(r.Kind == 1)">زنگ تفریح</option>
+                                    <option value="2" selected="@(r.Kind == 2)">ناهار</option>
+                                    <option value="3" selected="@(r.Kind == 3)">نماز</option>
+                                </select>
+                            </td>
+                            <td>
+                                <input type="number" min="1" max="12" name="Rows[@i].PeriodIndex" class="form-control form-control-sm pid" value="@(r.PeriodIndex?.ToString() ?? "")" />
+                            </td>
+                            <td>
+                                <input type="text" name="Rows[@i].Title" class="form-control form-control-sm" value="@r.Title" placeholder="مثلاً زنگ اول / تفریح" />
+                            </td>
+                            <td>
+                                <input type="time" name="Rows[@i].Start" class="form-control form-control-sm" value="@r.Start" />
+                            </td>
+                            <td>
+                                <input type="time" name="Rows[@i].End" class="form-control form-control-sm" value="@r.End" />
+                            </td>
+                            <td>
+                                <button type="button" class="btn btn-outline-danger btn-sm btn-del" title="حذف ردیف">×</button>
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+
+        <div class="d-flex gap-2">
+            <button type="button" class="btn btn-outline-primary btn-sm" id="btnAddRow">+ افزودن ردیف</button>
+            <button type="submit" class="btn btn-primary btn-sm">ذخیرهٔ ساعت‌بندی</button>
+        </div>
+        <div class="text-muted small mt-2">
+            شمارهٔ زنگ‌های درسی باید از ۱ به ترتیب زمانی پیوسته باشد؛ پایان هر ردیف نباید از شروع ردیف بعدی دیرتر باشد.
+            ردیف‌های خالی نادیده گرفته می‌شوند.
+        </div>
+    </form>
+</div>
+
+<template id="bellRowTpl">
+    <tr class="bell-row">
+        <td><input type="hidden" name="Rows[__i__].OrderIndex" value="__o__" class="ord" /><span class="bell-ord">__o__</span></td>
+        <td>
+            <select name="Rows[__i__].Kind" class="form-select form-select-sm kind">
+                <option value="0">زنگ درس</option>
+                <option value="1">زنگ تفریح</option>
+                <option value="2">ناهار</option>
+                <option value="3">نماز</option>
+            </select>
+        </td>
+        <td><input type="number" min="1" max="12" name="Rows[__i__].PeriodIndex" class="form-control form-control-sm pid" /></td>
+        <td><input type="text" name="Rows[__i__].Title" class="form-control form-control-sm" placeholder="مثلاً تفریح" /></td>
+        <td><input type="time" name="Rows[__i__].Start" class="form-control form-control-sm" /></td>
+        <td><input type="time" name="Rows[__i__].End" class="form-control form-control-sm" /></td>
+        <td><button type="button" class="btn btn-outline-danger btn-sm btn-del" title="حذف ردیف">×</button></td>
+    </tr>
+</template>
+
+<script>
+    (function () {
+        var tbody = document.querySelector('#bellsTable tbody');
+        var tpl = document.getElementById('bellRowTpl');
+
+        function reindex() {
+            tbody.querySelectorAll('tr.bell-row').forEach(function (tr, idx) {
+                tr.querySelectorAll('[name]').forEach(function (el) {
+                    el.name = el.name.replace(/Rows\[\d+\]/, 'Rows[' + idx + ']');
+                });
+                var ord = tr.querySelector('.ord');
+                if (ord) ord.value = idx + 1;
+                var lbl = tr.querySelector('.bell-ord');
+                if (lbl) lbl.textContent = idx + 1;
+            });
+        }
+
+        document.getElementById('btnAddRow').addEventListener('click', function () {
+            var n = tbody.querySelectorAll('tr.bell-row').length;
+            var html = tpl.innerHTML.replace(/__i__/g, n).replace(/__o__/g, n + 1);
+            tbody.insertAdjacentHTML('beforeend', html);
+            reindex();
+        });
+
+        tbody.addEventListener('click', function (e) {
+            var btn = e.target.closest('.btn-del');
+            if (!btn) return;
+            btn.closest('tr').remove();
+            reindex();
+        });
+    })();
+</script>
+

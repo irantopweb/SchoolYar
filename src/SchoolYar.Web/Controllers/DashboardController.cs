@@ -9,6 +9,7 @@ using SchoolYar.Infrastructure.Data;
 using SchoolYar.Infrastructure.Identity;
 using SchoolYar.Infrastructure.Services;
 using SchoolYar.Web.Security;
+using SchoolYar.Web.Services;
 using SchoolYar.Web.ViewModels;
 
 namespace SchoolYar.Web.Controllers;
@@ -17,7 +18,8 @@ namespace SchoolYar.Web.Controllers;
 public class DashboardController(
     SchoolYarDbContext db,
     UserManager<ApplicationUser> userManager,
-    IPermissionEvaluator permissionEvaluator) : Controller
+    IPermissionEvaluator permissionEvaluator,
+    IBellScheduleService bellSchedule) : Controller
 {
     /// <summary>داشبورد فرماندهی: شاخص‌های روزانه، نمودارها، اقدامات در انتظار و هشدارهای هوشمند — همه از داده واقعی.</summary>
     public async Task<IActionResult> Index(Guid? yearId)
@@ -276,29 +278,10 @@ public class DashboardController(
             _ => 6,
         };
 
-        // مبنای ساعت زنگ‌ها: فقط اگر مدرسه ساعت فعالیت تعریف کرده باشد؛ در غیر اینصورت ساعت نمایش داده نمی‌شود (داده ساختگی نمی‌سازیم).
-        var schoolInfo = await db.Schools.Where(s => s.SchoolId == sid)
-            .Select(s => new { s.ActivityStartTime }).FirstOrDefaultAsync();
-        TimeSpan? bellBase = schoolInfo?.ActivityStartTime;
-        const int PeriodLengthMinutes = 45;   // مطابق TimetableConstants.DefaultPeriodLengthMinutes
-        const int BreakAfterPeriod = 4;
-        const int BreakMinutes = 20;          // مطابق TimetableConstants.BreakDurationMinutes
-
-        int PeriodStartMinutes(int periodIndex)
-        {
-            if (bellBase is null) return periodIndex * 100; // ترتیب نسبی بدون ساعت
-            var m = bellBase.Value.Hours * 60 + bellBase.Value.Minutes
-                    + (periodIndex - 1) * PeriodLengthMinutes;
-            if (periodIndex > BreakAfterPeriod) m += BreakMinutes;
-            return m;
-        }
-
-        string FormatTime(int minutes)
-        {
-            if (bellBase is null) return "";
-            if (minutes >= 24 * 60) return "";
-            return $"{minutes / 60:00}:{minutes % 60:00}";
-        }
+        // OR-06 TASK 03: منبع ساعت‌بندی، الگوی تعریف‌شدهٔ مدرسه است (زنگ‌ها + تفریح)؛
+        // اگر مدرسه الگویی تعریف نکرده باشد ساعت نمایش داده نمی‌شود (داده ساختگی نمی‌سازیم).
+        var bellRows = await bellSchedule.GetDayPatternAsync(sid, null, scheduleDay);
+        string FormatTime(TimeSpan t) => $"{t.Hours:00}:{t.Minutes:00}";
 
         // ۱) زنگ‌های درسی امروز (برنامه هفتگی)
         var slots = await db.ScheduleSlots
@@ -307,14 +290,18 @@ public class DashboardController(
             .ToListAsync();
         foreach (var slot in slots)
         {
-            var minutes = PeriodStartMinutes(slot.PeriodIndex);
+            var window = BellScheduleResolver.LessonWindow(bellRows, slot.PeriodIndex);
+            var minutes = window is null ? slot.PeriodIndex * 100 : (int)window.Value.Start.TotalMinutes;
+            var timeFa = window is null ? "" : FormatTime(window.Value.Start);
             items.Add(new TodayScheduleItem
             {
-                Time = FormatTime(minutes),
+                Time = timeFa,
                 Title = slot.Subject,
                 TypeFa = "زنگ درس",
                 ClassName = slot.Classroom,
-                Meta = $"زنگ {slot.PeriodIndex} — کلاس {slot.Classroom}",
+                Meta = window is null
+                    ? $"زنگ {slot.PeriodIndex} — کلاس {slot.Classroom}"
+                    : $"زنگ {slot.PeriodIndex} ({FormatTime(window.Value.Start)}–{FormatTime(window.Value.End)}) — کلاس {slot.Classroom}",
                 Url = "/Schedules",
                 Color = "teal",
                 SortMinutes = minutes,

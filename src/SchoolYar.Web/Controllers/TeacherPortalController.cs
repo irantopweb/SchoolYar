@@ -20,7 +20,8 @@ namespace SchoolYar.Web.Controllers;
 public class TeacherPortalController(
     SchoolYarDbContext db,
     IAuditService auditService,
-    SchoolYar.Web.Services.IEducationAccessService access) : Controller
+    SchoolYar.Web.Services.IEducationAccessService access,
+    SchoolYar.Web.Services.IBellScheduleService bellSchedule) : Controller
 {
     private Guid? SchoolId =>
         Guid.TryParse(User.FindFirst("school_id")?.Value, out var id) ? id : null;
@@ -85,15 +86,22 @@ public class TeacherPortalController(
         int engineDay = ((int)today.DayOfWeek + 1) % 7;
         var classroomIds = await MyClassroomIdsAsync(staff.Id);
 
-        // برنامهٔ امروز به‌شکل Timeline + کلاس فعلی/بعدی
-        var nowLocal = PersianDateHelper.UtcToLocal(DateTime.UtcNow);
-        int currentPeriod = nowLocal.Hour >= 7 && nowLocal.Hour < 18
-            ? Math.Clamp(((nowLocal.Hour - 7) * 60 + nowLocal.Minute) / 90 + 1, 1, 8) : -1;
+        // OR-06 TASK 03/04: ساعت‌ها و زنگ جاری از ساعت‌بندی واقعی مدرسه (بدون عدد ثابت ۷ صبح / ۹۰ دقیقه)
+        var bellRows = await bellSchedule.GetDayPatternAsync(SchoolId, null, engineDay);
+        var bell = await bellSchedule.GetNowAsync(SchoolId, null, engineDay);
+        int currentPeriod = bell.CurrentPeriod ?? -1;
+        static string Fmt(TimeSpan t) => $"{t.Hours:00}:{t.Minutes:00}";
         var todaySlots = await db.ScheduleSlots.IgnoreQueryFilters().AsNoTracking()
             .Where(s => s.TeacherStaffId == staff.Id && s.DayOfWeek == engineDay && !s.IsDeleted)
             .OrderBy(s => s.PeriodIndex)
             .Select(s => new TodaySlot { Period = s.PeriodIndex, Subject = s.Subject!.Name, Classroom = s.Classroom!.Name, ClassroomId = s.ClassroomId })
             .ToListAsync();
+        foreach (var ts in todaySlots)
+        {
+            var w = BellScheduleResolver.LessonWindow(bellRows, ts.Period);
+            ts.StartFa = w is null ? "" : Fmt(w.Value.Start);
+            ts.EndFa = w is null ? "" : Fmt(w.Value.End);
+        }
 
         // کلاس‌های نیازمند حضور و غیاب (زنگ‌های امروز بدون رکورد حضور)
         var dateOnly = today.Date;
@@ -858,6 +866,9 @@ public class TeacherPortalController(
         public string Subject { get; set; } = string.Empty;
         public string Classroom { get; set; } = string.Empty;
         public Guid ClassroomId { get; set; }
+        /// <summary>ساعت شروع واقعی زنگ از ساعت‌بندی مدرسه (OR-06 TASK 03)؛ خالی = الگو تعریف نشده.</summary>
+        public string StartFa { get; set; } = string.Empty;
+        public string EndFa { get; set; } = string.Empty;
     }
 
     public sealed class AttendanceNeedRow

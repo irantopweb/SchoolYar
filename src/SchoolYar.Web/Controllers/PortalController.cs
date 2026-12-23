@@ -8,11 +8,12 @@ using SchoolYar.Web.ViewModels;
 using SchoolYar.Domain.Security;
 using SchoolYar.Infrastructure.Data;
 using SchoolYar.Web.Security;
+using SchoolYar.Web.Services;
 
 namespace SchoolYar.Web.Controllers;
 
 [Authorize]
-public class PortalController(SchoolYarDbContext db) : Controller
+public class PortalController(SchoolYarDbContext db, IBellScheduleService bellSchedule) : Controller
 {
     private Guid? UserId =>
         Guid.TryParse(User.FindFirst(ClaimTypes.NameIdentifier)?.Value, out var id) ? id : null;
@@ -43,19 +44,18 @@ public class PortalController(SchoolYarDbContext db) : Controller
 
         var today = PersianDateHelper.TodayInTimeZone();
         int engineDay = ((int)today.DayOfWeek + 1) % 7;
-        var now = DateTime.UtcNow;
-        var tz = TimeZoneInfo.FindSystemTimeZoneById("Iran Standard Time");
-        var localNow = TimeZoneInfo.ConvertTimeFromUtc(now.Kind == DateTimeKind.Utc ? now : DateTime.SpecifyKind(now, DateTimeKind.Utc), tz);
-        int currentPeriod = localNow.Hour >= 7 && localNow.Hour < 18
-            ? Math.Clamp(((localNow.Hour - 7) * 60 + localNow.Minute) / 90 + 1, 1, 8)
-            : -1;
+        // OR-06 TASK 03/04: زنگ جاری/بعدی از ساعت‌بندی واقعی مدرسه (بدون عدد ثابت ۷ صبح یا ۹۰ دقیقه)
+        var bell = await bellSchedule.GetNowAsync(SchoolId, null, engineDay);
+        int currentPeriod = bell.CurrentPeriod ?? -1;
 
         var todaySlots = await db.ScheduleSlots.IgnoreQueryFilters().AsNoTracking()
             .Where(s => s.TeacherStaffId == staff.Id && s.DayOfWeek == engineDay)
             .OrderBy(s => s.PeriodIndex)
             .Select(s => new TodaySlotRow { PeriodIndex = s.PeriodIndex, Subject = s.Subject!.Name, Classroom = s.Classroom!.Name })
             .ToListAsync();
-        var nextSlot = todaySlots.FirstOrDefault(s => s.PeriodIndex > currentPeriod);
+        var nextSlot = currentPeriod > 0
+            ? todaySlots.FirstOrDefault(s => s.PeriodIndex > currentPeriod)
+            : (bell.NextPeriod is int np ? todaySlots.FirstOrDefault(s => s.PeriodIndex >= np) : null);
 
         // تکالیف منتظر تصحیح (تکالیف من با وضعیت Published/Closed و پاسخ‌های تحویل‌شدهٔ تصحیح‌نشده)
         var pendingGrading = await (from sub in db.HomeworkSubmissions.IgnoreQueryFilters().AsNoTracking()

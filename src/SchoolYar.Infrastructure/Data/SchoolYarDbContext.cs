@@ -63,6 +63,8 @@ public class SchoolYarDbContext(
     // فاز ۳: برنامه هفتگی و دروس
     public DbSet<Subject> Subjects => Set<Subject>();
     public DbSet<ScheduleSlot> ScheduleSlots => Set<ScheduleSlot>();
+    // OR-06 TASK 03: ساعت‌بندی واقعی مدرسه (زنگ درس/تفریح/ناهار/نماز)
+    public DbSet<SchoolBellPeriod> SchoolBellPeriods => Set<SchoolBellPeriod>();
 
     // مأموریت هوشمند برنامه‌ریزی: برنامه‌های تولیدشده + ورودی‌های موتور
     public DbSet<TimetablePlan> TimetablePlans => Set<TimetablePlan>();
