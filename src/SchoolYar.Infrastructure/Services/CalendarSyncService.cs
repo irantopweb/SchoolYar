@@ -25,6 +25,10 @@ public interface ICalendarSyncService
     /// <summary>همگام‌سازی آزمون ارزشیابی در تقویم مدرسه (Operational Readiness — TASK 04).</summary>
     Task SyncExamAsync(Guid schoolId, Guid examId, string titleFa,
         DateTime? examAtUtc, bool active, string audienceCsv, CancellationToken ct = default);
+
+    /// <summary>همگام‌سازی استثنای ساعت‌بندی (تعطیلی/امتحانات/تغییر موقت) در تقویم مدرسه (OR-06 TASK 03).</summary>
+    Task SyncBellOverrideAsync(Guid schoolId, Guid overrideId, string titleFa, BellScheduleOverrideKind kind,
+        DateTime fromDate, DateTime toDate, bool active, CancellationToken ct = default);
 }
 
 public sealed class CalendarSyncService(SchoolYarDbContext db) : ICalendarSyncService
@@ -71,6 +75,22 @@ public sealed class CalendarSyncService(SchoolYarDbContext db) : ICalendarSyncSe
         await UpsertAsync(schoolId, CalendarEventSource.Exam, examId,
             $"آزمون: {titleFa}", CalendarEventCategory.Exam,
             examAtUtc.Value, examAtUtc.Value.AddHours(2), active, audienceCsv, ct);
+    }
+
+    public async Task SyncBellOverrideAsync(Guid schoolId, Guid overrideId, string titleFa, BellScheduleOverrideKind kind,
+        DateTime fromDate, DateTime toDate, bool active, CancellationToken ct = default)
+    {
+        var category = kind switch
+        {
+            BellScheduleOverrideKind.Holiday => CalendarEventCategory.Holiday,
+            BellScheduleOverrideKind.Exam => CalendarEventCategory.Exam,
+            _ => CalendarEventCategory.Administrative,
+        };
+        var startUtc = SchoolYar.Domain.Services.PersianDateHelper.LocalToUtc(fromDate.Date);
+        var endUtc = SchoolYar.Domain.Services.PersianDateHelper.LocalToUtc(toDate.Date.AddDays(1));
+        var title = $"{BellScheduleOverrideKindFa.ToFa(kind)}: {titleFa}";
+        await UpsertAsync(schoolId, CalendarEventSource.BellOverride, overrideId, title, category,
+            startUtc, endUtc, active, "All", ct);
     }
 
     private async Task UpsertAsync(Guid schoolId, CalendarEventSource source, Guid sourceId,

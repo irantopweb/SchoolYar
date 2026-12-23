@@ -97,12 +97,21 @@ public class TeacherPortalController(
             .OrderBy(s => s.PeriodIndex)
             .Select(s => new TodaySlot { Period = s.PeriodIndex, Subject = s.Subject!.Name, Classroom = s.Classroom!.Name, ClassroomId = s.ClassroomId })
             .ToListAsync();
+        var nowLocalT = PersianDateHelper.UtcToLocal(DateTime.UtcNow).TimeOfDay;
         foreach (var ts in todaySlots)
         {
             var w = BellScheduleResolver.LessonWindow(bellRows, ts.Period);
             ts.StartFa = w is null ? "" : Fmt(w.Value.Start);
             ts.EndFa = w is null ? "" : Fmt(w.Value.End);
+            // OR-06 TASK 04: وضعیت هر زنگ (برگزارشده/در حال برگزاری/پیش رو/لغوشده) از زمان واقعی
+            var st = bellPattern.IsHoliday
+                ? LessonTimeState.Cancelled
+                : BellScheduleTimingRules.LessonState(bellRows, ts.Period, nowLocalT);
+            ts.StatusFa = LessonTimeStateFa.ToFa(st);
+            ts.StatusClass = LessonTimeStateFa.BadgeClass(st);
         }
+        var dayWindow = BellScheduleTimingRules.DayWindow(bellRows);
+        ViewData["DayWindowFa"] = dayWindow is null ? null : $"{Fmt(dayWindow.Value.Start)} تا {Fmt(dayWindow.Value.End)}";
 
         // کلاس‌های نیازمند حضور و غیاب (زنگ‌های امروز بدون رکورد حضور)
         var dateOnly = today.Date;
@@ -870,6 +879,9 @@ public class TeacherPortalController(
         /// <summary>ساعت شروع واقعی زنگ از ساعت‌بندی مدرسه (OR-06 TASK 03)؛ خالی = الگو تعریف نشده.</summary>
         public string StartFa { get; set; } = string.Empty;
         public string EndFa { get; set; } = string.Empty;
+        /// <summary>وضعیت زنگ نسبت به زمان واقعی (OR-06 TASK 04).</summary>
+        public string StatusFa { get; set; } = string.Empty;
+        public string StatusClass { get; set; } = "status-info";
     }
 
     public sealed class AttendanceNeedRow

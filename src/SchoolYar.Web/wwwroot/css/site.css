@@ -311,6 +311,7 @@ a.stat-drill:hover, button.stat-drill:hover { transform: translateY(-2px); }
 .status-pending { background: rgba(183,121,31,0.12); color: var(--sy-warning); }
 .status-danger { background: rgba(192,57,43,0.12); color: var(--sy-danger); }
 .status-info { background: var(--sy-brand-light); color: var(--sy-brand-dark); }
+.status-neutral { background: rgba(100,116,139,0.12); color: #64748B; }
 
 /* صفحه ورود */
 .login-page {

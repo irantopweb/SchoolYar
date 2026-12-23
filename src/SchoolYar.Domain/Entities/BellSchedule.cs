@@ -323,3 +323,61 @@ public sealed record BellDayPattern(List<SchoolBellPeriod> Rows, SchoolBellSched
     public string? OverrideTitleFa => Override?.Title;
 }
 
+
+/// <summary>وضعیت زمانی یک زنگ در روز جاری (OR-06 TASK 04).</summary>
+public enum LessonTimeState
+{
+    /// <summary>هنوز آغاز نشده</summary>
+    Upcoming = 0,
+    /// <summary>در حال برگزاری</summary>
+    Ongoing = 1,
+    /// <summary>پایان یافته</summary>
+    Done = 2,
+    /// <summary>لغوشده / بدون برنامه (مثلاً روز تعطیل)</summary>
+    Cancelled = 3,
+}
+
+/// <summary>برچسب و کلاس وضعیت فارسی زنگ.</summary>
+public static class LessonTimeStateFa
+{
+    public static string ToFa(LessonTimeState s) => s switch
+    {
+        LessonTimeState.Ongoing => "در حال برگزاری",
+        LessonTimeState.Done => "برگزارشده",
+        LessonTimeState.Cancelled => "لغوشده",
+        _ => "پیش رو",
+    };
+
+    public static string BadgeClass(LessonTimeState s) => s switch
+    {
+        LessonTimeState.Ongoing => "status-active",
+        LessonTimeState.Done => "status-neutral",
+        LessonTimeState.Cancelled => "status-danger",
+        _ => "status-info",
+    };
+}
+
+/// <summary>قواعد زمانی زنگ‌ها: وضعیت هر زنگ و بازهٔ روز آموزشی (OR-06 TASK 03/04).</summary>
+public static class BellScheduleTimingRules
+{
+    /// <summary>
+    /// وضعیت یک زنگ نسبت به زمان محلی فعلی؛ اگر زنگی با آن شماره در الگو نباشد
+    /// (مثلاً روز تعطیل) «لغوشده» برگردانده می‌شود.
+    /// </summary>
+    public static LessonTimeState LessonState(IReadOnlyList<SchoolBellPeriod> dayRows, int periodIndex, TimeSpan nowLocal)
+    {
+        var row = dayRows.FirstOrDefault(r => r.Kind == BellPeriodKind.Lesson && r.PeriodIndex == periodIndex);
+        if (row is null) return LessonTimeState.Cancelled;
+        if (nowLocal >= row.EndTime) return LessonTimeState.Done;
+        if (nowLocal >= row.StartTime) return LessonTimeState.Ongoing;
+        return LessonTimeState.Upcoming;
+    }
+
+    /// <summary>بازهٔ روز آموزشی (شروع نخستین ردیف تا پایان آخرین ردیف) یا null اگر الگویی نباشد.</summary>
+    public static (TimeSpan Start, TimeSpan End)? DayWindow(IReadOnlyList<SchoolBellPeriod> dayRows)
+    {
+        if (dayRows.Count == 0) return null;
+        return (dayRows.Min(r => r.StartTime), dayRows.Max(r => r.EndTime));
+    }
+}
+

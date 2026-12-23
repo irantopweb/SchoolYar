@@ -65,6 +65,10 @@ else
         <div class="col-lg-4">
             <div class="card-sy p-3 h-100">
                 <h6 class="mb-3"><i class="bi bi-calendar-day"></i> برنامهٔ امروز (Timeline)</h6>
+                @if (ViewData["DayWindowFa"] is string dwFa)
+                {
+                    <div class="text-muted small mb-2">بازهٔ روز آموزشی: @dwFa</div>
+                }
                 @foreach (var s in todaySlots)
                 {
                     var isCurrent = s.Period == currentPeriod;
@@ -78,6 +82,10 @@ else
                             @(isCurrent ? "— اکنون" : "")
                         </div>
                         <div class="small">@s.Subject — @s.Classroom</div>
+                        @if (!string.IsNullOrEmpty(s.StatusFa))
+                        {
+                            <span class="status-badge @s.StatusClass">@s.StatusFa</span>
+                        }
                     </div>
                 }
                 @if (todaySlots.Count == 0)

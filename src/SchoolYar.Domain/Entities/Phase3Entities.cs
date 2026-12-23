@@ -548,6 +548,8 @@ public enum CalendarEventSource
     AdmissionInterview = 5,
     /// <summary>آزمون ورودی (Phase 7.1.4)</summary>
     AdmissionExam = 6,
+    /// <summary>استثنای ساعت‌بندی (تعطیلی/امتحانات/تغییر موقت) — OR-06 TASK 03</summary>
+    BellOverride = 7,
 }
 
 public enum CalendarEventStatus

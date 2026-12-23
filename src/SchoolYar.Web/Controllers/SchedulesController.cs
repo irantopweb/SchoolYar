@@ -13,7 +13,7 @@ using SchoolYar.Web.ViewModels;
 namespace SchoolYar.Web.Controllers;
 
 [Authorize]
-public class SchedulesController(SchoolYarDbContext db, IAuditService auditService) : Controller
+public class SchedulesController(SchoolYarDbContext db, IAuditService auditService, ICalendarSyncService calendarSync) : Controller
 {
     private Guid? SchoolId =>
         Guid.TryParse(User.FindFirst("school_id")?.Value, out var id) ? id : null;
@@ -327,6 +327,9 @@ public class SchedulesController(SchoolYarDbContext db, IAuditService auditServi
         entity.IsActive = input.IsActive;
 
         await db.SaveChangesAsync();
+        // OR-06 TASK 03: انعکاس استثنا در تقویم مدرسه (ایجاد/به‌روزرسانی همان رویداد؛ بدون تکرار)
+        await calendarSync.SyncBellOverrideAsync(sid.Value, entity.Id, entity.Title, entity.Kind,
+            entity.FromDate, entity.ToDate, entity.IsActive);
         await auditService.LogAsync(nameof(SchoolBellScheduleOverride), entity.Id.ToString(),
             input.Id is null ? AuditAction.Create : AuditAction.Update,
             summaryFa: $"استثنای ساعت‌بندی «{entity.Title}» ({BellScheduleOverrideKindFa.ToFa(entity.Kind)}) از {PersianDateHelper.ToJalaliString(entity.FromDate)} تا {PersianDateHelper.ToJalaliString(entity.ToDate)} ثبت شد.");
@@ -353,6 +356,9 @@ public class SchedulesController(SchoolYarDbContext db, IAuditService auditServi
 
         entity.IsActive = false;
         await db.SaveChangesAsync();
+        // OR-06 TASK 03: لغو رویداد تقویم مرتبط با استثنای غیرفعال‌شده
+        await calendarSync.SyncBellOverrideAsync(sid.Value, entity.Id, entity.Title, entity.Kind,
+            entity.FromDate, entity.ToDate, false);
         await auditService.LogAsync(nameof(SchoolBellScheduleOverride), entity.Id.ToString(), AuditAction.Update,
             summaryFa: $"استثنای ساعت‌بندی «{entity.Title}» غیرفعال شد.");
         TempData["Success"] = "استثنای ساعت‌بندی غیرفعال شد.";
