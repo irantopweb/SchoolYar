@@ -20,7 +20,7 @@ namespace SchoolYar.Web.Controllers;
 // TASK 05: مجوز CalendarView در سطح کلاس، دانش‌آموز و والد را از تقویم محروم می‌کرد.
 // هر چهار اکشن نمایشی (Index/Week/Day/List) پیش‌تر با نقش و مخاطب محدود شده‌اند
 // (CalendarRules.IsVisibleTo + CategoryVisibleForRole) و اکشن‌های مدیریتی CalendarManage اختصاصی دارند.
-public class SchoolCalendarController(SchoolYarDbContext db, IAuditService audit) : Controller
+public class SchoolCalendarController(SchoolYarDbContext db, IAuditService audit, SchoolYar.Web.Services.IBellScheduleService bellSchedule) : Controller
 {
     private static readonly PersianCalendar Cal = new();
     private Guid? SchoolId => Guid.TryParse(User.FindFirst("school_id")?.Value, out var id) ? id : null;
@@ -234,6 +234,18 @@ public class SchoolCalendarController(SchoolYarDbContext db, IAuditService audit
                 }))
             .DistinctBy(x => (x.Id, x.StartUtc)).OrderBy(x => x.StartUtc).ToList();
         ViewData["DayJalali"] = PersianDateHelper.ToJalaliString(day);
+
+        // OR-06.1 TASK 02: برنامهٔ مؤثر روز (ساعت‌بندی/استثناها) از همان IBellScheduleService
+        var engineDay = ((int)day.DayOfWeek + 1) % 7; // شنبه=۰ … جمعه=۶
+        var dayPattern = await bellSchedule.GetDayPatternAsync(SchoolId, null, engineDay, day);
+        ViewData["DayIsHoliday"] = dayPattern.IsHoliday;
+        ViewData["DayOverrideTitle"] = dayPattern.OverrideTitleFa;
+        var bellLines = dayPattern.Rows
+            .OrderBy(r => r.StartTime)
+            .Select(r => $"{r.StartTime.Hours:00}:{r.StartTime.Minutes:00}–{r.EndTime.Hours:00}:{r.EndTime.Minutes:00} — {r.Title} ({BellPeriodKindFa.ToFa(r.Kind)})")
+            .ToList();
+        ViewData["DayBells"] = bellLines;
+        ViewData["DayHasBells"] = bellLines.Count > 0;
         return View(rows);
     }
 
