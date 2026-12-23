@@ -21,8 +21,10 @@ public interface IEducationAccessService
     Task<List<Guid>> TaughtClassroomIdsAsync(Guid staffId);
 
     /// <summary>
-    /// سیاست واحد دسترسی به تکالیف (OR-06.1 TASK 01): مالکیت (سازندهٔ تکلیف) یا تدریس واقعی جفت (درس، کلاس).
-    /// این همان قاعده‌ای است که <see cref="CanManageHomeworkAsync"/> و فهرست‌ها/شمارنده‌ها باید از آن استفاده کنند.
+    /// سیاست واحد دسترسی به تکالیف (OR-06.2 TASK 01): تدریس واقعی جفت (درس، کلاس) در برنامهٔ هفتگی
+    /// یا تفویض صریح مؤثر تصحیح (<see cref="HomeworkGradingDelegation"/>).
+    /// صرف سازنده/<em>مالک</em> بودن تکلیف یا صرف حضور معلم در آن کلاس، مجوز نیست.
+    /// این قاعدهٔ مرجع برای <see cref="CanManageHomeworkAsync"/>، فهرست‌ها و شمارنده‌ها است.
     /// برای مدیر/کادر بدون محدودیت: همهٔ تکالیف حذف‌نشده.
     /// </summary>
     Task<HashSet<Guid>> AccessibleHomeworkIdsAsync(string activeRole, Guid? userId);
@@ -30,8 +32,19 @@ public interface IEducationAccessService
     /// <summary>نقشهٔ کلاس → شناسهٔ دروس تدریس‌شده در آن (برای وابستگی کلاس↔درس و انتخاب درس واقعی).</summary>
     Task<Dictionary<Guid, List<Guid>>> TaughtSubjectsByClassroomAsync(Guid staffId);
 
-    /// <summary>مالکیت تکلیف: معلم فقط تکالیف کلاس/درسِ خود را مدیریت کند؛ مدیر/کادر همهٔ مدرسه را.</summary>
+    /// <summary>
+    /// مجوز مدیریت/تصحیح/انتشار تکلیف (OR-06.2 TASK 01):
+    ///  - مدیر/کادر (نقش غیرمعلم یا معلم بدون پرسنل فعال): بدون محدودیت.
+    ///  - معلم: صرفاً با تدریس واقعی جفت (درس، کلاس) در برنامهٔ هفتگی یا تفویض مؤثر تصحیح همان تکلیف.
+    ///  - مالکیت (سازندهٔ تکلیف) به‌تنهایی مجوز نیست.
+    /// </summary>
     Task<bool> CanManageHomeworkAsync(string activeRole, Guid? userId, Homework hw);
+
+    /// <summary>
+    /// ارائهٔ گفت‌وگو/مستند تفویض: آیا برای این تکلیف، به این معلم، تفویض مؤثری (فعال + بدون انقضا) وجود دارد؟
+    /// دلیل در Audit ثبت می‌شود؛ اعتبارسنجی سمت سرور در هر مسیر عمومی/پستی انجام می‌شود.
+    /// </summary>
+    Task<bool> HasEffectiveGradingDelegationAsync(string activeRole, Guid? userId, Guid homeworkId);
 
     /// <summary>مالکیت آزمون: معلم فقط آزمون‌های کلاس/درسِ خود را مدیریت کند؛ مدیر/کادر همه را.</summary>
     Task<bool> CanManageExamAsync(string activeRole, Guid? userId, Exam exam);
@@ -65,7 +78,7 @@ public class EducationAccessService(SchoolYarDbContext db) : IEducationAccessSer
     {
         var all = await db.Homeworks.IgnoreQueryFilters().AsNoTracking()
             .Where(h => !h.IsDeleted)
-            .Select(h => new { h.Id, h.SubjectId, h.ClassroomIdsCsv, h.CreatedByUserId })
+            .Select(h => new { h.Id, h.SubjectId, h.ClassroomIdsCsv })
             .ToListAsync();
 
         var (isTeacher, staffId) = await GetTeacherScopeAsync(activeRole, userId);
@@ -76,16 +89,16 @@ public class EducationAccessService(SchoolYarDbContext db) : IEducationAccessSer
             .Where(s => s.TeacherStaffId == staffId.Value && !s.IsDeleted)
             .Select(s => new { s.ClassroomId, s.SubjectId }).Distinct().ToListAsync();
 
-        var ids = new HashSet<Guid>();
-        foreach (var h in all)
-        {
-            // مالکیت (سازندهٔ تکلیف) — بدون اختلال برای صاحب تکلیف
-            if (userId is Guid u && h.CreatedByUserId == u) { ids.Add(h.Id); continue; }
-            // یا تدریس واقعی جفت (درس، کلاس) طبق برنامهٔ هفتگی
-            if (slots.Any(sl => sl.SubjectId == h.SubjectId && h.ClassroomIdsCsv.Contains(sl.ClassroomId.ToString())))
-                ids.Add(h.Id);
-        }
-        return ids;
+        // OR-06.2 TASK 01: تفویض‌های فعال/مؤثر برای همین معلم (خود سرویس مؤثربودن را با IsEffective می‌سنجد)
+        var delegations = await db.HomeworkGradingDelegations.IgnoreQueryFilters().AsNoTracking()
+            .Where(x => x.DelegateStaffId == staffId.Value && !x.IsDeleted)
+            .ToListAsync();
+
+        // تصمیم‌گیری خالص و قابل تست در Domain — هم‌راستا با CanManageHomeworkAsync
+        return HomeworkAccessRules.AccessibleHomeworkIds(
+            all.Select(h => (h.Id, h.SubjectId, h.ClassroomIdsCsv)),
+            slots.Select(s => (s.SubjectId, s.ClassroomId)),
+            delegations, staffId.Value, DateTime.UtcNow);
     }
 
     public async Task<Dictionary<Guid, List<Guid>>> TaughtSubjectsByClassroomAsync(Guid staffId)
@@ -99,16 +112,36 @@ public class EducationAccessService(SchoolYarDbContext db) : IEducationAccessSer
 
     public async Task<bool> CanManageHomeworkAsync(string activeRole, Guid? userId, Homework hw)
     {
-        // OR-06.1 TASK 01: سیاست واحد — مالکیت (سازندهٔ تکلیف) یا تدریس جفت (درس، کلاس)
-        if (hw.CreatedByUserId is Guid owner && userId is Guid me && owner == me) return true;
-
         var (isTeacher, staffId) = await GetTeacherScopeAsync(activeRole, userId);
         if (!isTeacher || staffId is null) return true; // مدیر/کادر: بدون محدودیت
-        var classIds = hw.ClassroomIdsCsv.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
-            .Select(s => Guid.TryParse(s, out var g) ? g : Guid.Empty).Where(g => g != Guid.Empty).ToList();
-        return await db.ScheduleSlots.IgnoreQueryFilters().AsNoTracking()
-            .AnyAsync(s => s.TeacherStaffId == staffId.Value && !s.IsDeleted
-                && s.SubjectId == hw.SubjectId && classIds.Contains(s.ClassroomId));
+
+        // OR-06.2 TASK 01: مالکیت (سازندهٔ تکلیف) به‌تنهایی مجوز نیست؛
+        // مجوز عادی فقط با «تدریس واقعی جفت (درس، کلاس)» در برنامهٔ هفتگی است.
+        var classIds = HomeworkAccessRules.SplitIds(hw.ClassroomIdsCsv);
+        var taughtPairs = await db.ScheduleSlots.IgnoreQueryFilters().AsNoTracking()
+            .Where(s => s.TeacherStaffId == staffId.Value && !s.IsDeleted)
+            .Select(s => new { s.SubjectId, s.ClassroomId })
+            .ToListAsync();
+        var delegations = await db.HomeworkGradingDelegations.IgnoreQueryFilters().AsNoTracking()
+            .Where(x => x.HomeworkId == hw.Id && x.DelegateStaffId == staffId.Value && !x.IsDeleted)
+            .ToListAsync();
+
+        // تصمیم نهایی از قواعد خالص (قابل تست) — هم‌راستا با AccessibleHomeworkIds
+        return HomeworkAccessRules.TeacherCanManageHomework(
+            hw.SubjectId, classIds,
+            taughtPairs.Select(p => (p.SubjectId, p.ClassroomId)),
+            delegations, staffId.Value, DateTime.UtcNow);
+    }
+
+    public async Task<bool> HasEffectiveGradingDelegationAsync(string activeRole, Guid? userId, Guid homeworkId)
+    {
+        var (isTeacher, staffId) = await GetTeacherScopeAsync(activeRole, userId);
+        if (!isTeacher || staffId is null) return false;
+        var now = DateTime.UtcNow;
+        return await db.HomeworkGradingDelegations.IgnoreQueryFilters().AsNoTracking()
+            .AnyAsync(x => x.HomeworkId == homeworkId && x.DelegateStaffId == staffId.Value
+                           && !x.IsDeleted && x.IsActive
+                           && (x.ExpiresAtUtc == null || x.ExpiresAtUtc > now));
     }
 
     public async Task<bool> CanManageExamAsync(string activeRole, Guid? userId, Exam exam)

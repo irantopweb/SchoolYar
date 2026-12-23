@@ -90,6 +90,7 @@ public class SchoolYarDbContext(
     public DbSet<Document> Documents => Set<Document>();
     public DbSet<Homework> Homeworks => Set<Homework>();
     public DbSet<HomeworkSubmission> HomeworkSubmissions => Set<HomeworkSubmission>();
+    public DbSet<HomeworkGradingDelegation> HomeworkGradingDelegations => Set<HomeworkGradingDelegation>();
     public DbSet<HomeworkSubmissionLog> HomeworkSubmissionLogs => Set<HomeworkSubmissionLog>();
     public DbSet<LearningContent> LearningContents => Set<LearningContent>();
     public DbSet<VirtualClassServer> VirtualClassServers => Set<VirtualClassServer>();

@@ -280,6 +280,65 @@ public static class HomeworkRules
     };
 }
 
+/// <summary>
+/// OR-06.2 TASK 01: قواعد خالص «مجوز تصحیح/مدیریت تکلیف» — قابل تست، بدون EF/HTTP.
+/// سیاست: (۱) تدریس واقعی جفت (درس، کلاس) در برنامهٔ هفتگی، یا (۲) تفویض صریح و مؤثر تصحیح.
+/// صرف سازنده/<em>مالک</em> بودن تکلیف یا صرف حضور معلم در آن کلاس، مجوز نیست.
+/// </summary>
+public static class HomeworkAccessRules
+{
+    /// <summary>تقسیم CSV به Guid (تکرار و مقادیر تهی حذف).</summary>
+    public static List<Guid> SplitIds(string? csv) =>
+        string.IsNullOrWhiteSpace(csv)
+            ? new List<Guid>()
+            : csv.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+                 .Select(s => Guid.TryParse(s, out var g) ? g : Guid.Empty)
+                 .Where(g => g != Guid.Empty).Distinct().ToList();
+
+    /// <summary>آیا معلم، جفت (درس، کلاس) این تکلیف را تدریس می‌کند؟ (تدریس واقعی طبق برنامهٔ هفتگی)</summary>
+    public static bool IsTaughtByTeacher(
+        Guid subjectId, IReadOnlyCollection<Guid> homeworkClassroomIds,
+        IEnumerable<(Guid SubjectId, Guid ClassroomId)> taughtPairs)
+        => taughtPairs.Any(p => p.SubjectId == subjectId && homeworkClassroomIds.Contains(p.ClassroomId));
+
+    /// <summary>آیا این تفویض در تاریخ اکنون مؤثر است؟ (فعال + بدون حذف + بدون انقضا)</summary>
+    public static bool IsEffective(HomeworkGradingDelegation d, DateTime utcNow)
+        => d.IsActive && !d.IsDeleted && (d.ExpiresAtUtc is null || d.ExpiresAtUtc > utcNow);
+
+    /// <summary>
+    /// تصمیم نهایی مجوز مدیریت/تصحیح تکلیف برای یک معلم:
+    /// تدریس واقعی جفت (درس، کلاس) یا تفویض مؤثر همین تکلیف.
+    /// (مدیر/کادر خارج از این قاعده و بدون محدودیت‌اند؛ این تابع تنها برای نقش معلم است.)
+    /// </summary>
+    public static bool TeacherCanManageHomework(
+        Guid subjectId, IReadOnlyCollection<Guid> homeworkClassroomIds,
+        IEnumerable<(Guid SubjectId, Guid ClassroomId)> taughtPairs,
+        IEnumerable<HomeworkGradingDelegation> delegationsForHomework, Guid teacherStaffId, DateTime utcNow)
+    {
+        if (IsTaughtByTeacher(subjectId, homeworkClassroomIds, taughtPairs)) return true;
+        return delegationsForHomework.Any(d => d.DelegateStaffId == teacherStaffId && IsEffective(d, utcNow));
+    }
+
+    /// <summary>مجموعهٔ شناسهٔ تکالیفی که معلم می‌تواند در فهرست/شمارنده‌ها ببیند (تدریس جفت یا تفویض مؤثر).</summary>
+    public static HashSet<Guid> AccessibleHomeworkIds(
+        IEnumerable<(Guid Id, Guid SubjectId, string ClassroomIdsCsv)> homeworks,
+        IEnumerable<(Guid SubjectId, Guid ClassroomId)> taughtPairs,
+        IEnumerable<HomeworkGradingDelegation> delegations, Guid teacherStaffId, DateTime utcNow)
+    {
+        var pss = taughtPairs as IReadOnlyList<(Guid, Guid)> ?? taughtPairs.ToList();
+        var activeDelegated = delegations.Where(d => d.DelegateStaffId == teacherStaffId && IsEffective(d, utcNow))
+            .Select(d => d.HomeworkId).ToHashSet();
+        var ids = new HashSet<Guid>();
+        foreach (var h in homeworks)
+        {
+            if (activeDelegated.Contains(h.Id)) { ids.Add(h.Id); continue; }
+            var cls = SplitIds(h.ClassroomIdsCsv);
+            if (cls.Count > 0 && pss.Any(p => p.Item1 == h.SubjectId && cls.Contains(p.Item2))) ids.Add(h.Id);
+        }
+        return ids;
+    }
+}
+
 /// <summary>تکلیف تعریف‌شده توسط معلم برای یک درس و یک یا چند کلاس.</summary>
 public class Homework : AuditableEntity, ISchoolScoped
 {
@@ -312,6 +371,34 @@ public class Homework : AuditableEntity, ISchoolScoped
     public Guid? PublishedByUserId { get; set; }
 
     public ICollection<HomeworkSubmission> Submissions { get; set; } = new List<HomeworkSubmission>();
+}
+
+/// <summary>پاسخ/تحویل یک دانش‌آموز برای یک تکلیف (یکتا به‌ازای هر تکلیف×دانش‌آموز).</summary>
+/// <summary>
+/// OR-06.2 TASK 01: تفویض صریح تصحیح یک تکلیف مشخص به معلمی که آن درس/کلاس را تدریس نمی‌کند.
+/// فقط مدیر/کادر دارای مجوز <c>homework.grade.delegate</c> ثبت می‌کند؛ محدود به همان تکلیف،
+/// دارای دلیل و تاریخ انقضای اختیاری، و قابل ابطال (Active=false). هر تغییر در Audit ثبت می‌شود.
+/// صرف سازنده/<em>مالک</em> بودن تکلیف یا صرف حضور معلم در آن کلاس، مجوز تصحیح نیست.
+/// </summary>
+public class HomeworkGradingDelegation : AuditableEntity, ISchoolScoped
+{
+    public Guid SchoolId { get; set; }
+    public Guid HomeworkId { get; set; }
+    public Homework? Homework { get; set; }
+    /// <summary>معلم تفویض‌گیرنده (StaffMember.Id) — فقط او اجازهٔ تصحیح این تکلیف را می‌گیرد.</summary>
+    public Guid DelegateStaffId { get; set; }
+    public StaffMember? DelegateStaff { get; set; }
+    /// <summary>کاربر تفویض‌کننده (مدیر/کادر دارای مجوز).</summary>
+    public Guid DelegatedByUserId { get; set; }
+    /// <summary>دلیل تفویض (اجباری — در Audit و گزارش قابل رؤیت).</summary>
+    public string ReasonFa { get; set; } = string.Empty;
+    /// <summary>مهلت اعتبار اختیاری؛ پس از آن تفویض مؤثر نیست.</summary>
+    public DateTime? ExpiresAtUtc { get; set; }
+    public bool IsActive { get; set; } = true;
+
+    /// <summary>آیا این تفویض در تاریخ جاری معتبر و مؤثر است؟</summary>
+    public bool IsEffectiveAt(DateTime utcNow)
+        => IsActive && !IsDeleted && (ExpiresAtUtc is null || ExpiresAtUtc > utcNow);
 }
 
 /// <summary>پاسخ/تحویل یک دانش‌آموز برای یک تکلیف (یکتا به‌ازای هر تکلیف×دانش‌آموز).</summary>

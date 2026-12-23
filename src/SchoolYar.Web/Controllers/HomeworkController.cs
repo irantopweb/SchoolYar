@@ -494,6 +494,146 @@ public class HomeworkController(
         return RedirectToAction(nameof(Details), new { id });
     }
 
+    // ===================== تفویض صریح تصحیح (OR-06.2 TASK 01) =====================
+
+    /// <summary>ردیف نمایش تفویض تصحیح برای یک تکلیف (فقط برای مدیر/کادر دارای مجوز).</summary>
+    public sealed class DelegationRow
+    {
+        public Guid Id { get; set; }
+        public string TeacherName { get; set; } = string.Empty;
+        public string ReasonFa { get; set; } = string.Empty;
+        public DateTime? ExpiresAtUtc { get; set; }
+        public bool IsActive { get; set; }
+        public bool IsEffective { get; set; }
+        public DateTime CreatedAtUtc { get; set; }
+    }
+
+    /// <summary>
+    /// نمایش و مدیریت تفویض‌های تصحیح یک تکلیف (OR-06.2 TASK 01).
+    /// فقط مدیر/کادرِ دارای مجوز <see cref="Permissions.HomeworkGradeDelegate"/> (Principal/DeputyEducation/SchoolAdmin).
+    /// </summary>
+    [HttpGet]
+    [HasPermission(Permissions.HomeworkGradeDelegate)]
+    public async Task<IActionResult> Delegations(Guid id)
+    {
+        var hw = await db.Homeworks.IgnoreQueryFilters().AsNoTracking()
+            .Include(h => h.Subject)
+            .FirstOrDefaultAsync(h => h.Id == id && h.SchoolId == SchoolId && !h.IsDeleted);
+        if (hw is null) return NotFound();
+        if (!await CanManageHomeworkAsync(hw)) return Forbid();
+
+        var now = DateTime.UtcNow;
+        var delegs = await db.HomeworkGradingDelegations.IgnoreQueryFilters().AsNoTracking()
+            .Where(x => x.HomeworkId == id && x.SchoolId == SchoolId && !x.IsDeleted)
+            .OrderByDescending(x => x.IsActive).ThenByDescending(x => x.CreatedAt)
+            .Select(x => new DelegationRow
+            {
+                Id = x.Id,
+                TeacherName = x.DelegateStaff == null ? "—" : x.DelegateStaff.FirstName + " " + x.DelegateStaff.LastName,
+                ReasonFa = x.ReasonFa,
+                ExpiresAtUtc = x.ExpiresAtUtc,
+                IsActive = x.IsActive,
+                IsEffective = x.IsActive && (x.ExpiresAtUtc == null || x.ExpiresAtUtc > now),
+                CreatedAtUtc = x.CreatedAt,
+            }).ToListAsync();
+
+        var teachers = await db.StaffMembers.IgnoreQueryFilters().AsNoTracking()
+            .Where(s => s.SchoolId == SchoolId && !s.IsDeleted && s.IsActive && s.Position == StaffPosition.Teacher)
+            .OrderBy(s => s.LastName).ThenBy(s => s.FirstName)
+            .Select(s => new { s.Id, Name = s.FirstName + " " + s.LastName }).ToListAsync();
+
+        ViewData["Homework"] = hw;
+        ViewData["Delegations"] = delegs;
+        ViewData["TeacherOptions"] = teachers.Select(t => new Microsoft.AspNetCore.Mvc.Rendering.SelectListItem(t.Name, t.Id.ToString())).ToList();
+        ViewData["Title"] = $"تفویض تصحیح — {hw.Title}";
+        return View();
+    }
+
+    /// <summary>
+    /// ثبت تفویض صریح تصحیح برای یک تکلیف (OR-06.2 TASK 01).
+    /// اعتبارسنجی سمت سرور: معلم باید فعال و از همان مدرسه باشد، دلیل الزامی؛ هر ثبت در Audit می‌آید.
+    /// </summary>
+    [HttpPost]
+    [HasPermission(Permissions.HomeworkGradeDelegate)]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> DelegateGrading(Guid id, Guid delegateStaffId, string? reasonFa)
+    {
+        var hw = await db.Homeworks.IgnoreQueryFilters()
+            .FirstOrDefaultAsync(h => h.Id == id && h.SchoolId == SchoolId && !h.IsDeleted);
+        if (hw is null) return NotFound();
+        if (!await CanManageHomeworkAsync(hw)) return Forbid();
+
+        if (delegateStaffId == Guid.Empty || string.IsNullOrWhiteSpace(reasonFa))
+        {
+            TempData["Error"] = "انتخاب معلم تفویض‌گیرنده و ثبت دلیل الزامی است.";
+            return RedirectToAction(nameof(Delegations), new { id });
+        }
+        var staff = await db.StaffMembers.IgnoreQueryFilters().AsNoTracking()
+            .FirstOrDefaultAsync(s => s.Id == delegateStaffId && s.SchoolId == SchoolId
+                                      && !s.IsDeleted && s.IsActive && s.Position == StaffPosition.Teacher);
+        if (staff is null)
+        {
+            TempData["Error"] = "فقط معلم فعال همان مدرسه می‌تواند تفویض تصحیح دریافت کند.";
+            return RedirectToAction(nameof(Delegations), new { id });
+        }
+
+        // تفویض‌های فعال قبلی برای همین جفت (تکلیف، معلم) غیرفعال می‌شوند (سابقه حفظ؛ Audit برای هر تغییر)
+        var now = DateTime.UtcNow;
+        var previousActive = await db.HomeworkGradingDelegations.IgnoreQueryFilters()
+            .Where(x => x.HomeworkId == id && x.DelegateStaffId == delegateStaffId
+                        && !x.IsDeleted && x.IsActive
+                        && (x.ExpiresAtUtc == null || x.ExpiresAtUtc > now))
+            .ToListAsync();
+        foreach (var p in previousActive) { p.IsActive = false; p.UpdatedAt = now; }
+
+        var deleg = new HomeworkGradingDelegation
+        {
+            SchoolId = SchoolId!.Value,
+            HomeworkId = id,
+            DelegateStaffId = delegateStaffId,
+            DelegatedByUserId = UserId ?? Guid.Empty,
+            ReasonFa = reasonFa.Trim(),
+            IsActive = true,
+            ExpiresAtUtc = null,
+        };
+        db.HomeworkGradingDelegations.Add(deleg);
+        await db.SaveChangesAsync();
+        await audit.LogAsync(nameof(HomeworkGradingDelegation), deleg.Id.ToString(), AuditAction.Create,
+            summaryFa: $"تفویض تصحیح تکلیف «{hw.Title}» به {staff.FirstName} {staff.LastName} — دلیل: {deleg.ReasonFa}.",
+            schoolId: SchoolId);
+        TempData["Success"] = $"تفویض تصحیح برای «{staff.FirstName} {staff.LastName}» ثبت شد (Audit ثبت شد).";
+        return RedirectToAction(nameof(Delegations), new { id });
+    }
+
+    /// <summary>ابطال تفویض تصحیح (Audit + حفظ سابقه؛ رکورد نرم‌غیرفعال).</summary>
+    [HttpPost]
+    [HasPermission(Permissions.HomeworkGradeDelegate)]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> RevokeDelegation(Guid delegationId)
+    {
+        var deleg = await db.HomeworkGradingDelegations.IgnoreQueryFilters()
+            .FirstOrDefaultAsync(x => x.Id == delegationId && x.SchoolId == SchoolId && !x.IsDeleted);
+        if (deleg is null) return NotFound();
+        var hw = await db.Homeworks.IgnoreQueryFilters().FirstOrDefaultAsync(h => h.Id == deleg.HomeworkId && h.SchoolId == SchoolId && !h.IsDeleted);
+        if (hw is null) return NotFound();
+        if (!await CanManageHomeworkAsync(hw)) return Forbid();
+
+        if (deleg.IsActive)
+        {
+            deleg.IsActive = false;
+            deleg.UpdatedAt = DateTime.UtcNow;
+            await db.SaveChangesAsync();
+            await audit.LogAsync(nameof(HomeworkGradingDelegation), deleg.Id.ToString(), AuditAction.StatusChange,
+                summaryFa: $"تفویض تصحیح تکلیف «{hw.Title}» ابطال شد.", schoolId: SchoolId);
+            TempData["Success"] = "تفویض تصحیح ابطال شد.";
+        }
+        else
+        {
+            TempData["Warning"] = "این تفویض از قبل ابطال شده است.";
+        }
+        return RedirectToAction(nameof(Delegations), new { id = deleg.HomeworkId });
+    }
+
     // ===================== کمک‌ها =====================
 
     /// <summary>

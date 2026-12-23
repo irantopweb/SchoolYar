@@ -1,0 +1,117 @@
+@using SchoolYar.Domain.Entities
+@using SchoolYar.Web.Controllers
+@{
+    var hw = ViewData["Homework"] as Homework;
+    var delegations = ViewData["Delegations"] as List<HomeworkController.DelegationRow> ?? new();
+    var teacherOptions = ViewData["TeacherOptions"] as List<Microsoft.AspNetCore.Mvc.Rendering.SelectListItem> ?? new();
+    ViewData["Title"] = ViewData["Title"] ?? "تفویض تصحیح";
+    if (hw is not null) ViewData["PageDescription"] = hw.Title;
+}
+
+<div class="d-flex gap-2 mb-3">
+    <a class="btn btn-sm btn-outline-secondary" href="/Homework/Details/@(hw?.Id)">
+        <i class="bi bi-arrow-right"></i> بازگشت به تکلیف
+    </a>
+</div>
+
+@if (hw is not null)
+{
+    <div class="card-sy p-3 mb-3">
+        <div class="d-flex flex-wrap gap-3 align-items-center">
+            <div><strong>@hw.Title</strong> <span class="text-muted small">— @hw.Subject?.Name</span></div>
+            <span class="badge @HomeworkRules.BadgeClass(hw.Status)">@HomeworkRules.ToFa(hw.Status)</span>
+        </div>
+        <div class="small text-muted mt-2">
+            این صفحه برای «تفویض صریح تصحیح» این تکلیف به معلمی است که آن درس/کلاس را تدریس نمی‌کند.
+            تفویض باید با دلیل ثبت شود، اختیار نام‌برده محدود به همین تکلیف است و هر ثبت/ابطال در Audit می‌آید.
+            صرف سازنده بودن تکلیف یا صرف حضور در آن کلاس، مجوز تصحیح نیست.
+        </div>
+    </div>
+
+    <div class="card-sy p-3 mb-3">
+        <h6 class="mb-2"><i class="bi bi-person-plus"></i> ثبت تفویض جدید</h6>
+        @if (teacherOptions.Count == 0)
+        {
+            <div class="alert alert-warning py-2 small mb-0">هیچ معلم فعالی در این مدرسه ثبت نشده است؛ ابتدا معلم را در ماژول کارکنان اضافه کنید.</div>
+        }
+        else
+        {
+            <form method="post" action="/Homework/DelegateGrading/@hw.Id" class="row g-2 align-items-end">
+                @Html.AntiForgeryToken()
+                <div class="col-md-4">
+                    <label class="form-label small">معلم تفویض‌گیرنده</label>
+                    <select name="delegateStaffId" class="form-select form-select-sm" required asp-items="teacherOptions"></select>
+                </div>
+                <div class="col-md-5">
+                    <label class="form-label small">دلیل تفویض (الزامی)</label>
+                    <input type="text" name="reasonFa" class="form-control form-control-sm" required placeholder="مثلاً جانشینی موقت در ایام غیبت معلم درس" />
+                </div>
+                <div class="col-md-3">
+                    <button type="submit" class="btn btn-sm btn-primary w-100">
+                        <i class="bi bi-check2-circle"></i> ثبت تفویض
+                    </button>
+                </div>
+            </form>
+        }
+    </div>
+
+    <div class="card-sy p-0">
+        <div class="p-3 pb-0"><h6 class="mb-0"><i class="bi bi-list-check"></i> تفویض‌های ثبت‌شده</h6></div>
+        @if (delegations.Count == 0)
+        {
+            <div class="p-3 text-muted small">هنوز تفویضی برای این تکلیف ثبت نشده است.</div>
+        }
+        else
+        {
+            <div class="table-responsive">
+                <table class="table table-sy align-middle mb-0">
+                    <thead>
+                        <tr>
+                            <th>معلم</th>
+                            <th>دلیل</th>
+                            <th>تاریخ ثبت</th>
+                            <th>وضعیت</th>
+                            <th></th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var d in delegations)
+                        {
+                            <tr>
+                                <td>@d.TeacherName</td>
+                                <td class="small">@d.ReasonFa</td>
+                                <td class="small">@SchoolYar.Domain.Services.PersianDateHelper.ToJalaliDateTimeString(d.CreatedAtUtc)</td>
+                                <td>
+                                    @if (d.IsEffective)
+                                    {
+                                        <span class="status-badge status-active">مؤثر</span>
+                                    }
+                                    else if (d.IsActive)
+                                    {
+                                        <span class="status-badge status-warning">منقضی</span>
+                                    }
+                                    else
+                                    {
+                                        <span class="status-badge status-muted">ابطال‌شده</span>
+                                    }
+                                </td>
+                                <td>
+                                    @if (d.IsActive)
+                                    {
+                                        <form method="post" action="/Homework/RevokeDelegation" class="d-inline">
+                                            @Html.AntiForgeryToken()
+                                            <input type="hidden" name="delegationId" value="@d.Id" />
+                                            <button class="btn btn-sm btn-outline-danger">
+                                                <i class="bi bi-x-circle"></i> ابطال
+                                            </button>
+                                        </form>
+                                    }
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        }
+    </div>
+}

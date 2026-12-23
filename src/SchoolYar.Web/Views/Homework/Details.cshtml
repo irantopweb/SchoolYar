@@ -1,10 +1,18 @@
 @model List<SchoolYar.Web.Controllers.HomeworkController.SubmissionRow>
 @using SchoolYar.Domain.Entities
+@using SchoolYar.Domain.Security
+@inject SchoolYar.Infrastructure.Services.IPermissionEvaluator PermEval
 @{
     var hw = ViewData["Homework"] as Homework;
     var attachments = ViewData["Attachments"] as List<SchoolYar.Web.Controllers.HomeworkController.AttachmentRow> ?? [];
     ViewData["Title"] = "تصحیح تکلیف";
     if (hw is not null) ViewData["PageDescription"] = hw.Title;
+    // OR-06.2 TASK 01: لینک تفویض تصحیح فقط برای کاربران دارای مجوز صریح (مدیر/کادر)
+    var userId = User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value;
+    var activeRole = User.FindFirst("active_role")?.Value;
+    var perms = Guid.TryParse(userId, out var pid) ? await PermEval.GetEffectivePermissionsAsync(pid, activeRole) : new HashSet<string>();
+    bool Can(string p) => perms.Contains("*") || perms.Contains(p);
+    var canDelegate = Can(Permissions.HomeworkGradeDelegate);
 }
 
 @if (hw is not null)
@@ -30,6 +38,12 @@
                     <input type="hidden" name="target" value="Closed" />
                     <button class="btn btn-outline-secondary btn-sm">بستن تکلیف</button>
                 </form>
+            }
+            @if (canDelegate)
+            {
+                <a href="/Homework/Delegations/@hw.Id" class="btn btn-outline-primary btn-sm">
+                    <i class="bi bi-person-badge"></i> تفویض تصحیح
+                </a>
             }
             <a href="/Homework" class="btn btn-outline-secondary btn-sm">بازگشت</a>
         </div>

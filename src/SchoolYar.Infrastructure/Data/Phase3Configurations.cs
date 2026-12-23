@@ -105,6 +105,23 @@ public class HomeworkSubmissionConfiguration : IEntityTypeConfiguration<Homework
     }
 }
 
+/// <summary>
+/// OR-06.2 TASK 01: تفویض صریح تصحیح تکلیف. ایندکس فیلترشده فقط برای رکوردهای فعال؛
+/// پیکربندی، بی‌اثر بودن در Authorization را تضمین نمی‌کند — لایهٔ سرویس نیز اعتبار می‌سنجد.
+/// </summary>
+public class HomeworkGradingDelegationConfiguration : IEntityTypeConfiguration<HomeworkGradingDelegation>
+{
+    public void Configure(EntityTypeBuilder<HomeworkGradingDelegation> b)
+    {
+        b.ToTable("HomeworkGradingDelegations");
+        b.Property(x => x.ReasonFa).HasMaxLength(1000).IsRequired();
+        b.HasIndex(x => new { x.SchoolId, x.HomeworkId, x.DelegateStaffId, x.IsActive });
+        b.HasOne(x => x.Homework).WithMany().HasForeignKey(x => x.HomeworkId).OnDelete(DeleteBehavior.Cascade);
+        b.HasOne(x => x.DelegateStaff).WithMany().HasForeignKey(x => x.DelegateStaffId).OnDelete(DeleteBehavior.Restrict);
+        b.Property(x => x.RowVersion).IsRowVersion();
+    }
+}
+
 public class HomeworkSubmissionLogConfiguration : IEntityTypeConfiguration<HomeworkSubmissionLog>
 {
     public void Configure(EntityTypeBuilder<HomeworkSubmissionLog> b)

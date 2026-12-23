@@ -96,6 +96,15 @@ public class ReportCardsController(
         ViewData["FinalSnapshot"] = snapList.FirstOrDefault(s => s.Status == ReportCardSnapshotStatus.Final);
         ViewData["RequiresReason"] = ReportCardSnapshotRules.RequiresReason(snapList);
 
+        // OR-06.2 TASK 02: شرط صدور کارنامهٔ رسمی (هم‌راستا با اعتبارسنجی سمت سرور در FinalizeOfficial):
+        // فقدان نمرهٔ معتبر منتشرشده = مانع؛ دکمهٔ نهایی‌سازی در UI غیرفعال + پیام دلیل فارسی نمایش داده می‌شود.
+        var hasValidScores = evaluationResult.Subjects.Count > 0;
+        ViewData["CanFinalize"] = hasValidScores;
+        ViewData["FinalizeBlockReasonFa"] = hasValidScores
+            ? null
+            : "برای این دانش‌آموز در سال انتخاب‌شده نمرهٔ معتبرِ منتشرشده‌ای وجود ندارد؛ ابتدا نمرات را ثبت و منتشر کنید، سپس کارنامه را نهایی کنید."
+                + (string.IsNullOrWhiteSpace(evaluationResult.ReasonFa) ? "" : $" ({evaluationResult.ReasonFa})");
+
         ViewData["Title"] = $"کارنامه {model.StudentName}";
         return View("Card", model);
     }
@@ -217,33 +226,39 @@ public class ReportCardsController(
         var sid = SchoolId;
         if (sid is null) return NotFound();
 
-        var finalBefore = await snapshots.GetFinalAsync(id, yearId);
+        // OR-06.2 TASK 02: هم‌راستایی با ویو Card و PDF — سال نمایشی کاربر (کوکی) وقتی yearId صریح نیست
+        // (پیش‌تر FinalizeOfficial سال دانش‌آموز را می‌گرفت و با آنچه کاربر در UI می‌دید اختلاف داشت).
+        var effectiveYear = yearId ?? await SchoolYar.Web.Services.AcademicYearContext.ResolveDisplayYearAsync(Request.Cookies, sid.Value, db);
+
+        var finalBefore = await snapshots.GetFinalAsync(id, effectiveYear);
         if (finalBefore is not null && string.IsNullOrWhiteSpace(reasonFa))
         {
             TempData["Error"] = "برای صدور مجدد (اصلاح) کارنامهٔ نهایی، ثبت دلیل الزامی است.";
-            return RedirectToAction(nameof(Card), new { id, yearId });
+            return RedirectToAction(nameof(Card), new { id, yearId = effectiveYear });
         }
 
-        // OR-06.1 TASK 06: کارنامهٔ فاقد نمرهٔ معتبر منتشرشده نباید به‌عنوان کارنامهٔ رسمی نهایی صادر شود
-        var evalCheck = await evaluation.EvaluateAsync(id, sid.Value, yearId);
+        // OR-06.1 TASK 06 / OR-06.2 TASK 02: اعتبارسنجی سمت سرور (نه فقط غیرفعال‌کردن دکمه در UI)
+        // کارنامهٔ فاقد نمرهٔ معتبرِ منتشرشده نباید به‌عنوان کارنامهٔ رسمی نهایی صادر شود.
+        var evalCheck = await evaluation.EvaluateAsync(id, sid.Value, effectiveYear);
         if (evalCheck.Subjects.Count == 0)
         {
-            TempData["Error"] = "برای این دانش‌آموز در سال انتخاب‌شده نمرهٔ معتبرِ منتشرشده‌ای وجود ندارد؛ ابتدا نمرات را ثبت و منتشر کنید، سپس کارنامه را نهایی کنید.";
-            return RedirectToAction(nameof(Card), new { id, yearId });
+            TempData["Error"] = "برای این دانش‌آموز در سال انتخاب‌شده نمرهٔ معتبرِ منتشرشده‌ای وجود ندارد؛ ابتدا نمرات را ثبت و منتشر کنید، سپس کارنامه را نهایی کنید."
+                + (string.IsNullOrWhiteSpace(evalCheck.ReasonFa) ? "" : $" ({evalCheck.ReasonFa})");
+            return RedirectToAction(nameof(Card), new { id, yearId = effectiveYear });
         }
 
         try
         {
             var issuedBy = User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value ?? "";
             var issuedByName = User.FindFirst("full_name")?.Value ?? User.Identity?.Name ?? "";
-            var snap = await snapshots.FinalizeAsync(sid.Value, id, yearId, reasonFa, issuedBy, issuedByName);
+            var snap = await snapshots.FinalizeAsync(sid.Value, id, effectiveYear, reasonFa, issuedBy, issuedByName);
             TempData["Success"] = $"کارنامهٔ رسمی (نسخهٔ {snap.Version}) صادر و ثبت شد.";
         }
         catch (InvalidOperationException ex)
         {
             TempData["Error"] = ex.Message;
         }
-        return RedirectToAction(nameof(Card), new { id, yearId });
+        return RedirectToAction(nameof(Card), new { id, yearId = effectiveYear });
     }
 
     /// <summary>نمایش یک نسخهٔ نهایی‌شدهٔ کارنامه (قابل چاپ) + فهرست نسخه‌ها.</summary>

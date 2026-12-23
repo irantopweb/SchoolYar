@@ -91,6 +91,13 @@ public static class Permissions
     public const string DocumentManage = "document.manage";
     /// <summary>تعریف/تصحیح تکالیف و انتشار نتایج</summary>
     public const string HomeworkManage = "homework.manage";
+    /// <summary>
+    /// OR-06.2 TASK 01: مجوز مستقل «تفویض تصحیح تکلیف» — مدیر/کادر می‌تواند برای یک تکلیف مشخص،
+    /// معلمی را که آن درس/کلاس را تدریس نمی‌کند ولی مجاز به تصحیح است، به‌صورت صریح و محدود
+    /// (با تاریخ انقضا و دلیل + Audit) تفویض کند. این مجوز فقط ثبت تفویض را کنترل می‌کند؛
+    /// معلمِ تفویض‌گرفته اجازهٔ تصحیح همان تکلیف را دارد و همین در Audit ثبت می‌شود.
+    /// </summary>
+    public const string HomeworkGradeDelegate = "homework.grade.delegate";
     /// <summary>انتشار و مدیریت محتوای آموزشی</summary>
     public const string ContentManage = "content.manage";
     /// <summary>مدیریت جلسات کلاس مجازی (معلم: جلسات خود؛ مدیر: همه)</summary>
@@ -118,7 +125,7 @@ public static class Permissions
             StaffView, StaffManage,
             AttendanceView, AttendanceManage, GradingView, GradingManage,
             FinanceView, FinanceManage, ExpenseApprove,
-            DocumentView, DocumentManage, HomeworkManage, ContentManage,
+            DocumentView, DocumentManage, HomeworkManage, HomeworkGradeDelegate, ContentManage,
             VirtualClassManage, VirtualClassServerManage, CalendarView, CalendarManage, ReportPrint,
             AdmissionAssessmentView, AdmissionAssessmentPolicyManage, AdmissionInterviewSchedule, AdmissionInterviewConduct,
             AdmissionExamManage, AdmissionExamScoreEntry, AdmissionExamResultApprove, AdmissionExamResultCorrect, AdmissionDecisionMake, AdmissionDecisionWaive,
@@ -134,7 +141,7 @@ public static class Permissions
             StaffView,
             AttendanceView, AttendanceManage, GradingView, GradingManage,
             FinanceView, FinanceManage, ExpenseApprove,
-            DocumentView, DocumentManage, HomeworkManage, ContentManage,
+            DocumentView, DocumentManage, HomeworkManage, HomeworkGradeDelegate, ContentManage,
             VirtualClassManage, CalendarView, CalendarManage, ReportPrint,
             AdmissionAssessmentView, AdmissionInterviewConduct, AdmissionDecisionMake, AdmissionDecisionWaive,
         ],
@@ -146,7 +153,7 @@ public static class Permissions
             ClassroomView, ClassroomManage,
             AdmissionView, AdmissionCreate, AdmissionProcess,
             AttendanceView, AttendanceManage, GradingView, GradingManage,
-            DocumentView, DocumentManage, HomeworkManage, ContentManage,
+            DocumentView, DocumentManage, HomeworkManage, HomeworkGradeDelegate, ContentManage,
             VirtualClassManage, CalendarView, CalendarManage, ReportPrint,
             AdmissionAssessmentView, AdmissionAssessmentPolicyManage, AdmissionInterviewSchedule, AdmissionInterviewConduct,
             AdmissionExamManage, AdmissionExamScoreEntry, AdmissionExamResultApprove, AdmissionDecisionMake,

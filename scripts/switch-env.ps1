@@ -42,9 +42,6 @@ if (($dbCheck | Select-Object -Last 1).Trim() -ne '1') {
 Write-Host ("Target database verified: " + $dbName + "  (port " + $port + ")")
 
 # 3) Start with a session-scoped connection string override (NO permanent config change)
-$env:ASPNETCORE_ENVIRONMENT = 'Development'
-$env:ConnectionStrings__SchoolYarDb = "Server=.;Database=$dbName;Trusted_Connection=True;TrustServerCertificate=True;MultipleActiveResultSets=true"
-
 if ($TargetEnv -eq 'Test') {
     Write-Host 'TEST ENVIRONMENT: the UI shows a warning badge and runs on SchoolYar_Test. Do NOT enter operational data.'
 } else {
@@ -53,12 +50,46 @@ if ($TargetEnv -eq 'Test') {
 Write-Host 'Demo logins (4 roles): schooladmin / teacher1 / student01 / parent24  ->  Demo@12345   (admin: Platform@1234)'
 Write-Host ('Starting SchoolYar on http://localhost:' + $port + ' ...')
 
-Start-Process -FilePath 'dotnet' -ArgumentList 'run', '--project', $project, '--urls', "http://localhost:$port" -WindowStyle Hidden
+# OR-06.2 TASK 05: پایداری Instance در طول نشست‌های عامل
+# مشکل قبلی: Start-Process -WindowStyle Hidden از طریق «Job Object» نشست والد اجرا می‌شد و
+# با پایان نشست، هم dotnet و هم فرزند SchoolYar.Web.exe کشته می‌شدند (پورت 5099 → Connection Refused).
+# راه‌حل: اجرای مستقل از Job Object با WMI (Win32_Process.Create) + انتقال صریح env varها
+# به فرمان (چون env نشست والد به فرزندِ WMI ارث نمی‌رسد).
+# نکتهٔ امنیتی: Connection String به‌عنوان env موقت در همان فرمان Inherit می‌شود؛
+# هیچ فایل پیکربندی دائمی تغییر نمی‌کند (appsettings دست‌نخورده).
+$conn = "Server=.;Database=$dbName;Trusted_Connection=True;TrustServerCertificate=True;MultipleActiveResultSets=true"
+$dotnetExe = (Get-Command dotnet -ErrorAction Stop).Source
+# فایل لانچر موقت: env را صریحاً در همان پروسه ست می‌کند (مقاوم به نقل‌قول‌های cmd)
+# و WMI آن را مستقل از Session/Job Object اجرا می‌کند.
+$launcher = Join-Path $env:TEMP ("schoolyar-start-" + $TargetEnv.ToLower() + ".cmd")
+$content = "@echo off`r`n" +
+           "chcp 65001 >nul`r`n" +
+           "set `"ASPNETCORE_ENVIRONMENT=Development`"`r`n" +
+           "set `"ConnectionStrings__SchoolYarDb=$conn`"`r`n" +
+           "cd /d `"$repoRoot`"`r`n" +
+           "`"$dotnetExe`" run --project `"$project`" --urls http://localhost:$port`r`n"
+# نوشتن با UTF-8 بدون BOM (cmd با chcp 65001 مسیرهای ACII را خوب می‌بیند)
+[System.IO.File]::WriteAllText($launcher, $content, (New-Object System.Text.UTF8Encoding($false)))
+
+# روش WMI شیء Win32_Process.Create — مستقل از Job Object نشست.
+$started = $false
+try {
+    $cmdLine = 'cmd.exe /c "' + $launcher + '"'
+    $r = Invoke-CimMethod -ClassName Win32_Process -MethodName Create -Arguments @{ CommandLine = $cmdLine }
+    if ($r -and ($r.ReturnValue -eq 0)) { $started = $true }
+} catch { }
+if (-not $started) {
+    # fallback: روش ساده؛ در برخی محیط‌ها ممکن است با بستن نشست پایان یابد
+    $env:ASPNETCORE_ENVIRONMENT = 'Development'
+    $env:ConnectionStrings__SchoolYarDb = $conn
+    Start-Process -FilePath 'dotnet' -ArgumentList 'run', '--project', $project, '--urls', "http://localhost:$port" -WindowStyle Hidden
+    Write-Host 'NOTE: WMI start unavailable — used fallback Start-Process (may end with the session).'
+}
 
 # 4) Wait for health and report
 $url = "http://localhost:$port/healthz"
 $ok = $false
-for ($i = 0; $i -lt 20; $i++) {
+for ($i = 0; $i -lt 25; $i++) {
     Start-Sleep -Seconds 2
     try {
         $r = Invoke-WebRequest -Uri $url -UseBasicParsing -TimeoutSec 3
@@ -66,4 +97,4 @@ for ($i = 0; $i -lt 20; $i++) {
     } catch { }
 }
 if ($ok) { Write-Host ("SUCCESS: SchoolYar is up on " + $url + " using " + $dbName + ".") }
-else { Write-Host 'WARNING: health check did not confirm within 40s. Check the dotnet window / logs.' }
+else { Write-Host 'WARNING: health check did not confirm within 50s. Check the dotnet window / logs.' }

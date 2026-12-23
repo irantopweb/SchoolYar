@@ -2620,6 +2620,72 @@ namespace SchoolYar.Infrastructure.Migrations
                     b.ToTable("Homeworks", (string)null);
                 });
 
+            modelBuilder.Entity("SchoolYar.Domain.Entities.HomeworkGradingDelegation", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<Guid?>("CreatedBy")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("DelegateStaffId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("DelegatedByUserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTime?>("DeletedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<Guid?>("DeletedBy")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTime?>("ExpiresAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<Guid>("HomeworkId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("bit");
+
+                    b.Property<bool>("IsDeleted")
+                        .HasColumnType("bit");
+
+                    b.Property<string>("ReasonFa")
+                        .IsRequired()
+                        .HasMaxLength(1000)
+                        .HasColumnType("nvarchar(1000)");
+
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
+
+                    b.Property<Guid>("SchoolId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<Guid?>("UpdatedBy")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("DelegateStaffId");
+
+                    b.HasIndex("HomeworkId");
+
+                    b.HasIndex("SchoolId", "HomeworkId", "DelegateStaffId", "IsActive");
+
+                    b.ToTable("HomeworkGradingDelegations", (string)null);
+                });
+
             modelBuilder.Entity("SchoolYar.Domain.Entities.HomeworkSubmission", b =>
                 {
                     b.Property<Guid>("Id")
@@ -6306,6 +6372,25 @@ namespace SchoolYar.Infrastructure.Migrations
                         .IsRequired();
 
                     b.Navigation("Subject");
+                });
+
+            modelBuilder.Entity("SchoolYar.Domain.Entities.HomeworkGradingDelegation", b =>
+                {
+                    b.HasOne("SchoolYar.Domain.Entities.StaffMember", "DelegateStaff")
+                        .WithMany()
+                        .HasForeignKey("DelegateStaffId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("SchoolYar.Domain.Entities.Homework", "Homework")
+                        .WithMany()
+                        .HasForeignKey("HomeworkId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("DelegateStaff");
+
+                    b.Navigation("Homework");
                 });
 
             modelBuilder.Entity("SchoolYar.Domain.Entities.HomeworkSubmission", b =>
