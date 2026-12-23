@@ -76,6 +76,8 @@ builder.Services.AddScoped<SchoolYar.Web.Services.IEnrollmentIntegrityService, S
 builder.Services.AddScoped<SchoolYar.Web.Services.IAdmissionAssessmentService, SchoolYar.Web.Services.AdmissionAssessmentService>();
 // OR-06 TASK 03/04: منبع یگانهٔ ساعت‌بندی مدرسه (زنگ‌ها) برای داشبورد، پرتال‌ها و میز کار معلم
 builder.Services.AddScoped<SchoolYar.Web.Services.IBellScheduleService, SchoolYar.Web.Services.BellScheduleService>();
+// OR-06 TASK 07: نهایی‌سازی کارنامهٔ رسمی + نسخه‌بندی اسنپ‌شات
+builder.Services.AddScoped<SchoolYar.Web.Services.IReportCardSnapshotService, SchoolYar.Web.Services.ReportCardSnapshotService>();
 
 var app = builder.Build();
 

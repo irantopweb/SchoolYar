@@ -145,3 +145,71 @@
         </div>
     </div>
 </div>
+
+@{
+    var snapshotList = ViewData["Snapshots"] as List<SchoolYar.Domain.Entities.ReportCardSnapshot> ?? new();
+    var finalSnap = ViewData["FinalSnapshot"] as SchoolYar.Domain.Entities.ReportCardSnapshot;
+    var requiresReason = ViewData["RequiresReason"] as bool? ?? false;
+}
+
+<div class="card-sy p-3 mt-3 no-print">
+    <h6 class="mb-2"><i class="bi bi-patch-check"></i> کارنامهٔ رسمی (نسخهٔ نهایی‌شده)</h6>
+
+    @if (finalSnap is not null)
+    {
+        <div class="d-flex flex-wrap gap-2 align-items-center mb-2">
+            <span class="badge bg-success">نهایی — نسخهٔ @finalSnap.Version</span>
+            <span class="small text-muted">تاریخ صدور: @SchoolYar.Domain.Services.PersianDateHelper.ToJalaliDateTimeString(finalSnap.IssuedAtUtc)</span>
+            <span class="small text-muted">صادرکننده: @finalSnap.IssuedByNameFa</span>
+            <a class="btn btn-sm btn-outline-primary" href="/ReportCards/Snapshot/@finalSnap.Id">مشاهدهٔ نسخهٔ نهایی</a>
+            <a class="btn btn-sm btn-outline-success" href="/ReportCards/SnapshotPdf/@finalSnap.Id">PDF نسخهٔ نهایی</a>
+        </div>
+    }
+    else
+    {
+        <div class="small text-muted mb-2">
+            هنوز کارنامهٔ رسمی نهایی صادر نشده است. با نهایی‌سازی، نمرات، ضرایب و سیاست محاسبه به‌صورت نسخهٔ تاریخی ثبت می‌شود
+            و تغییر ضریب یا سیاست جاری بر آن اثر ندارد.
+        </div>
+    }
+
+    <form method="post" action="/ReportCards/FinalizeOfficial/@Model.StudentId" class="row g-2 align-items-end">
+        @Html.AntiForgeryToken()
+        <input type="hidden" name="yearId" value="@Model.YearId" />
+        <div class="col-md-6">
+            <label class="form-label small">@(requiresReason ? "دلیل اصلاح / صدور مجدد (الزامی)" : "دلیل صدور کارنامه (اختیاری)")</label>
+            <input type="text" name="reasonFa" class="form-control form-control-sm" @(requiresReason ? "required" : "") placeholder="مثلاً اصلاح نمرهٔ درس یا تصمیم شورا" />
+        </div>
+        <div class="col-md-4">
+            <button type="submit" class="btn btn-sm btn-primary">
+                <i class="bi bi-patch-check"></i> @(requiresReason ? "صدور مجدد (نسخهٔ جدید)" : "نهایی‌سازی کارنامه")
+            </button>
+        </div>
+    </form>
+
+    @if (snapshotList.Count > 0)
+    {
+        <hr />
+        <div class="small fw-bold mb-1">تاریخچهٔ نسخه‌های نهایی</div>
+        <div class="table-responsive">
+            <table class="table table-sm align-middle">
+                <thead>
+                    <tr><th>نسخه</th><th>وضعیت</th><th>تاریخ صدور</th><th>صادرکننده</th><th>دلیل</th><th></th></tr>
+                </thead>
+                <tbody>
+                    @foreach (var s in snapshotList)
+                    {
+                        <tr>
+                            <td>@s.Version</td>
+                            <td>@SchoolYar.Domain.Entities.ReportCardSnapshotRules.StatusFa(s.Status)</td>
+                            <td>@SchoolYar.Domain.Services.PersianDateHelper.ToJalaliDateTimeString(s.IssuedAtUtc)</td>
+                            <td>@s.IssuedByNameFa</td>
+                            <td class="small">@s.CorrectionReasonFa</td>
+                            <td><a class="btn btn-sm btn-outline-primary" href="/ReportCards/Snapshot/@s.Id">مشاهده</a></td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+</div>

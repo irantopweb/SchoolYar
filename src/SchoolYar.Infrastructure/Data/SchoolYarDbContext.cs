@@ -59,6 +59,8 @@ public class SchoolYarDbContext(
     public DbSet<TuitionTariff> TuitionTariffs => Set<TuitionTariff>();
     public DbSet<Exam> Exams => Set<Exam>();
     public DbSet<Score> Scores => Set<Score>();
+    // OR-06 TASK 07: اسنپ‌شات کارنامهٔ رسمی نهایی‌شده (نسخه‌بندی + تاریخچه)
+    public DbSet<ReportCardSnapshot> ReportCardSnapshots => Set<ReportCardSnapshot>();
 
     // فاز ۳: برنامه هفتگی و دروس
     public DbSet<Subject> Subjects => Set<Subject>();

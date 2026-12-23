@@ -45,3 +45,13 @@ public class ReportCardViewModel
     /// <summary>توضیح شفاف دربارهٔ فقدان نمره یا بستر سال تحصیلی.</summary>
     public string? ReasonFa { get; set; }
 }
+
+/// <summary>نمایش یک نسخهٔ نهایی‌شدهٔ کارنامه (OR-06 TASK 07).</summary>
+public class ReportCardSnapshotViewModel
+{
+    public ReportCardSnapshot Snapshot { get; set; } = null!;
+    public List<ReportCardSnapshotRow> Rows { get; set; } = [];
+    public string SchoolName { get; set; } = string.Empty;
+    public string? PrincipalName { get; set; }
+    public List<ReportCardSnapshot> Versions { get; set; } = [];
+}

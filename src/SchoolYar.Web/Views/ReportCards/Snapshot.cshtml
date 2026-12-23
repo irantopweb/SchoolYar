@@ -1,0 +1,119 @@
+@model SchoolYar.Web.ViewModels.ReportCardSnapshotViewModel
+@{
+    var s = Model.Snapshot;
+}
+
+<div class="d-flex flex-wrap gap-2 mb-3 no-print">
+    <a class="btn btn-sm btn-outline-secondary" href="/ReportCards/Card/@s.StudentId?yearId=@s.AcademicYearId">
+        <i class="bi bi-arrow-right"></i> بازگشت به کارنامه
+    </a>
+    <button type="button" class="btn btn-sm btn-primary" onclick="window.print()">
+        <i class="bi bi-printer"></i> چاپ
+    </button>
+    <a class="btn btn-sm btn-outline-success" href="/ReportCards/SnapshotPdf/@s.Id">
+        <i class="bi bi-file-earmark-pdf"></i> دانلود PDF
+    </a>
+    <span class="badge bg-success align-self-center">
+        نسخهٔ @s.Version — @SchoolYar.Domain.Entities.ReportCardSnapshotRules.StatusFa(s.Status)
+    </span>
+</div>
+
+<div class="card-sy rc-card">
+    <div class="rc-header">
+        <div class="rc-school">
+            <h4>@Model.SchoolName</h4>
+            <div class="text-muted small">سال تحصیلی @s.AcademicYearTitle</div>
+        </div>
+        <div class="rc-title">
+            <h5><i class="bi bi-patch-check"></i> کارنامهٔ رسمی — نسخهٔ @s.Version</h5>
+        </div>
+    </div>
+
+    <div class="rc-student">
+        <div class="row g-2">
+            <div class="col-6 col-md-3"><span class="rc-label">نام و نام خانوادگی</span><span>@s.StudentName</span></div>
+            <div class="col-6 col-md-3"><span class="rc-label">شماره پرونده</span><span>@s.FileNumber</span></div>
+            <div class="col-6 col-md-3"><span class="rc-label">کلاس</span><span>@(s.ClassName ?? "—")</span></div>
+            <div class="col-6 col-md-3"><span class="rc-label">تاریخ صدور</span><span>@SchoolYar.Domain.Services.PersianDateHelper.ToJalaliDateTimeString(s.IssuedAtUtc)</span></div>
+        </div>
+    </div>
+
+    <div class="table-responsive">
+        <table class="table table-sy align-middle">
+            <thead>
+                <tr>
+                    <th>درس</th>
+                    <th>معدل درس (از ۲۰)</th>
+                    <th>ضریب</th>
+                    <th>تعداد ارزشیابی</th>
+                    <th>توصیف</th>
+                    <th>وضعیت</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var r in Model.Rows)
+                {
+                    <tr>
+                        <td>@r.Subject</td>
+                        <td>@r.Average.ToString("0.##")</td>
+                        <td>@r.Coefficient.ToString("0.#")</td>
+                        <td>@r.ExamCount</td>
+                        <td>@r.Description</td>
+                        <td>@(r.Passed ? "قبول" : "مشروط")</td>
+                    </tr>
+                }
+                @if (Model.Rows.Count == 0)
+                {
+                    <tr><td colspan="6" class="text-center text-muted">نمرهٔ معتبری در این نسخه ثبت نشده است.</td></tr>
+                }
+            </tbody>
+        </table>
+    </div>
+
+    <div class="row g-2">
+        <div class="col-md-4">
+            <span class="rc-label">معدل کل (ساده)</span>
+            <span>@(s.Gpa.HasValue ? s.Gpa.Value.ToString("0.##") + " از ۲۰" : "محاسبه نشده")</span>
+        </div>
+        <div class="col-md-4">
+            <span class="rc-label">معدل وزنی</span>
+            <span>@(s.WeightedGpa.HasValue ? s.WeightedGpa.Value.ToString("0.##") + " از ۲۰" : "محاسبه نشده")</span>
+        </div>
+        <div class="col-md-4">
+            <span class="rc-label">رتبه</span>
+            <span>@(s.Rank.HasValue ? s.Rank.Value + " از " + s.ClassSize : "محاسبه نشده")</span>
+        </div>
+    </div>
+
+    <div class="small text-muted mt-2">@s.PolicyNoteFa</div>
+    @if (!string.IsNullOrWhiteSpace(s.CorrectionReasonFa))
+    {
+        <div class="small mt-1"><b>دلیل اصلاح:</b> @s.CorrectionReasonFa</div>
+    }
+    <div class="rc-sign mt-3">
+        <span class="rc-label">صادرکننده:</span> @s.IssuedByNameFa
+    </div>
+</div>
+
+@if (Model.Versions.Count > 1)
+{
+    <div class="card-sy p-3 mt-3 no-print">
+        <h6 class="mb-2">تاریخچهٔ نسخه‌ها</h6>
+        <div class="table-responsive">
+            <table class="table table-sm align-middle">
+                <thead><tr><th>نسخه</th><th>وضعیت</th><th>تاریخ صدور</th><th>دلیل</th></tr></thead>
+                <tbody>
+                    @foreach (var v in Model.Versions)
+                    {
+                        <tr>
+                            <td><a href="/ReportCards/Snapshot/@v.Id">@v.Version</a></td>
+                            <td>@SchoolYar.Domain.Entities.ReportCardSnapshotRules.StatusFa(v.Status)</td>
+                            <td>@SchoolYar.Domain.Services.PersianDateHelper.ToJalaliDateTimeString(v.IssuedAtUtc)</td>
+                            <td class="small">@v.CorrectionReasonFa</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    </div>
+}

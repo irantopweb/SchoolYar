@@ -17,7 +17,8 @@ public class ReportCardsController(
     SchoolYarDbContext db,
     SchoolYar.Infrastructure.Services.IAcademicEvaluationService evaluation,
     SchoolYar.Infrastructure.Services.IFileStorage fileStorage,
-    SchoolYar.Infrastructure.Services.IPdfReportService pdfReportService) : Controller
+    SchoolYar.Infrastructure.Services.IPdfReportService pdfReportService,
+    SchoolYar.Web.Services.IReportCardSnapshotService snapshots) : Controller
 {
     private Guid? SchoolId =>
         Guid.TryParse(User.FindFirst("school_id")?.Value, out var id) ? id : null;
@@ -88,6 +89,12 @@ public class ReportCardsController(
             OverallPassed = evaluationResult.Gpa is double g && ReportCardRules.IsOverallPassed(g),
             ReasonFa = evaluationResult.ReasonFa,
         };
+
+        // OR-06 TASK 07: نسخه‌های نهایی‌شده و نسخهٔ معتبر فعلی
+        var snapList = await snapshots.ListAsync(student.Id, evaluationResult.YearId);
+        ViewData["Snapshots"] = snapList;
+        ViewData["FinalSnapshot"] = snapList.FirstOrDefault(s => s.Status == ReportCardSnapshotStatus.Final);
+        ViewData["RequiresReason"] = ReportCardSnapshotRules.RequiresReason(snapList);
 
         ViewData["Title"] = $"کارنامه {model.StudentName}";
         return View("Card", model);
@@ -199,6 +206,132 @@ public class ReportCardsController(
             PhotoBytes: null);
 
         return File(pdfReportService.Generate(input), "application/pdf", $"report-card-{student.FileNumber}.pdf");
+    }
+
+    // ---------- OR-06 TASK 07: نهایی‌سازی کارنامهٔ رسمی ----------
+    [HttpPost]
+    [HasPermission(Permissions.GradingManage)]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> FinalizeOfficial(Guid id, Guid? yearId, string? reasonFa)
+    {
+        var sid = SchoolId;
+        if (sid is null) return NotFound();
+
+        var finalBefore = await snapshots.GetFinalAsync(id, yearId);
+        if (finalBefore is not null && string.IsNullOrWhiteSpace(reasonFa))
+        {
+            TempData["Error"] = "برای صدور مجدد (اصلاح) کارنامهٔ نهایی، ثبت دلیل الزامی است.";
+            return RedirectToAction(nameof(Card), new { id, yearId });
+        }
+
+        try
+        {
+            var issuedBy = User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value ?? "";
+            var issuedByName = User.FindFirst("full_name")?.Value ?? User.Identity?.Name ?? "";
+            var snap = await snapshots.FinalizeAsync(sid.Value, id, yearId, reasonFa, issuedBy, issuedByName);
+            TempData["Success"] = $"کارنامهٔ رسمی (نسخهٔ {snap.Version}) صادر و ثبت شد.";
+        }
+        catch (InvalidOperationException ex)
+        {
+            TempData["Error"] = ex.Message;
+        }
+        return RedirectToAction(nameof(Card), new { id, yearId });
+    }
+
+    /// <summary>نمایش یک نسخهٔ نهایی‌شدهٔ کارنامه (قابل چاپ) + فهرست نسخه‌ها.</summary>
+    [HttpGet]
+    [HasPermission(Permissions.GradingView)]
+    public async Task<IActionResult> Snapshot(Guid id)
+    {
+        var sid = SchoolId;
+        if (sid is null) return NotFound();
+
+        var snap = await snapshots.GetAsync(id);
+        if (snap is null || snap.SchoolId != sid.Value) return NotFound();
+
+        var school = await db.Schools.IgnoreQueryFilters().AsNoTracking()
+            .FirstOrDefaultAsync(s => s.SchoolId == sid.Value);
+        var versions = await snapshots.ListAsync(snap.StudentId, snap.AcademicYearId);
+
+        var vm = new ReportCardSnapshotViewModel
+        {
+            Snapshot = snap,
+            Rows = snapshots.ReadRows(snap),
+            SchoolName = school?.DisplayName ?? school?.Name ?? "مدرسه",
+            PrincipalName = school?.PrincipalName,
+            Versions = versions,
+        };
+        ViewData["Title"] = $"کارنامهٔ نهایی — {snap.StudentName}";
+        return View(vm);
+    }
+
+    /// <summary>PDF کارنامهٔ نهایی‌شده از دادهٔ اسنپ‌شات (مستقل از ضریب و سیاست جاری).</summary>
+    [HttpGet]
+    [HasPermission(Permissions.GradingView)]
+    public async Task<IActionResult> SnapshotPdf(Guid id)
+    {
+        var sid = SchoolId;
+        if (sid is null) return NotFound();
+
+        var snap = await snapshots.GetAsync(id);
+        if (snap is null || snap.SchoolId != sid.Value) return NotFound();
+
+        var school = await db.Schools.IgnoreQueryFilters().AsNoTracking()
+            .FirstOrDefaultAsync(s => s.SchoolId == sid.Value);
+        byte[]? logo = null;
+        if (!string.IsNullOrWhiteSpace(school?.LogoPath))
+        {
+            try { var ls = await fileStorage.OpenReadAsync(school!.LogoPath); if (ls is not null) { using (ls) { var ms = new MemoryStream(); await ls.CopyToAsync(ms); logo = ms.ToArray(); } } } catch { }
+        }
+        var header = new ReportSchoolHeader(school?.DisplayName ?? school?.Name ?? "مدرسه", school?.SchoolCode, school?.Address, school?.Phone, school?.Email, school?.Website, logo);
+
+        var rows = snapshots.ReadRows(snap);
+        var tableRows = rows.Select(r => new[]
+        {
+            r.Subject,
+            r.Average.ToString("0.##"),
+            r.Coefficient.ToString("0.#"),
+            r.ExamCount.ToString(),
+            r.Description,
+            r.Passed ? "قبول" : "مشروط",
+        }).ToList();
+
+        var resultLines = new List<string>
+        {
+            snap.Gpa is decimal g ? $"معدل کل (ساده): {g:0.##} از ۲۰" : "معدل کل: محاسبه نشده (فقدان نمرهٔ معتبر).",
+            snap.WeightedGpa is decimal wg ? $"معدل وزنی (بر اساس ضریب درس‌ها): {wg:0.##} از ۲۰" : "معدل وزنی: محاسبه نشده.",
+            snap.Rank is int rk ? $"رتبه در کلاس: {rk} از {snap.ClassSize}" : "رتبه: محاسبه نشده (فقدان نمرهٔ معتبر).",
+        };
+
+        var input = new PersianReportInput(
+            School: header,
+            TitleFa: "کارنامهٔ تحصیلی — نسخهٔ نهایی",
+            SubtitleFa: $"{snap.StudentName} — پروندهٔ {snap.FileNumber} — نسخهٔ {snap.Version}",
+            Style: new ReportDocumentStyle(DocumentNumber: $"RC-{snap.FileNumber}-V{snap.Version}", IssuedAtUtc: snap.IssuedAtUtc),
+            Sections:
+            [
+                new ReportSection("مشخصات دانش‌آموز",
+                [
+                    $"نام و نام خانوادگی: {snap.StudentName}",
+                    $"شمارهٔ پرونده: {snap.FileNumber}",
+                    $"سال تحصیلی: {snap.AcademicYearTitle}",
+                    $"کلاس: {snap.ClassName ?? "—"}",
+                ]),
+                new ReportSection("نتیجهٔ نهایی", resultLines),
+            ],
+            Table: new ReportTable(
+                ["درس", "معدل درس (از ۲۰)", "ضریب", "تعداد ارزشیابی", "توصیف", "وضعیت"],
+                tableRows, null),
+            QrPayload: null,
+            SignatureLineFa: "مهر و امضای مدرسه",
+            FooterNotes:
+            [
+                $"این نسخه در تاریخ {SchoolYar.Domain.Services.PersianDateHelper.ToJalaliDateTimeString(snap.IssuedAtUtc)} صادر شده است.",
+                snap.PolicyNoteFa ?? "",
+            ],
+            PhotoBytes: null);
+
+        return File(pdfReportService.Generate(input), "application/pdf", $"report-card-final-{snap.FileNumber}-v{snap.Version}.pdf");
     }
 
     private async Task FillYearOptionsAsync(Guid sid, Guid? selected)

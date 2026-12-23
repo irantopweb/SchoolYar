@@ -1,5 +1,17 @@
 ﻿# CHANGELOG
 
+## [0.12.21] — ۱۴۰۵/۱۰/۰۲
+### OR-06 زیرفاز E — نهایی‌سازی کارنامهٔ رسمی با اسنپ‌شات و نسخه‌بندی (TASK 07)
+
+- **موجودیت `ReportCardSnapshot`** (مدرسه، دانش‌آموز، سال تحصیلی، نام/پرونده/کلاس، نسخه، وضعیت `Final/Superseded`، `Gpa`/`WeightedGpa`/`Rank`/`ClassSize`، `PayloadJson` ردیف‌های دروس با ضریب لحظهٔ صدور، `PolicyNoteFa`، صادرکننده/زمان صدور، `CorrectionReasonFa`، `SupersedesSnapshotId`) + Migration افزایشی `AddReportCardSnapshots` (فقط CreateTable) روی **SchoolYar_Test** و **SchoolYar_Dev**.
+- **قواعد خالص `ReportCardSnapshotRules`**: `NextVersion`، `RequiresReason` (وجود نسخهٔ نهایی ⇒ دلیل اصلاح الزامی)، `StatusFa`/`VersionFa`، و ردیف JSON `ReportCardSnapshotRow`.
+- **سرویس `IReportCardSnapshotService`**: صدور نسخهٔ نهایی از سرویس ارزیابی مرکزی (نمرات، ضرایب، معدل ساده/وزنی، رتبه) + بایگانی نسخهٔ نهایی قبلی (`Superseded`) + Audit.
+- **کنترلر `ReportCardsController`**: `POST /ReportCards/FinalizeOfficial/{id}` (مجوز `GradingManage`، ثبت دلیل برای صدور مجدد الزامی)، `GET /ReportCards/Snapshot/{snapshotId}` (نمایش نسخهٔ نهایی + تاریخچه)، `GET /ReportCards/SnapshotPdf/{snapshotId}` (PDF فارسی از دادهٔ اسنپ‌شات، مستقل از ضریب جاری).
+- **UI**: در صفحهٔ `/ReportCards/Card/{id}` کارت «کارنامهٔ رسمی» (وضعیت نسخهٔ نهایی، دکمهٔ نهایی‌سازی/صدور مجدد با فیلد دلیل، جدول تاریخچهٔ نسخه‌ها) و نمای جدید `Snapshot.cshtml` برای نسخهٔ نهایی قابل چاپ.
+- **آزمون‌ها و راستی‌آزمایی روی SchoolYar_Test (پورت ۵۰۹۹):** ۷ تست متمرکز `ReportCardSnapshotRulesTests` (همه سبز). سناریوی واقعی: نهایی‌سازی نسخهٔ ۱ (معدل ۱۶٫۹۰) → تغییر ضریب یک درس به ۵ → **اسنپ‌شات‌ها دست‌نخورده (۱۶٫۹۰)** → صدور مجدد با دلیل ⇒ نسخهٔ ۲ (۱۶٫۹۰) + بایگانی نسخهٔ ۱ → صدور مجدد ⇒ **نسخهٔ ۳ با ۱۷٫۷۴** (اثر ضریب جدید) → بازگردانی ضریب به ۱ و صدور مجدد ⇒ **نسخهٔ ۴ با ۱۶٫۹۰**. صدور مجدد **بدون دلیل رد شد**. PDF نسخهٔ نهایی `200`، `application/pdf`، ۵۳٬۱۵۳ بایت، امضای `%PDF` و صفحهٔ Snapshot ۲۰۰.
+- **صادقانه — باقی‌مانده:** وضعیت هر زنگ در Timeline معلم (برگزارشده/در حال برگزاری/پیش رو/لغوشده)، «ساعت فعالیت روزانهٔ مدرسه» به‌صورت مستقل، و اتصال استثناهای تقویم به رویدادهای تقویم مدرسه.
+
+
 ## [0.12.20] — ۱۴۰۵/۱۰/۰۲
 ### OR-06 زیرفاز D — استثناهای تاریخ‌محور ساعت‌بندی (تعطیلی / برنامهٔ امتحانات / تغییر موقت)
 
