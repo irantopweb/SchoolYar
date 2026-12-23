@@ -26,6 +26,9 @@ public class SchoolBellPeriod : AuditableEntity, ISchoolScoped
     /// <summary>اگر null باشد، الگوی پیش‌فرض همهٔ سال‌ها (سطح مدرسه).</summary>
     public Guid? AcademicYearId { get; set; }
 
+    /// <summary>اگر مقدار داشته باشد، این ردیف متعلق به یک الگوی تاریخ‌محور (تعطیلی/امتحانات/تغییر موقت) است.</summary>
+    public Guid? OverrideId { get; set; }
+
     /// <summary>0=شنبه … 6=جمعه؛ null = همهٔ روزها (الگوی پیش‌فرض).</summary>
     public int? DayOfWeek { get; set; }
 
@@ -163,7 +166,8 @@ public static class BellScheduleResolver
     /// </summary>
     public static List<SchoolBellPeriod> ResolveDay(IEnumerable<SchoolBellPeriod> all, Guid? yearId, int dayOfWeek)
     {
-        var active = all.Where(p => p.IsActive && !p.IsDeleted).ToList();
+        // ردیف‌های متعلق به استثناهای تاریخ‌محور در الگوی عادی وارد نمی‌شوند
+        var active = all.Where(p => p.IsActive && !p.IsDeleted && p.OverrideId == null).ToList();
 
         static List<SchoolBellPeriod> Order(List<SchoolBellPeriod> rows) =>
             rows.OrderBy(r => r.StartTime).ThenBy(r => r.OrderIndex).ToList();
@@ -207,5 +211,115 @@ public static class BellScheduleResolver
         var row = dayRows.FirstOrDefault(r => r.Kind == BellPeriodKind.Lesson && r.PeriodIndex == periodIndex);
         return row is null ? null : (row.StartTime, row.EndTime);
     }
+
+    /// <summary>
+    /// حل الگوی مؤثر یک تاریخ: ابتدا استثناهای تاریخ‌محور (تعطیلی/امتحانات/تغییر موقت) و در نبود آن‌ها الگوی عادی مدرسه.
+    /// تعطیلی = بدون زنگ (IsHoliday=true)؛ الگوی استثنا فقط ردیف‌های متصل به همان استثنا را برمی‌گرداند.
+    /// </summary>
+    public static BellDayPattern ResolveForDate(
+        IEnumerable<SchoolBellPeriod> allPeriods,
+        IEnumerable<SchoolBellScheduleOverride> overrides,
+        Guid? yearId, int dayOfWeek, DateTime date)
+    {
+        var hit = BellScheduleOverrideRules.PickForDate(overrides, yearId, date);
+        if (hit is not null)
+        {
+            if (hit.Kind == BellScheduleOverrideKind.Holiday)
+                return new BellDayPattern([], hit, IsHoliday: true);
+
+            var rows = allPeriods
+                .Where(p => p.OverrideId == hit.Id && p.IsActive && !p.IsDeleted)
+                .OrderBy(r => r.StartTime).ThenBy(r => r.OrderIndex).ToList();
+            return new BellDayPattern(rows, hit, IsHoliday: false);
+        }
+
+        return new BellDayPattern(ResolveDay(allPeriods, yearId, dayOfWeek), null, IsHoliday: false);
+    }
+}
+
+
+/// <summary>نوع استثنای تاریخ‌محور ساعت‌بندی (OR-06 TASK 03).</summary>
+public enum BellScheduleOverrideKind
+{
+    /// <summary>روز تعطیل (هیچ زنگی برگزار نمی‌شود)</summary>
+    Holiday = 0,
+    /// <summary>برنامهٔ ویژهٔ امتحانات</summary>
+    Exam = 1,
+    /// <summary>تغییر موقت/اضطراری ساعت‌ها</summary>
+    Temporary = 2,
+}
+
+/// <summary>برچسب‌های فارسی نوع استثنا.</summary>
+public static class BellScheduleOverrideKindFa
+{
+    public static string ToFa(BellScheduleOverrideKind kind) => kind switch
+    {
+        BellScheduleOverrideKind.Holiday => "روز تعطیل",
+        BellScheduleOverrideKind.Exam => "برنامهٔ امتحانات",
+        BellScheduleOverrideKind.Temporary => "تغییر موقت",
+        _ => "—",
+    };
+}
+
+/// <summary>
+/// استثنای تاریخ‌محور ساعت‌بندی: تعطیلی، برنامهٔ امتحانات یا تغییر موقت در یک بازهٔ تاریخ.
+/// ردیف‌های ساعت این الگو از طریق <see cref="SchoolBellPeriod.OverrideId"/> به آن متصل می‌شوند.
+/// </summary>
+public class SchoolBellScheduleOverride : AuditableEntity, ISchoolScoped
+{
+    public Guid SchoolId { get; set; }
+
+    /// <summary>اگر null باشد، برای همهٔ سال‌ها اعمال می‌شود.</summary>
+    public Guid? AcademicYearId { get; set; }
+
+    public BellScheduleOverrideKind Kind { get; set; } = BellScheduleOverrideKind.Holiday;
+
+    public string Title { get; set; } = string.Empty;
+
+    /// <summary>تاریخ شروع اعتبار (روز تقویمی، بدون ساعت).</summary>
+    public DateTime FromDate { get; set; }
+
+    /// <summary>تاریخ پایان اعتبار (شاملِ همین روز).</summary>
+    public DateTime ToDate { get; set; }
+
+    public string? Note { get; set; }
+    public bool IsActive { get; set; } = true;
+}
+
+/// <summary>قواعد خالص استثناهای ساعت‌بندی.</summary>
+public static class BellScheduleOverrideRules
+{
+    /// <summary>اعتبارسنجی عنوان و بازهٔ تاریخ؛ خروجی فهرست پیام‌های فارسی خطا.</summary>
+    public static List<string> Validate(string? title, DateTime fromDate, DateTime toDate)
+    {
+        var errors = new List<string>();
+        if (string.IsNullOrWhiteSpace(title)) errors.Add("عنوان استثنا نمی‌تواند خالی باشد.");
+        if (toDate.Date < fromDate.Date) errors.Add("تاریخ پایان نباید قبل از تاریخ شروع باشد.");
+        return errors;
+    }
+
+    /// <summary>آیا این استثنا در تاریخ داده‌شده فعال است (با رعایت سال تحصیلی)؟</summary>
+    public static bool Covers(SchoolBellScheduleOverride o, Guid? yearId, DateTime date)
+    {
+        if (!o.IsActive || o.IsDeleted) return false;
+        if (o.AcademicYearId is Guid y && yearId is Guid current && y != current) return false;
+        var d = date.Date;
+        return o.FromDate.Date <= d && d <= o.ToDate.Date;
+    }
+
+    /// <summary>
+    /// انتخاب استثنای مؤثر در یک تاریخ: از میان استثناهای پوشاننده، جدیدترین بازه (بزرگ‌ترین FromDate) اولویت دارد.
+    /// </summary>
+    public static SchoolBellScheduleOverride? PickForDate(IEnumerable<SchoolBellScheduleOverride> overrides, Guid? yearId, DateTime date)
+        => overrides.Where(o => Covers(o, yearId, date))
+                    .OrderByDescending(o => o.FromDate).ThenByDescending(o => o.CreatedAt)
+                    .FirstOrDefault();
+}
+
+/// <summary>نتیجهٔ تعیین الگوی یک روز: ردیف‌ها + استثنای مؤثر (اگر باشد).</summary>
+public sealed record BellDayPattern(List<SchoolBellPeriod> Rows, SchoolBellScheduleOverride? Override, bool IsHoliday)
+{
+    public bool HasSchedule => Rows.Count > 0;
+    public string? OverrideTitleFa => Override?.Title;
 }
 

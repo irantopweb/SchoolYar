@@ -50,6 +50,19 @@
         @Html.AntiForgeryToken()
         <input type="hidden" name="YearId" value="@(Model.YearId?.ToString() ?? "")" />
         <input type="hidden" name="DayOfWeek" value="@(Model.DayOfWeek?.ToString() ?? "")" />
+        <input type="hidden" name="OverrideId" value="@(Model.OverrideId?.ToString() ?? "")" />
+
+        @if (Model.OverrideId is not null)
+        {
+            <div class="alert alert-info py-2 small">
+                در حال ویرایش ساعت‌های الگوی استثنا: <b>@Model.OverrideTitleFa</b>
+                @if (Model.OverrideIsHoliday)
+                {
+                    <span> — این الگو از نوع «روز تعطیل» است؛ برای آن ساعتی تعریف نمی‌شود.</span>
+                }
+                <a class="ms-2" href="/Schedules/Bells">بازگشت به الگوی عادی</a>
+            </div>
+        }
 
         <div asp-validation-summary="All" class="text-danger small mb-2"></div>
 
@@ -111,6 +124,105 @@
         <div class="text-muted small mt-2">
             شمارهٔ زنگ‌های درسی باید از ۱ به ترتیب زمانی پیوسته باشد؛ پایان هر ردیف نباید از شروع ردیف بعدی دیرتر باشد.
             ردیف‌های خالی نادیده گرفته می‌شوند.
+        </div>
+    </form>
+</div>
+
+<div class="card-sy p-3 mt-3">
+    <h6 class="mb-1"><i class="bi bi-exclamation-diamond"></i> استثناهای تاریخ‌محور (تعطیلی / برنامهٔ امتحانات / تغییر موقت)</h6>
+    <div class="text-muted small mb-3">
+        هر استثنای فعال در بازهٔ تاریخ خودش به‌جای الگوی عادی مدرسه اعمال می‌شود (روز تعطیل = بدون زنگ). پس از پایان بازه، الگوی عادی خودکار برمی‌گردد.
+    </div>
+
+    @if (Model.Overrides.Count == 0)
+    {
+        <div class="empty-state">هنوز استثنایی تعریف نشده است.</div>
+    }
+    else
+    {
+        <div class="table-responsive">
+            <table class="table table-sm align-middle">
+                <thead>
+                    <tr>
+                        <th>عنوان</th>
+                        <th>نوع</th>
+                        <th>از تاریخ</th>
+                        <th>تا تاریخ</th>
+                        <th>توضیح</th>
+                        <th>وضعیت</th>
+                        <th style="width:200px">عملیات</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var o in Model.Overrides)
+                    {
+                        <tr>
+                            <td>@o.Title</td>
+                            <td>@SchoolYar.Domain.Entities.BellScheduleOverrideKindFa.ToFa(o.Kind)</td>
+                            <td>@SchoolYar.Domain.Services.PersianDateHelper.ToJalaliString(o.FromDate)</td>
+                            <td>@SchoolYar.Domain.Services.PersianDateHelper.ToJalaliString(o.ToDate)</td>
+                            <td class="small text-muted">@o.Note</td>
+                            <td>
+                                @if (o.IsActive)
+                                {
+                                    <span class="badge bg-success">فعال</span>
+                                }
+                                else
+                                {
+                                    <span class="badge bg-secondary">غیرفعال</span>
+                                }
+                            </td>
+                            <td>
+                                @if (o.IsActive && o.Kind != SchoolYar.Domain.Entities.BellScheduleOverrideKind.Holiday)
+                                {
+                                    <a class="btn btn-outline-primary btn-sm" href="/Schedules/Bells?overrideId=@o.Id">مدیریت ساعت‌ها</a>
+                                }
+                                @if (o.IsActive)
+                                {
+                                    <form method="post" action="/Schedules/DisableOverride" class="d-inline">
+                                        @Html.AntiForgeryToken()
+                                        <input type="hidden" name="id" value="@o.Id" />
+                                        <button type="submit" class="btn btn-outline-danger btn-sm">غیرفعال</button>
+                                    </form>
+                                }
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+
+    <hr />
+    <h6 class="mb-2">افزودن استثنای جدید</h6>
+    <form method="post" action="/Schedules/SaveOverride" class="row g-2">
+        @Html.AntiForgeryToken()
+        <input type="hidden" name="IsActive" value="true" />
+        <div class="col-md-4">
+            <label class="form-label small">عنوان</label>
+            <input type="text" name="Title" class="form-control form-control-sm" placeholder="مثلاً تعطیلی ۲۲ بهمن یا برنامهٔ امتحانات" required />
+        </div>
+        <div class="col-md-2">
+            <label class="form-label small">نوع</label>
+            <select name="Kind" class="form-select form-select-sm">
+                <option value="0">روز تعطیل</option>
+                <option value="1">برنامهٔ امتحانات</option>
+                <option value="2">تغییر موقت</option>
+            </select>
+        </div>
+        <div class="col-md-2">
+            <label class="form-label small">از تاریخ (شمسی)</label>
+            <input type="text" name="FromJalali" class="form-control form-control-sm" placeholder="1405/10/12" required />
+        </div>
+        <div class="col-md-2">
+            <label class="form-label small">تا تاریخ (شمسی)</label>
+            <input type="text" name="ToJalali" class="form-control form-control-sm" placeholder="1405/10/12" />
+        </div>
+        <div class="col-md-2 d-flex align-items-end">
+            <button type="submit" class="btn btn-primary btn-sm w-100">ثبت استثنا</button>
+        </div>
+        <div class="col-12">
+            <input type="text" name="Note" class="form-control form-control-sm" placeholder="توضیح (اختیاری)" />
         </div>
     </form>
 </div>

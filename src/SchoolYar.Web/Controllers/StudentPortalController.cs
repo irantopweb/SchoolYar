@@ -42,7 +42,7 @@ public class StudentPortalController(SchoolYarDbContext db, SchoolYar.Web.Servic
             : [];
 
         // OR-06 TASK 03/04: زنگ جاری/بعدی از ساعت‌بندی واقعی مدرسه (بدون عدد ثابت ۷ صبح / ۹۰ دقیقه)
-        var bellNow = await bellSchedule.GetNowAsync(student.SchoolId, null, engineDay);
+        var bellNow = await bellSchedule.GetNowAsync(student.SchoolId, null, engineDay, today);
         var currentPeriod = bellNow.CurrentPeriod ?? -1;
         var current = todaySlots.FirstOrDefault(s => s.PeriodIndex == currentPeriod);
         var upcoming = currentPeriod > 0
@@ -110,8 +110,9 @@ public class StudentPortalController(SchoolYarDbContext db, SchoolYar.Web.Servic
             .Where(s => s.ClassroomId == cid && !s.IsDeleted)
             .Select(s => new { s.DayOfWeek, s.PeriodIndex, s.SubjectId, SubjectName = s.Subject!.Name, Teacher = s.TeacherStaff == null ? null : s.TeacherStaff.FirstName + " " + s.TeacherStaff.LastName })
             .ToListAsync();
-        var todayEngineDay = ((int)PersianDateHelper.TodayInTimeZone().DayOfWeek + 1) % 7;
-        var todayBell = await bellSchedule.GetNowAsync(student.SchoolId, null, todayEngineDay);
+        var todayLocal = PersianDateHelper.TodayInTimeZone();
+        var todayEngineDay = ((int)todayLocal.DayOfWeek + 1) % 7;
+        var todayBell = await bellSchedule.GetNowAsync(student.SchoolId, null, todayEngineDay, todayLocal);
         var currentPeriodNow = todayBell.CurrentPeriod ?? 99;
 
         var subjectIds = slots.Select(s => s.SubjectId).Distinct().ToList();

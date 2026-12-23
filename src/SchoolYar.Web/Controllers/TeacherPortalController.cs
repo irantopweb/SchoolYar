@@ -87,8 +87,9 @@ public class TeacherPortalController(
         var classroomIds = await MyClassroomIdsAsync(staff.Id);
 
         // OR-06 TASK 03/04: ساعت‌ها و زنگ جاری از ساعت‌بندی واقعی مدرسه (بدون عدد ثابت ۷ صبح / ۹۰ دقیقه)
-        var bellRows = await bellSchedule.GetDayPatternAsync(SchoolId, null, engineDay);
-        var bell = await bellSchedule.GetNowAsync(SchoolId, null, engineDay);
+        var bellPattern = await bellSchedule.GetDayPatternAsync(SchoolId, null, engineDay, today);
+        var bellRows = bellPattern.Rows;
+        var bell = await bellSchedule.GetNowAsync(SchoolId, null, engineDay, today);
         int currentPeriod = bell.CurrentPeriod ?? -1;
         static string Fmt(TimeSpan t) => $"{t.Hours:00}:{t.Minutes:00}";
         var todaySlots = await db.ScheduleSlots.IgnoreQueryFilters().AsNoTracking()

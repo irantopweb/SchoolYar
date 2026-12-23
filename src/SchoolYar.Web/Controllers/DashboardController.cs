@@ -280,8 +280,23 @@ public class DashboardController(
 
         // OR-06 TASK 03: منبع ساعت‌بندی، الگوی تعریف‌شدهٔ مدرسه است (زنگ‌ها + تفریح)؛
         // اگر مدرسه الگویی تعریف نکرده باشد ساعت نمایش داده نمی‌شود (داده ساختگی نمی‌سازیم).
-        var bellRows = await bellSchedule.GetDayPatternAsync(sid, null, scheduleDay);
+        var bellPattern = await bellSchedule.GetDayPatternAsync(sid, null, scheduleDay, today);
+        var bellRows = bellPattern.Rows;
         string FormatTime(TimeSpan t) => $"{t.Hours:00}:{t.Minutes:00}";
+        if (bellPattern.IsHoliday)
+        {
+            items.Add(new TodayScheduleItem
+            {
+                Time = "",
+                Title = (bellPattern.Override?.Title ?? "روز تعطیل").Trim(),
+                TypeFa = "تعطیلی",
+                ClassName = "",
+                Meta = "امروز تعطیل است؛ برنامهٔ درسی برگزار نمی‌شود.",
+                Url = "/SchoolCalendar",
+                Color = "amber",
+                SortMinutes = 0,
+            });
+        }
 
         // ۱) زنگ‌های درسی امروز (برنامه هفتگی)
         var slots = await db.ScheduleSlots

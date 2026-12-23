@@ -17,3 +17,17 @@ public class SchoolBellPeriodConfiguration : IEntityTypeConfiguration<SchoolBell
         b.Property(x => x.RowVersion).IsRowVersion();
     }
 }
+
+// OR-06 TASK 03 (ادامه): استثناهای تاریخ‌محور (تعطیلی / برنامهٔ امتحانات / تغییر موقت)
+public class SchoolBellScheduleOverrideConfiguration : IEntityTypeConfiguration<SchoolBellScheduleOverride>
+{
+    public void Configure(EntityTypeBuilder<SchoolBellScheduleOverride> b)
+    {
+        b.ToTable("SchoolBellScheduleOverrides");
+        b.Property(x => x.Title).HasMaxLength(120).IsRequired();
+        b.Property(x => x.Note).HasMaxLength(500);
+        b.Property(x => x.Kind).HasConversion<int>();
+        b.HasIndex(x => new { x.SchoolId, x.FromDate, x.ToDate });
+        b.Property(x => x.RowVersion).IsRowVersion();
+    }
+}

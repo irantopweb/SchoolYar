@@ -45,7 +45,7 @@ public class PortalController(SchoolYarDbContext db, IBellScheduleService bellSc
         var today = PersianDateHelper.TodayInTimeZone();
         int engineDay = ((int)today.DayOfWeek + 1) % 7;
         // OR-06 TASK 03/04: زنگ جاری/بعدی از ساعت‌بندی واقعی مدرسه (بدون عدد ثابت ۷ صبح یا ۹۰ دقیقه)
-        var bell = await bellSchedule.GetNowAsync(SchoolId, null, engineDay);
+        var bell = await bellSchedule.GetNowAsync(SchoolId, null, engineDay, today);
         int currentPeriod = bell.CurrentPeriod ?? -1;
 
         var todaySlots = await db.ScheduleSlots.IgnoreQueryFilters().AsNoTracking()

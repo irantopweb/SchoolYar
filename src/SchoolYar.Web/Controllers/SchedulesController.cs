@@ -162,9 +162,9 @@ public class SchedulesController(SchoolYarDbContext db, IAuditService auditServi
 
     [HttpGet]
     [HasPermission(Permissions.ScheduleManage)]
-    public async Task<IActionResult> Bells(Guid? yearId, int? dayOfWeek)
+    public async Task<IActionResult> Bells(Guid? yearId, int? dayOfWeek, Guid? overrideId)
     {
-        var model = await BuildBellFormAsync(yearId, dayOfWeek);
+        var model = await BuildBellFormAsync(yearId, dayOfWeek, overrideId);
         return View(model);
     }
 
@@ -178,6 +178,23 @@ public class SchedulesController(SchoolYarDbContext db, IAuditService auditServi
         {
             TempData["Error"] = "این کاربر به مدرسه‌ای متصل نیست.";
             return RedirectToAction(nameof(Index));
+        }
+
+        // اعتبارسنجی استثنای تاریخ‌محور (در صورت ارسال overrideId)
+        if (model.OverrideId is Guid oidCheck)
+        {
+            var ovr = await db.SchoolBellScheduleOverrides
+                .FirstOrDefaultAsync(o => o.Id == oidCheck && o.SchoolId == sid.Value && !o.IsDeleted);
+            if (ovr is null)
+            {
+                TempData["Error"] = "الگوی استثنای انتخاب‌شده یافت نشد.";
+                return RedirectToAction(nameof(Bells));
+            }
+            if (ovr.Kind == BellScheduleOverrideKind.Holiday)
+            {
+                ModelState.AddModelError(string.Empty,
+                    "برای «روز تعطیل» ساعتی تعریف نمی‌شود؛ اگر می‌خواهید ساعت‌ها تغییر کند، نوع استثنا را «برنامهٔ امتحانات» یا «تغییر موقت» بگذارید.");
+            }
         }
 
         // تبدیل و اعتبارسنجی ردیف‌های ورودی
@@ -209,12 +226,15 @@ public class SchedulesController(SchoolYarDbContext db, IAuditService auditServi
             return View(form);
         }
 
-        // جای‌گذاری مجموعهٔ جدید در همان دامنه (سال/روز): حذف منطقی مجموعهٔ قبلی + افزودن ردیف‌های تازه
-        var old = await db.SchoolBellPeriods
-            .Where(p => p.SchoolId == sid.Value
-                        && p.AcademicYearId == model.YearId
-                        && p.DayOfWeek == model.DayOfWeek)
-            .ToListAsync();
+        // جای‌گذاری مجموعهٔ جدید در همان دامنه (سال/روز عادی یا استثنا): حذف منطقی مجموعهٔ قبلی + افزودن ردیف‌های تازه
+        var oldQuery = db.SchoolBellPeriods.Where(p => p.SchoolId == sid.Value);
+        if (model.OverrideId is Guid oidScope)
+            oldQuery = oldQuery.Where(p => p.OverrideId == oidScope);
+        else
+            oldQuery = oldQuery.Where(p => p.OverrideId == null
+                                           && p.AcademicYearId == model.YearId
+                                           && p.DayOfWeek == model.DayOfWeek);
+        var old = await oldQuery.ToListAsync();
         foreach (var o in old) o.IsDeleted = true;
 
         int idx = 0;
@@ -224,8 +244,9 @@ public class SchedulesController(SchoolYarDbContext db, IAuditService auditServi
             db.SchoolBellPeriods.Add(new SchoolBellPeriod
             {
                 SchoolId = sid.Value,
-                AcademicYearId = model.YearId,
-                DayOfWeek = model.DayOfWeek,
+                OverrideId = model.OverrideId,
+                AcademicYearId = model.OverrideId is null ? model.YearId : null,
+                DayOfWeek = model.OverrideId is null ? model.DayOfWeek : null,
                 OrderIndex = idx,
                 PeriodIndex = row.Kind == BellPeriodKind.Lesson ? row.PeriodIndex : null,
                 Kind = row.Kind,
@@ -237,10 +258,105 @@ public class SchedulesController(SchoolYarDbContext db, IAuditService auditServi
         }
 
         await db.SaveChangesAsync();
+
+        var scopeFa = model.OverrideId is null
+            ? $"ساعت‌بندی روز آموزشی ({BellPeriodKindFa.DayFa(model.DayOfWeek)})"
+            : "ساعت‌بندی الگوی استثنا";
         await auditService.LogAsync(nameof(SchoolBellPeriod), sid.Value.ToString(), AuditAction.Update,
-            summaryFa: $"ساعت‌بندی روز آموزشی ({BellPeriodKindFa.DayFa(model.DayOfWeek)}) با {parsed.Count} ردیف ذخیره شد.");
-        TempData["Success"] = "ساعت‌بندی روز آموزشی ذخیره شد.";
-        return RedirectToAction(nameof(Bells), new { yearId = model.YearId, dayOfWeek = model.DayOfWeek });
+            summaryFa: $"{scopeFa} با {parsed.Count} ردیف ذخیره شد.");
+        TempData["Success"] = "ساعت‌بندی ذخیره شد.";
+        return RedirectToAction(nameof(Bells), new { yearId = model.YearId, dayOfWeek = model.DayOfWeek, overrideId = model.OverrideId });
+    }
+
+    /// <summary>افزودن یا ویرایش استثنای تاریخ‌محور (تعطیلی/امتحانات/تغییر موقت) — OR-06 TASK 03.</summary>
+    [HttpPost]
+    [HasPermission(Permissions.ScheduleManage)]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> SaveOverride(BellScheduleOverrideInput input)
+    {
+        var sid = SchoolId;
+        if (sid is null)
+        {
+            TempData["Error"] = "این کاربر به مدرسه‌ای متصل نیست.";
+            return RedirectToAction(nameof(Bells));
+        }
+
+        var title = (input.Title ?? string.Empty).Trim();
+        if (!PersianDateHelper.TryResolveCalendarDay(input.FromJalali, out var fromDay))
+            ModelState.AddModelError(string.Empty, "تاریخ شروع نامعتبر است (نمونهٔ صحیح: 1405/10/12).");
+        var toText = string.IsNullOrWhiteSpace(input.ToJalali) ? input.FromJalali : input.ToJalali;
+        if (!PersianDateHelper.TryResolveCalendarDay(toText, out var toDay))
+            ModelState.AddModelError(string.Empty, "تاریخ پایان نامعتبر است (نمونهٔ صحیح: 1405/10/14).");
+
+        var kind = (BellScheduleOverrideKind)input.Kind;
+        if (!Enum.IsDefined(typeof(BellScheduleOverrideKind), kind))
+            ModelState.AddModelError(string.Empty, "نوع استثنا نامعتبر است.");
+
+        foreach (var e in BellScheduleOverrideRules.Validate(title, fromDay, toDay))
+            ModelState.AddModelError(string.Empty, e);
+
+        if (!ModelState.IsValid)
+        {
+            TempData["Error"] = string.Join(" ", ModelState.Values.SelectMany(v => v.Errors).Select(e => e.ErrorMessage));
+            return RedirectToAction(nameof(Bells));
+        }
+
+        SchoolBellScheduleOverride entity;
+        if (input.Id is Guid updId)
+        {
+            var found = await db.SchoolBellScheduleOverrides
+                .FirstOrDefaultAsync(o => o.Id == updId && o.SchoolId == sid.Value && !o.IsDeleted);
+            if (found is null)
+            {
+                TempData["Error"] = "استثنای موردنظر یافت نشد.";
+                return RedirectToAction(nameof(Bells));
+            }
+            entity = found;
+        }
+        else
+        {
+            entity = new SchoolBellScheduleOverride { SchoolId = sid.Value };
+            db.SchoolBellScheduleOverrides.Add(entity);
+        }
+
+        entity.Title = title;
+        entity.Kind = kind;
+        entity.FromDate = fromDay.Date;
+        entity.ToDate = toDay.Date;
+        entity.Note = string.IsNullOrWhiteSpace(input.Note) ? null : input.Note.Trim();
+        entity.IsActive = input.IsActive;
+
+        await db.SaveChangesAsync();
+        await auditService.LogAsync(nameof(SchoolBellScheduleOverride), entity.Id.ToString(),
+            input.Id is null ? AuditAction.Create : AuditAction.Update,
+            summaryFa: $"استثنای ساعت‌بندی «{entity.Title}» ({BellScheduleOverrideKindFa.ToFa(entity.Kind)}) از {PersianDateHelper.ToJalaliString(entity.FromDate)} تا {PersianDateHelper.ToJalaliString(entity.ToDate)} ثبت شد.");
+        TempData["Success"] = "استثنای ساعت‌بندی ذخیره شد.";
+        return RedirectToAction(nameof(Bells));
+    }
+
+    /// <summary>غیرفعال‌سازی استثنای تاریخ‌محور (با حفظ سابقه و ردیف‌ها).</summary>
+    [HttpPost]
+    [HasPermission(Permissions.ScheduleManage)]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> DisableOverride(Guid id)
+    {
+        var sid = SchoolId;
+        if (sid is null) return Forbid();
+
+        var entity = await db.SchoolBellScheduleOverrides
+            .FirstOrDefaultAsync(o => o.Id == id && o.SchoolId == sid.Value && !o.IsDeleted);
+        if (entity is null)
+        {
+            TempData["Error"] = "استثنای موردنظر یافت نشد.";
+            return RedirectToAction(nameof(Bells));
+        }
+
+        entity.IsActive = false;
+        await db.SaveChangesAsync();
+        await auditService.LogAsync(nameof(SchoolBellScheduleOverride), entity.Id.ToString(), AuditAction.Update,
+            summaryFa: $"استثنای ساعت‌بندی «{entity.Title}» غیرفعال شد.");
+        TempData["Success"] = "استثنای ساعت‌بندی غیرفعال شد.";
+        return RedirectToAction(nameof(Bells));
     }
 
     /// <summary>پارس ساعت «HH:mm» با پذیرش ارقام فارسی/عربی (OR-06 TASK 03).</summary>
@@ -253,10 +369,10 @@ public class SchedulesController(SchoolYarDbContext db, IAuditService auditServi
                && value >= TimeSpan.Zero && value <= TimeSpan.FromHours(24);
     }
 
-    private async Task<BellScheduleFormViewModel> BuildBellFormAsync(Guid? yearId, int? dayOfWeek)
+    private async Task<BellScheduleFormViewModel> BuildBellFormAsync(Guid? yearId, int? dayOfWeek, Guid? overrideId = null)
     {
         var sid = SchoolId;
-        var model = new BellScheduleFormViewModel { YearId = yearId, DayOfWeek = dayOfWeek };
+        var model = new BellScheduleFormViewModel { YearId = yearId, DayOfWeek = dayOfWeek, OverrideId = overrideId };
         model.Days = [new SelectListItem("همهٔ روزها", "", dayOfWeek is null)];
         for (int d = 0; d <= 5; d++)
             model.Days.Add(new SelectListItem(BellPeriodKindFa.DayFa(d), d.ToString(), dayOfWeek == d));
@@ -268,11 +384,31 @@ public class SchedulesController(SchoolYarDbContext db, IAuditService auditServi
             .Select(y => new SelectListItem(y.Title, y.Id.ToString(), yearId == y.Id))
             .ToListAsync();
 
-        var q = db.SchoolBellPeriods.AsNoTracking().Where(p => p.SchoolId == sid);
-        q = dayOfWeek is null ? q.Where(p => p.DayOfWeek == null) : q.Where(p => p.DayOfWeek == dayOfWeek);
-        q = yearId is null ? q.Where(p => p.AcademicYearId == null) : q.Where(p => p.AcademicYearId == yearId);
+        model.Overrides = await db.SchoolBellScheduleOverrides.AsNoTracking()
+            .Where(o => o.SchoolId == sid && !o.IsDeleted)
+            .OrderByDescending(o => o.FromDate)
+            .ToListAsync();
 
-        var rows = await q.OrderBy(p => p.StartTime).ThenBy(p => p.OrderIndex).ToListAsync();
+        List<SchoolBellPeriod> rows;
+        if (overrideId is Guid oid)
+        {
+            var ovr = model.Overrides.FirstOrDefault(o => o.Id == oid);
+            model.OverrideTitleFa = ovr?.Title;
+            model.OverrideIsHoliday = ovr?.Kind == BellScheduleOverrideKind.Holiday;
+            rows = await db.SchoolBellPeriods.AsNoTracking()
+                .Where(p => p.SchoolId == sid && p.OverrideId == oid && !p.IsDeleted && p.IsActive)
+                .OrderBy(p => p.StartTime).ThenBy(p => p.OrderIndex)
+                .ToListAsync();
+        }
+        else
+        {
+            var q = db.SchoolBellPeriods.AsNoTracking()
+                .Where(p => p.SchoolId == sid && p.OverrideId == null && !p.IsDeleted && p.IsActive);
+            q = dayOfWeek is null ? q.Where(p => p.DayOfWeek == null) : q.Where(p => p.DayOfWeek == dayOfWeek);
+            q = yearId is null ? q.Where(p => p.AcademicYearId == null) : q.Where(p => p.AcademicYearId == yearId);
+            rows = await q.OrderBy(p => p.StartTime).ThenBy(p => p.OrderIndex).ToListAsync();
+        }
+
         model.Existing = rows;
         model.Rows = rows.Select((r, i) => new BellScheduleRowInput
         {
