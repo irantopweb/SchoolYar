@@ -114,15 +114,34 @@ public class TeacherPortalController(
         var dayWindow = BellScheduleTimingRules.DayWindow(bellRows);
         ViewData["DayWindowFa"] = dayWindow is null ? null : $"{Fmt(dayWindow.Value.Start)} تا {Fmt(dayWindow.Value.End)}";
 
-        // کلاس‌های نیازمند حضور و غیاب (زنگ‌های امروز بدون رکورد حضور)
+        // کلاس‌های نیازمند حضور و غیاب (OR-06.1 TASK 04):
+        //  - هر کلاس فقط یک‌بار (حذف ردیف تکراری برای کلاسی که معلم چند زنگ دارد)
+        //  - در روز تعطیل هیچ کلاسی نیازمند ثبت حضور نیست
+        //  - پرس‌وجوی یکجای ترکیب کلاس‌ها (بدون N+1)
         var attendanceNeeded = new List<AttendanceNeedRow>();
-        foreach (var slot in todaySlots)
+        if (!bellPattern.IsHoliday)
         {
-            var roster = await db.Students.IgnoreQueryFilters().AsNoTracking()
-                .Where(s => s.ClassroomId == slot.ClassroomId && s.Status == StudentStatus.Active && !s.IsDeleted)
-                .Select(s => s.Id).ToListAsync();
-            if (roster.Count > 0 && !roster.All(markedStudentIds.Contains))
-                attendanceNeeded.Add(new AttendanceNeedRow { Classroom = slot.Classroom, ClassroomId = slot.ClassroomId });
+            var distinctClassrooms = todaySlots
+                .GroupBy(s => s.ClassroomId)
+                .Select(g => new { ClassroomId = g.Key, Classroom = g.First().Classroom })
+                .ToList();
+            var classIds = distinctClassrooms.Select(c => c.ClassroomId).ToList();
+            var rosters = classIds.Count == 0
+                ? new Dictionary<Guid, List<Guid>>()
+                : (await db.Students.IgnoreQueryFilters().AsNoTracking()
+                    .Where(s => s.ClassroomId != null && classIds.Contains(s.ClassroomId.Value)
+                                && s.Status == StudentStatus.Active && !s.IsDeleted)
+                    .Select(s => new { ClassroomId = s.ClassroomId!.Value, s.Id })
+                    .ToListAsync())
+                    .GroupBy(x => x.ClassroomId)
+                    .ToDictionary(g => g.Key, g => g.Select(x => x.Id).ToList());
+
+            foreach (var c in distinctClassrooms)
+            {
+                var roster = rosters.TryGetValue(c.ClassroomId, out var r) ? r : new List<Guid>();
+                if (roster.Count > 0 && !roster.All(markedStudentIds.Contains))
+                    attendanceNeeded.Add(new AttendanceNeedRow { Classroom = c.Classroom, ClassroomId = c.ClassroomId });
+            }
         }
 
         // تکالیف منتظر تصحیح + تحویل‌نشده‌ها

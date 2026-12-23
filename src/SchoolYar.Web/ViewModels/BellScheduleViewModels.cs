@@ -37,6 +37,11 @@ public class BellScheduleFormViewModel
     /// <summary>فهرست استثناهای تاریخ‌محور مدرسه (تعطیلی/امتحانات/تغییر موقت).</summary>
     public List<SchoolBellScheduleOverride> Overrides { get; set; } = [];
 
+    /// <summary>OR-06.1 TASK 03: منبع الگوی نمایش‌داده‌شده (عمومی/سالانه/روزانه/استثنا) برای شفافیت اولویت‌ها.</summary>
+    public string? EffectiveSourceFa { get; set; }
+    /// <summary>OR-06.1 TASK 03: آیا در این دامنه ردیفی تعریف شده است؟ (برای پیام راهنمای مدیر)</summary>
+    public bool HasOwnRows { get; set; }
+
     public string? ErrorFa { get; set; }
     public string? SuccessFa { get; set; }
 

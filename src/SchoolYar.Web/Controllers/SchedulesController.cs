@@ -444,6 +444,83 @@ public class SchedulesController(SchoolYarDbContext db, IAuditService auditServi
         return RedirectToAction(nameof(Bells), new { yearId, dayOfWeek });
     }
 
+    /// <summary>
+    /// OR-06.1 TASK 03: کپی الگوی ساعت‌بندی از یک روز به روزهای دیگر و/یا سال تحصیلی دیگر.
+    /// دامنه‌های دارای ردیف هرگز بازنویسی نمی‌شوند (فقط دامنه‌های خالی پر می‌شوند).
+    /// </summary>
+    [HttpPost]
+    [HasPermission(Permissions.ScheduleManage)]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> CopyBells(Guid? fromYearId, int? fromDayOfWeek, Guid? toYearId, int[]? toDays)
+    {
+        var sid = SchoolId;
+        if (sid is null)
+        {
+            TempData["Error"] = "این کاربر به مدرسه‌ای متصل نیست.";
+            return RedirectToAction(nameof(Bells));
+        }
+
+        var srcQuery = db.SchoolBellPeriods
+            .Where(p => p.SchoolId == sid.Value && p.OverrideId == null && !p.IsDeleted && p.IsActive
+                        && p.AcademicYearId == fromYearId && p.DayOfWeek == fromDayOfWeek);
+        var source = await srcQuery.OrderBy(p => p.OrderIndex).ThenBy(p => p.StartTime).ToListAsync();
+        if (source.Count == 0)
+        {
+            TempData["Error"] = "الگوی مبدأ خالی است؛ ابتدا برای روز مبدأ ساعت‌بندی تعریف یا کپی کنید.";
+            return RedirectToAction(nameof(Bells), new { yearId = fromYearId, dayOfWeek = fromDayOfWeek });
+        }
+
+        var targets = (toDays ?? []).Where(d => d >= 0 && d <= 6).Distinct().ToList();
+        if (targets.Count == 0)
+        {
+            TempData["Error"] = "حداقل یک روز مقصد را انتخاب کنید.";
+            return RedirectToAction(nameof(Bells), new { yearId = fromYearId, dayOfWeek = fromDayOfWeek });
+        }
+
+        int copied = 0, skipped = 0;
+        foreach (var day in targets)
+        {
+            if (day == fromDayOfWeek && toYearId == fromYearId)
+            {
+                skipped++;
+                continue;
+            }
+            var exists = await db.SchoolBellPeriods.AnyAsync(p => p.SchoolId == sid.Value && p.OverrideId == null
+                && !p.IsDeleted && p.IsActive && p.AcademicYearId == toYearId && p.DayOfWeek == day);
+            if (exists) { skipped++; continue; }
+
+            foreach (var s in source)
+            {
+                db.SchoolBellPeriods.Add(new SchoolBellPeriod
+                {
+                    SchoolId = sid.Value,
+                    AcademicYearId = toYearId,
+                    DayOfWeek = day,
+                    OrderIndex = s.OrderIndex,
+                    PeriodIndex = s.PeriodIndex,
+                    Kind = s.Kind,
+                    Title = s.Title,
+                    StartTime = s.StartTime,
+                    EndTime = s.EndTime,
+                    IsActive = true,
+                });
+            }
+            copied++;
+        }
+
+        if (copied > 0)
+        {
+            await db.SaveChangesAsync();
+            await auditService.LogAsync(nameof(SchoolBellPeriod), sid.Value.ToString(), AuditAction.Create,
+                summaryFa: $"کپی الگوی ساعت‌بندی از «{BellPeriodKindFa.DayFa(fromDayOfWeek)}» به {copied} روز (سال مقصد: {(toYearId is null ? "همهٔ سال‌ها" : "سال انتخاب‌شده")}).");
+        }
+
+        TempData["Success"] = skipped > 0
+            ? $"الگو به {copied} روز کپی شد؛ {skipped} دامنه از قبل ساعت‌بندی داشتند و بازنویسی نشدند."
+            : $"الگو به {copied} روز کپی شد.";
+        return RedirectToAction(nameof(Bells), new { yearId = toYearId ?? fromYearId, dayOfWeek = targets[0] });
+    }
+
     /// <summary>پارس ساعت «HH:mm» با پذیرش ارقام فارسی/عربی (OR-06 TASK 03).</summary>
     private static bool TryParseClock(string? raw, out TimeSpan value)
     {
@@ -495,6 +572,43 @@ public class SchedulesController(SchoolYarDbContext db, IAuditService auditServi
         }
 
         model.Existing = rows;
+        model.HasOwnRows = rows.Count > 0;
+
+        // OR-06.1 TASK 03: شفاف‌سازی منبع الگوی مؤثر و اولویت لایه‌ها
+        if (overrideId is not null)
+        {
+            model.EffectiveSourceFa = rows.Count > 0
+                ? $"الگوی استثنای تاریخ‌محور «{model.OverrideTitleFa}» (بالاترین اولویت)"
+                : "این استثنا هنوز ساعت‌بندی اختصاصی ندارد؛ در روزهای این استثنا الگوی عادی مدرسه اعمال می‌شود.";
+        }
+        else if (rows.Count > 0)
+        {
+            model.EffectiveSourceFa = (yearId, dayOfWeek) switch
+            {
+                (not null, not null) => "الگوی سال و روز انتخاب‌شده (بالاترین اولویت پس از استثناها)",
+                (not null, null) => "الگوی سال انتخاب‌شده برای همهٔ روزها",
+                (null, not null) => "الگوی عمومی (همهٔ سال‌ها) برای روز انتخاب‌شده",
+                _ => "الگوی پیش‌فرض عمومی (همهٔ سال‌ها و همهٔ روزها)"
+            };
+        }
+        else
+        {
+            // نبود ردیف در این دامنه ⇒ بدانیم لایهٔ بالاتر کدام است
+            var fallback = await db.SchoolBellPeriods.AsNoTracking()
+                .Where(p => p.SchoolId == sid && p.OverrideId == null && !p.IsDeleted && p.IsActive)
+                .Select(p => new { p.AcademicYearId, p.DayOfWeek })
+                .ToListAsync();
+            bool hasYearDay = fallback.Any(f => f.AcademicYearId == yearId && f.DayOfWeek == dayOfWeek);
+            bool hasYear = fallback.Any(f => f.AcademicYearId == yearId && f.DayOfWeek == null);
+            bool hasDay = fallback.Any(f => f.AcademicYearId == null && f.DayOfWeek == dayOfWeek);
+            bool hasDefault = fallback.Any(f => f.AcademicYearId == null && f.DayOfWeek == null);
+            model.EffectiveSourceFa = hasYearDay ? "در این دامنه الگویی تعریف نشده است؛ الگوی «سال و روز» بالاتر اعمال می‌شود."
+                : hasYear ? "در این دامنه الگویی تعریف نشده است؛ الگوی «سال انتخاب‌شده برای همهٔ روزها» اعمال می‌شود."
+                : hasDay ? "در این دامنه الگویی تعریف نشده است؛ الگوی «عمومی برای روز انتخاب‌شده» اعمال می‌شود."
+                : hasDefault ? "در این دامنه الگویی تعریف نشده است؛ الگوی «پیش‌فرض عمومی» اعمال می‌شود."
+                : "هنوز هیچ ساعت‌بندی در مدرسه تعریف نشده است؛ می‌توانید با دکمهٔ «ایجاد الگوی پیشنهادی» شروع کنید.";
+        }
+
         model.Rows = rows.Select((r, i) => new BellScheduleRowInput
         {
             OrderIndex = i + 1,

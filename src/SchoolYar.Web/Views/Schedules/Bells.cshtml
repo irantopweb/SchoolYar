@@ -60,6 +60,87 @@
     </div>
 </div>
 
+@* OR-06.1 TASK 03: منبع الگوی مؤثر + پیش‌نمایش یک روز کامل *@
+<div class="card-sy p-3 mb-3">
+    <h6 class="mb-2"><i class="bi bi-info-circle"></i> الگوی مؤثر و اولویت تنظیمات</h6>
+    <div class="small text-muted mb-2">
+        ترتیب اولویت: ۱) استثنای تاریخ‌محور ← ۲) الگوی سال و روز ← ۳) الگوی سال برای همهٔ روزها ← ۴) الگوی عمومی برای همان روز ← ۵) الگوی پیش‌فرض عمومی.
+    </div>
+    @if (!string.IsNullOrEmpty(Model.EffectiveSourceFa))
+    {
+        <div class="alert alert-info py-2 small mb-2">@Model.EffectiveSourceFa</div>
+    }
+    @if (Model.Existing.Count > 0)
+    {
+        <div class="table-responsive">
+            <table class="table table-sm align-middle mb-0">
+                <thead class="table-light">
+                    <tr><th>ترتیب</th><th>نوع</th><th>عنوان</th><th>شروع</th><th>پایان</th><th>مدت</th></tr>
+                </thead>
+                <tbody>
+                    @foreach (var r in Model.Existing.OrderBy(x => x.StartTime).ThenBy(x => x.OrderIndex))
+                    {
+                        var mins = (int)(r.EndTime - r.StartTime).TotalMinutes;
+                        <tr>
+                            <td>@r.OrderIndex</td>
+                            <td>
+                                <span class="status-badge @(r.Kind == SchoolYar.Domain.Entities.BellPeriodKind.Lesson ? "status-active" : "status-neutral")">
+                                    @BellScheduleFormViewModel.KindFa((int)r.Kind)
+                                </span>
+                            </td>
+                            <td>@r.Title</td>
+                            <td class="ltr-inline">@($"{r.StartTime.Hours:00}:{r.StartTime.Minutes:00}")</td>
+                            <td class="ltr-inline">@($"{r.EndTime.Hours:00}:{r.EndTime.Minutes:00}")</td>
+                            <td>@mins دقیقه</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+    else
+    {
+        <div class="text-muted small">در این دامنه هنوز ردیفی تعریف نشده است؛ برای تعریف، ردیف‌ها را در فرم پایین اضافه کنید یا از دکمهٔ «ایجاد الگوی پیشنهادی» استفاده کنید.</div>
+    }
+</div>
+
+@if (Model.OverrideId is null)
+{
+    <div class="card-sy p-3 mb-3">
+        <h6 class="mb-2"><i class="bi bi-copy"></i> کپی الگوی ساعت‌بندی</h6>
+        <form method="post" action="/Schedules/CopyBells" class="row g-2 align-items-end">
+            @Html.AntiForgeryToken()
+            <input type="hidden" name="fromYearId" value="@(Model.YearId?.ToString() ?? "")" />
+            <input type="hidden" name="fromDayOfWeek" value="@(Model.DayOfWeek?.ToString() ?? "")" />
+            <div class="col-md-3">
+                <label class="form-label small">سال تحصیلی مقصد</label>
+                <select name="toYearId" class="form-select form-select-sm">
+                    <option value="">همهٔ سال‌ها (پیش‌فرض عمومی)</option>
+                    @foreach (var y in Model.Years)
+                    {
+                        <option value="@y.Value" selected="@(Model.YearId?.ToString() == y.Value)">@y.Text</option>
+                    }
+                </select>
+            </div>
+            <div class="col-md-6">
+                <label class="form-label small">روزهای مقصد (چند انتخاب)</label>
+                <select name="toDays" class="form-select form-select-sm" multiple size="3">
+                    @foreach (var d in Model.Days.Where(x => !string.IsNullOrEmpty(x.Value)))
+                    {
+                        <option value="@d.Value">@d.Text</option>
+                    }
+                </select>
+            </div>
+            <div class="col-md-3">
+                <button type="submit" class="btn btn-outline-primary btn-sm w-100"><i class="bi bi-copy"></i> کپی به روزهای خالی</button>
+            </div>
+            <div class="col-12 small text-muted">
+                روزهایی که از قبل ساعت‌بندی دارند بازنویسی نمی‌شوند. برای سال تحصیلی جدید، سال مقصد را انتخاب و همهٔ روزها را علامت بزنید.
+            </div>
+        </form>
+    </div>
+}
+
 <div class="card-sy p-3">
     <form method="post" action="/Schedules/Bells" id="bellsForm" autocomplete="off">
         @Html.AntiForgeryToken()

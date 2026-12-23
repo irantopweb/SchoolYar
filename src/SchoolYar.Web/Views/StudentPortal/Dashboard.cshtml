@@ -39,11 +39,24 @@
                     <strong>کلاس بعدی:</strong> زنگ @upcoming.PeriodIndex — @upcoming.Subject
                 </div>
             }
+            @if (ViewData["DayWindowFa"] is string dayWinFa)
+            {
+                <div class="text-muted small mb-1">بازهٔ روز آموزشی: @dayWinFa</div>
+            }
             <ul class="list-unstyled mb-0 small">
                 @foreach (var s in todaySlots)
                 {
                     <li class="py-1 border-bottom">
-                        <span class="text-muted">زنگ @s.PeriodIndex</span> — @s.Subject @if (s.Teacher is not null) { <span class="text-muted">(@s.Teacher)</span> }
+                        <span class="text-muted">زنگ @s.PeriodIndex</span>
+                        @if (!string.IsNullOrEmpty(s.StartFa))
+                        {
+                            <span class="text-muted ltr-inline">(@s.StartFa–@s.EndFa)</span>
+                        }
+                        — @s.Subject @if (s.Teacher is not null) { <span class="text-muted">(@s.Teacher)</span> }
+                        @if (!string.IsNullOrEmpty(s.StatusFa))
+                        {
+                            <span class="status-badge @s.StatusClass">@s.StatusFa</span>
+                        }
                     </li>
                 }
             </ul>

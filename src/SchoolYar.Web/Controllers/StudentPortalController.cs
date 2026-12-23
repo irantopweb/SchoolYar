@@ -43,6 +43,21 @@ public class StudentPortalController(SchoolYarDbContext db, SchoolYar.Web.Servic
 
         // OR-06 TASK 03/04: زنگ جاری/بعدی از ساعت‌بندی واقعی مدرسه (بدون عدد ثابت ۷ صبح / ۹۰ دقیقه)
         var bellNow = await bellSchedule.GetNowAsync(student.SchoolId, null, engineDay, today);
+        // OR-06.1 TASK 02: همان الگوی مؤثر/وضعیت‌ها در پنل دانش‌آموز نیز اعمال می‌شود (منبع مشترک)
+        var dayPattern = await bellSchedule.GetDayPatternAsync(student.SchoolId, null, engineDay, today);
+        var nowClock = PersianDateHelper.UtcToLocal(DateTime.UtcNow).TimeOfDay;
+        static string Hm(TimeSpan t) => $"{t.Hours:00}:{t.Minutes:00}";
+        foreach (var ts in todaySlots)
+        {
+            var w = BellScheduleResolver.LessonWindow(dayPattern.Rows, ts.PeriodIndex);
+            ts.StartFa = w is null ? "" : Hm(w.Value.Start);
+            ts.EndFa = w is null ? "" : Hm(w.Value.End);
+            var st = BellScheduleTimingRules.LessonState(dayPattern.Rows, ts.PeriodIndex, nowClock, isHoliday: dayPattern.IsHoliday);
+            ts.StatusFa = LessonTimeStateFa.ToFa(st);
+            ts.StatusClass = LessonTimeStateFa.BadgeClass(st);
+        }
+        var dayWin = BellScheduleTimingRules.DayWindow(dayPattern.Rows);
+        ViewData["DayWindowFa"] = dayWin is null ? null : $"{Hm(dayWin.Value.Start)} تا {Hm(dayWin.Value.End)}";
         var currentPeriod = bellNow.CurrentPeriod ?? -1;
         var current = todaySlots.FirstOrDefault(s => s.PeriodIndex == currentPeriod);
         var upcoming = currentPeriod > 0
@@ -258,7 +273,13 @@ public class StudentPortalController(SchoolYarDbContext db, SchoolYar.Web.Servic
         public decimal? Score { get; set; }
     }
 
-    public sealed class SlotRow { public int PeriodIndex { get; set; } public string Subject { get; set; } = string.Empty; public string? Teacher { get; set; } }
+    public sealed class SlotRow { public int PeriodIndex { get; set; } public string Subject { get; set; } = string.Empty; public string? Teacher { get; set; }
+        /// <summary>ساعت واقعی و وضعیت زنگ از الگوی مؤثر مدرسه (OR-06.1 TASK 02).</summary>
+        public string StartFa { get; set; } = string.Empty;
+        public string EndFa { get; set; } = string.Empty;
+        public string StatusFa { get; set; } = string.Empty;
+        public string StatusClass { get; set; } = "status-info";
+    }
     public sealed class HomeworkRow { public Guid Id { get; set; } public string Title { get; set; } = string.Empty; public string Subject { get; set; } = string.Empty; public DateTime? DueAtUtc { get; set; } public SubmissionStatus Status { get; set; } public string StatusFa { get; set; } = string.Empty; public decimal? Score { get; set; } }
     public sealed class AnnouncementRow { public string Title { get; set; } = string.Empty; public string Body { get; set; } = string.Empty; public DateTime CreatedAt { get; set; } public string? LinkUrl { get; set; } public string TypeFa { get; set; } = string.Empty; }
     public sealed class GradeRow { public string Subject { get; set; } = string.Empty; public string Exam { get; set; } = string.Empty; public decimal Score { get; set; } public decimal Max { get; set; } public string? YearFa { get; set; } public string? TermFa { get; set; } }
