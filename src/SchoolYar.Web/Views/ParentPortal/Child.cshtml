@@ -79,15 +79,35 @@
 </div>
 <div class="card-sy p-3">
     <h6 class="mb-2"><i class="bi bi-calendar-week"></i> برنامه هفتگی کلاس</h6>
+    @if (ViewData["IsHolidayToday"] is true)
+    {
+        <div class="alert alert-warning py-2 small">امروز تعطیل است؛ برنامهٔ درسی برگزار نمی‌شود.</div>
+    }
+    @if (ViewData["DayWindowFa"] is string pDayWin)
+    {
+        <div class="text-muted small mb-1">بازهٔ روز آموزشی: @pDayWin</div>
+    }
     <table class="table table-sy">
-        <thead><tr><th>روز</th><th>زنگ</th><th>درس</th></tr></thead>
+        <thead><tr><th>روز</th><th>زنگ</th><th>ساعت</th><th>درس</th><th>وضعیت امروز</th></tr></thead>
         <tbody>
             @foreach (var s in Model.Schedule)
             {
-                <tr><td>@TimetableRules.DayFa(s.Day)</td><td>@s.Period</td><td>@s.Subject</td></tr>
+                <tr>
+                    <td>@TimetableRules.DayFa(s.Day)</td>
+                    <td>@s.Period</td>
+                    <td class="ltr-inline">@(string.IsNullOrEmpty(s.StartFa) ? "—" : $"{s.StartFa}–{s.EndFa}")</td>
+                    <td>@s.Subject</td>
+                    <td>
+                        @if (!string.IsNullOrEmpty(s.StatusFa))
+                        {
+                            <span class="status-badge @s.StatusClass">@s.StatusFa</span>
+                        }
+                    </td>
+                </tr>
             }
         </tbody>
     </table>
+</div>
 <div class="card-sy p-3">
     <h6 class="mb-2"><i class="bi bi-journal-text"></i> تکالیف فرزند</h6>
     @{

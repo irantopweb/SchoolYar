@@ -27,6 +27,11 @@ public class ParentScheduleRow
     public int Day { get; set; }
     public int Period { get; set; }
     public string Subject { get; set; } = string.Empty;
+    /// <summary>OR-06.1 TASK 02: ساعت واقعی و وضعیت زنگ از الگوی مؤثر مدرسه.</summary>
+    public string StartFa { get; set; } = string.Empty;
+    public string EndFa { get; set; } = string.Empty;
+    public string StatusFa { get; set; } = string.Empty;
+    public string StatusClass { get; set; } = "status-info";
 }
 
 /// <summary>جزئیات یک فرزند در پنل والدین (تجمیع از نمرات/حضور/مالی/برنامه).</summary>

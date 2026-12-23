@@ -21,7 +21,8 @@ public class VirtualClassController(
     IVirtualClassProviderFactory providers,
     ISecretProtector secrets,
     INotificationDispatcher notifications,
-    ICalendarSyncService calendarSync) : Controller
+    ICalendarSyncService calendarSync,
+    SchoolYar.Web.Services.IBellScheduleService bellSchedule) : Controller
 {
     private Guid? SchoolId => Guid.TryParse(User.FindFirst("school_id")?.Value, out var id) ? id : null;
     private Guid? UserId => Guid.TryParse(User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value, out var id) ? id : null;
@@ -410,6 +411,17 @@ public class VirtualClassController(
             var student = await MyStudentAsync();
             if (student is null || student.ClassroomId != session.ClassroomId)
                 return NotFound("این کلاس به شما تخصیص نیافته است.");
+            // OR-06.1 TASK 02: روز تعطیل رسمی ⇒ برگزاری/ورود مجاز نیست (منبع مشترک: ساعت‌بندی/استثناها)
+            var sessionDateRow = PersianDateHelper.UtcToLocal(session.ScheduledStartUtc);
+            var sessionDate = sessionDateRow.Date;
+            var patternForDay = await bellSchedule.GetDayPatternAsync(session.SchoolId, null,
+                ((int)sessionDate.DayOfWeek + 1) % 7, sessionDate);
+            if (patternForDay.IsHoliday)
+            {
+                ViewData["Session"] = session;
+                ViewData["HolidayNote"] = "این روز تعطیل رسمی است؛ جلسهٔ مجازی در روز تعطیل برگزار نمی‌شود.";
+                return View("SessionClosed", session);
+            }
             // جلسهٔ پایان‌یافته/لغوشده/ناموفق: دیگر ورود فعال ندارد — صفحهٔ وضعیت بسته
             if (session.Status is VirtualSessionStatus.Ended or VirtualSessionStatus.Cancelled or VirtualSessionStatus.Failed)
             {
@@ -429,6 +441,16 @@ public class VirtualClassController(
         }
 
         if (!await CanManageSessionAsync(session)) return Forbid();
+        // OR-06.1 TASK 02: در روز تعطیل رسمی، شروع/ورود معلم نیز مسدود است
+        var tSessionDate = PersianDateHelper.UtcToLocal(session.ScheduledStartUtc).Date;
+        var tPattern = await bellSchedule.GetDayPatternAsync(session.SchoolId, null,
+            ((int)tSessionDate.DayOfWeek + 1) % 7, tSessionDate);
+        if (tPattern.IsHoliday)
+        {
+            ViewData["Session"] = session;
+            ViewData["HolidayNote"] = "این روز تعطیل رسمی است؛ جلسهٔ مجازی در روز تعطیل برگزار نمی‌شود.";
+            return View("SessionClosed", session);
+        }
         // مدیریت: جلسهٔ پایان‌یافته/لغوشده فقط از طریق صفحهٔ جزئیات قابل بررسی است
         if (session.Status is VirtualSessionStatus.Ended or VirtualSessionStatus.Cancelled or VirtualSessionStatus.Failed)
             return RedirectToAction(nameof(Details), new { id });

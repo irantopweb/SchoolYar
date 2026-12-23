@@ -13,7 +13,8 @@ namespace SchoolYar.Web.Controllers;
 [Authorize]
 public class ParentPortalController(
     SchoolYarDbContext db,
-    SchoolYar.Infrastructure.Services.IAcademicEvaluationService evaluation) : Controller
+    SchoolYar.Infrastructure.Services.IAcademicEvaluationService evaluation,
+    SchoolYar.Web.Services.IBellScheduleService bellSchedule) : Controller
 {
     private Guid? UserId =>
         Guid.TryParse(User.FindFirst(ClaimTypes.NameIdentifier)?.Value, out var id) ? id : null;
@@ -102,6 +103,30 @@ public class ParentPortalController(
                 .OrderBy(s => s.DayOfWeek).ThenBy(s => s.PeriodIndex)
                 .Select(s => new ParentScheduleRow { Day = s.DayOfWeek, Period = s.PeriodIndex, Subject = s.Subject.Name })
                 .ToListAsync();
+
+            // OR-06.1 TASK 02: ساعت واقعی و وضعیت زنگ از الگوی مؤثر مدرسه (همان منبع پنل معلم/دانش‌آموز)
+            var todayLocal = PersianDateHelper.TodayInTimeZone();
+            int engineDay = ((int)todayLocal.DayOfWeek + 1) % 7; // شنبه=۰ … جمعه=۶
+            var dayPattern = await bellSchedule.GetDayPatternAsync(student.SchoolId, null, engineDay, todayLocal);
+            var nowClock = PersianDateHelper.UtcToLocal(DateTime.UtcNow).TimeOfDay;
+            static string HmP(TimeSpan t) => $"{t.Hours:00}:{t.Minutes:00}";
+            foreach (var row in model.Schedule)
+            {
+                var w = BellScheduleResolver.LessonWindow(dayPattern.Rows, row.Period);
+                row.StartFa = w is null ? "" : HmP(w.Value.Start);
+                row.EndFa = w is null ? "" : HmP(w.Value.End);
+                if (row.Day == engineDay)
+                {
+                    var st = BellScheduleTimingRules.LessonState(dayPattern.Rows, row.Period, nowClock,
+                        isHoliday: dayPattern.IsHoliday);
+                    row.StatusFa = LessonTimeStateFa.ToFa(st);
+                    row.StatusClass = LessonTimeStateFa.BadgeClass(st);
+                }
+            }
+            var dayWin = BellScheduleTimingRules.DayWindow(dayPattern.Rows);
+            ViewData["DayWindowFa"] = dayWin is null ? null : $"{HmP(dayWin.Value.Start)} تا {HmP(dayWin.Value.End)}";
+            ViewData["TodayEngineDay"] = engineDay;
+            ViewData["IsHolidayToday"] = dayPattern.IsHoliday;
         }
 
         // ---------- Phase 3.1: تکالیف، رویدادها و اطلاعیه‌های فرزند ----------
