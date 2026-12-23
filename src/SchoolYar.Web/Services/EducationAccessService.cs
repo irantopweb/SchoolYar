@@ -20,6 +20,13 @@ public interface IEducationAccessService
     /// <summary>شناسهٔ کلاس‌هایی که معلم طبق برنامهٔ هفتگی تدریس می‌کند.</summary>
     Task<List<Guid>> TaughtClassroomIdsAsync(Guid staffId);
 
+    /// <summary>
+    /// سیاست واحد دسترسی به تکالیف (OR-06.1 TASK 01): مالکیت (سازندهٔ تکلیف) یا تدریس واقعی جفت (درس، کلاس).
+    /// این همان قاعده‌ای است که <see cref="CanManageHomeworkAsync"/> و فهرست‌ها/شمارنده‌ها باید از آن استفاده کنند.
+    /// برای مدیر/کادر بدون محدودیت: همهٔ تکالیف حذف‌نشده.
+    /// </summary>
+    Task<HashSet<Guid>> AccessibleHomeworkIdsAsync(string activeRole, Guid? userId);
+
     /// <summary>نقشهٔ کلاس → شناسهٔ دروس تدریس‌شده در آن (برای وابستگی کلاس↔درس و انتخاب درس واقعی).</summary>
     Task<Dictionary<Guid, List<Guid>>> TaughtSubjectsByClassroomAsync(Guid staffId);
 
@@ -54,6 +61,33 @@ public class EducationAccessService(SchoolYarDbContext db) : IEducationAccessSer
             .Where(s => s.TeacherStaffId == staffId && !s.IsDeleted)
             .Select(s => s.ClassroomId).Distinct().ToListAsync();
 
+    public async Task<HashSet<Guid>> AccessibleHomeworkIdsAsync(string activeRole, Guid? userId)
+    {
+        var all = await db.Homeworks.IgnoreQueryFilters().AsNoTracking()
+            .Where(h => !h.IsDeleted)
+            .Select(h => new { h.Id, h.SubjectId, h.ClassroomIdsCsv, h.CreatedByUserId })
+            .ToListAsync();
+
+        var (isTeacher, staffId) = await GetTeacherScopeAsync(activeRole, userId);
+        if (!isTeacher || staffId is null)
+            return all.Select(h => h.Id).ToHashSet();
+
+        var slots = await db.ScheduleSlots.IgnoreQueryFilters().AsNoTracking()
+            .Where(s => s.TeacherStaffId == staffId.Value && !s.IsDeleted)
+            .Select(s => new { s.ClassroomId, s.SubjectId }).Distinct().ToListAsync();
+
+        var ids = new HashSet<Guid>();
+        foreach (var h in all)
+        {
+            // مالکیت (سازندهٔ تکلیف) — بدون اختلال برای صاحب تکلیف
+            if (userId is Guid u && h.CreatedByUserId == u) { ids.Add(h.Id); continue; }
+            // یا تدریس واقعی جفت (درس، کلاس) طبق برنامهٔ هفتگی
+            if (slots.Any(sl => sl.SubjectId == h.SubjectId && h.ClassroomIdsCsv.Contains(sl.ClassroomId.ToString())))
+                ids.Add(h.Id);
+        }
+        return ids;
+    }
+
     public async Task<Dictionary<Guid, List<Guid>>> TaughtSubjectsByClassroomAsync(Guid staffId)
     {
         var slots = await db.ScheduleSlots.IgnoreQueryFilters().AsNoTracking()
@@ -65,6 +99,9 @@ public class EducationAccessService(SchoolYarDbContext db) : IEducationAccessSer
 
     public async Task<bool> CanManageHomeworkAsync(string activeRole, Guid? userId, Homework hw)
     {
+        // OR-06.1 TASK 01: سیاست واحد — مالکیت (سازندهٔ تکلیف) یا تدریس جفت (درس، کلاس)
+        if (hw.CreatedByUserId is Guid owner && userId is Guid me && owner == me) return true;
+
         var (isTeacher, staffId) = await GetTeacherScopeAsync(activeRole, userId);
         if (!isTeacher || staffId is null) return true; // مدیر/کادر: بدون محدودیت
         var classIds = hw.ClassroomIdsCsv.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)

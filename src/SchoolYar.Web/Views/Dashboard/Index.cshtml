@@ -12,6 +12,15 @@
     <div class="alert alert-info small py-2"><i class="bi bi-info-circle"></i> سال نمایشی «@Model.DisplayYearTitle» انتخاب شده است — سال فعال کل مدرسه تغییر نکرده است. <a href="/">بازگشت به سال جاری</a></div>
 }
 
+@if (ViewData["NoBellSchedule"] is true)
+{
+    <div class="alert alert-warning small py-2">
+        <i class="bi bi-clock-history"></i>
+        ساعت‌بندی روز آموزشی مدرسه هنوز تعریف نشده است؛ برای نمایش ساعت هر زنگ و وضعیت دقیق آن‌ها، ساعت‌بندی را تکمیل کنید.
+        <a href="/Schedules/Bells" class="fw-bold">تعریف ساعت‌بندی</a>
+    </div>
+}
+
 <!-- ردیف ۱ — شاخص‌های کلیدی (هر ردیف مستقل در سطح Grid) -->
 <div class="row g-3 mb-3">
     <div class="col-6 col-lg-3">

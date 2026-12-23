@@ -282,6 +282,9 @@ public class DashboardController(
         // اگر مدرسه الگویی تعریف نکرده باشد ساعت نمایش داده نمی‌شود (داده ساختگی نمی‌سازیم).
         var bellPattern = await bellSchedule.GetDayPatternAsync(sid, null, scheduleDay, today);
         var bellRows = bellPattern.Rows;
+        // OR-06.1 TASK 03: اگر هیچ الگوی ساعت‌بندی تعریف نشده، پیام روشن + لینک تکمیل تنظیمات به مدیر
+        if (bellRows.Count == 0 && !bellPattern.IsHoliday)
+            ViewData["NoBellSchedule"] = true;
         string FormatTime(TimeSpan t) => $"{t.Hours:00}:{t.Minutes:00}";
         if (bellPattern.IsHoliday)
         {

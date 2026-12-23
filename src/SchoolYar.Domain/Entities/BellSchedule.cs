@@ -324,17 +324,28 @@ public sealed record BellDayPattern(List<SchoolBellPeriod> Rows, SchoolBellSched
 }
 
 
-/// <summary>وضعیت زمانی یک زنگ در روز جاری (OR-06 TASK 04).</summary>
+/// <summary>
+/// وضعیت یک زنگ/جلسه در روز جاری (OR-06.1 TASK 02).
+/// تفکیک: زمان‌بندی‌نشده ≠ تعطیل ≠ لغوشده؛ پایان ساعت به‌تنهایی «برگزارشده» نیست.
+/// </summary>
 public enum LessonTimeState
 {
-    /// <summary>هنوز آغاز نشده</summary>
-    Upcoming = 0,
-    /// <summary>در حال برگزاری</summary>
-    Ongoing = 1,
-    /// <summary>پایان یافته</summary>
-    Done = 2,
-    /// <summary>لغوشده / بدون برنامه (مثلاً روز تعطیل)</summary>
-    Cancelled = 3,
+    /// <summary>زمان‌بندی نشده: الگوی ساعت‌بندی تعریف نشده یا این زنگ در الگو نیست</summary>
+    NotScheduled = 0,
+    /// <summary>پیش رو (هنوز آغاز نشده)</summary>
+    Upcoming = 1,
+    /// <summary>در حال برگزاری (بین شروع و پایان تعریف‌شده)</summary>
+    Ongoing = 2,
+    /// <summary>پایان زمان برنامه‌ریزی‌شده — تأیید برگزاری واقعی هنوز ثبت نشده</summary>
+    ScheduledEnded = 3,
+    /// <summary>برگزارشدهٔ تأییدشده (حضور برای آن کلاس/روز ثبت شده)</summary>
+    ConfirmedHeld = 4,
+    /// <summary>لغوشده (دلیل صریح لغو)</summary>
+    Cancelled = 5,
+    /// <summary>تعطیل (استثنای تعطیلی تاریخ‌محور)</summary>
+    Holiday = 6,
+    /// <summary>جابه‌جاشده</summary>
+    Rescheduled = 7,
 }
 
 /// <summary>برچسب و کلاس وضعیت فارسی زنگ.</summary>
@@ -342,33 +353,48 @@ public static class LessonTimeStateFa
 {
     public static string ToFa(LessonTimeState s) => s switch
     {
+        LessonTimeState.NotScheduled => "زمان‌بندی نشده",
         LessonTimeState.Ongoing => "در حال برگزاری",
-        LessonTimeState.Done => "برگزارشده",
+        LessonTimeState.ScheduledEnded => "پایان ساعت (تأییدنشده)",
+        LessonTimeState.ConfirmedHeld => "برگزارشده",
         LessonTimeState.Cancelled => "لغوشده",
+        LessonTimeState.Holiday => "تعطیل",
+        LessonTimeState.Rescheduled => "جابه‌جاشده",
         _ => "پیش رو",
     };
 
     public static string BadgeClass(LessonTimeState s) => s switch
     {
         LessonTimeState.Ongoing => "status-active",
-        LessonTimeState.Done => "status-neutral",
+        LessonTimeState.ConfirmedHeld => "status-active",
+        LessonTimeState.ScheduledEnded => "status-neutral",
+        LessonTimeState.NotScheduled => "status-neutral",
         LessonTimeState.Cancelled => "status-danger",
+        LessonTimeState.Holiday => "status-pending",
+        LessonTimeState.Rescheduled => "status-info",
         _ => "status-info",
     };
 }
 
-/// <summary>قواعد زمانی زنگ‌ها: وضعیت هر زنگ و بازهٔ روز آموزشی (OR-06 TASK 03/04).</summary>
+/// <summary>قواعد زمانی زنگ‌ها: وضعیت هر زنگ و بازهٔ روز آموزشی (OR-06 TASK 03/04 · OR-06.1 TASK 02).</summary>
 public static class BellScheduleTimingRules
 {
     /// <summary>
-    /// وضعیت یک زنگ نسبت به زمان محلی فعلی؛ اگر زنگی با آن شماره در الگو نباشد
-    /// (مثلاً روز تعطیل) «لغوشده» برگردانده می‌شود.
+    /// وضعیت یک زنگ بر پایهٔ الگوی ساعت‌بندی، زمان محلی، تعطیلی و تأیید حضور.
+    /// - نبود الگوی ساعت‌بندی یا نبود ردیف این زنگ ⇒ زمان‌بندی‌نشده (نه لغوشده)
+    /// - تعطیلی تاریخ‌محور ⇒ تعطیل
+    /// - پایان ساعت به‌تنهایی ⇒ پایان زمان برنامه‌ریزی‌شده (نه برگزارشدهٔ تأییدشده)
     /// </summary>
-    public static LessonTimeState LessonState(IReadOnlyList<SchoolBellPeriod> dayRows, int periodIndex, TimeSpan nowLocal)
+    public static LessonTimeState LessonState(
+        IReadOnlyList<SchoolBellPeriod> dayRows, int periodIndex, TimeSpan nowLocal,
+        bool isHoliday = false, bool attendanceConfirmed = false, bool rescheduled = false)
     {
+        if (isHoliday) return LessonTimeState.Holiday;
         var row = dayRows.FirstOrDefault(r => r.Kind == BellPeriodKind.Lesson && r.PeriodIndex == periodIndex);
-        if (row is null) return LessonTimeState.Cancelled;
-        if (nowLocal >= row.EndTime) return LessonTimeState.Done;
+        if (row is null) return LessonTimeState.NotScheduled;
+        if (rescheduled) return LessonTimeState.Rescheduled;
+        if (nowLocal >= row.EndTime)
+            return attendanceConfirmed ? LessonTimeState.ConfirmedHeld : LessonTimeState.ScheduledEnded;
         if (nowLocal >= row.StartTime) return LessonTimeState.Ongoing;
         return LessonTimeState.Upcoming;
     }

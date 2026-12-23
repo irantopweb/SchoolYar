@@ -365,6 +365,85 @@ public class SchedulesController(SchoolYarDbContext db, IAuditService auditServi
         return RedirectToAction(nameof(Bells));
     }
 
+    /// <summary>
+    /// ویزارد اولیه: ایجاد الگوی پیشنهادی ساعت‌بندی (۶ زنگ ۴۵ دقیقه‌ای با تفریح ۲۰ دقیقه‌ای پس از زنگ ۴)
+    /// — OR-06.1 TASK 03. فقط وقتی هیچ ردیفی در آن دامنه وجود ندارد؛ هرگز الگوی موجود را بازنویسی نمی‌کند.
+    /// </summary>
+    [HttpPost]
+    [HasPermission(Permissions.ScheduleManage)]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> CreateSuggestedPattern(Guid? yearId, int? dayOfWeek)
+    {
+        var sid = SchoolId;
+        if (sid is null)
+        {
+            TempData["Error"] = "این کاربر به مدرسه‌ای متصل نیست.";
+            return RedirectToAction(nameof(Bells));
+        }
+
+        var exists = await db.SchoolBellPeriods.AnyAsync(p => p.SchoolId == sid.Value
+            && p.OverrideId == null && !p.IsDeleted
+            && p.AcademicYearId == yearId && p.DayOfWeek == dayOfWeek);
+        if (exists)
+        {
+            TempData["Error"] = "برای این دامنه از قبل ساعت‌بندی تعریف شده است؛ الگوی پیشنهادی فقط برای دامنهٔ خالی ساخته می‌شود.";
+            return RedirectToAction(nameof(Bells), new { yearId, dayOfWeek });
+        }
+
+        // ۰۷:۳۰ شروع · ۴ زنگ ۴۵ دقیقه‌ای · تفریح ۲۰ دقیقه‌ای · ۲ زنگ ۴۵ دقیقه‌ای
+        const int startMinutes = 7 * 60 + 30;
+        const int lessonMinutes = 45;
+        const int breakAfter = 4;
+        const int breakMinutes = 20;
+        var titles = new[] { "زنگ اول", "زنگ دوم", "زنگ سوم", "زنگ چهارم", "زنگ پنجم", "زنگ ششم", "زنگ هفتم", "زنگ هشتم" };
+        var rows = new List<SchoolBellPeriod>();
+        int cursor = startMinutes, order = 0;
+        for (int p = 1; p <= 6; p++)
+        {
+            if (p == breakAfter + 1) cursor += breakMinutes;
+            var st = TimeSpan.FromMinutes(cursor);
+            var en = st.Add(TimeSpan.FromMinutes(lessonMinutes));
+            rows.Add(new SchoolBellPeriod
+            {
+                SchoolId = sid.Value,
+                AcademicYearId = yearId,
+                DayOfWeek = dayOfWeek,
+                OrderIndex = ++order,
+                PeriodIndex = p,
+                Kind = BellPeriodKind.Lesson,
+                Title = titles[p - 1],
+                StartTime = st,
+                EndTime = en,
+                IsActive = true,
+            });
+            cursor += lessonMinutes;
+            if (p == breakAfter)
+            {
+                rows.Add(new SchoolBellPeriod
+                {
+                    SchoolId = sid.Value,
+                    AcademicYearId = yearId,
+                    DayOfWeek = dayOfWeek,
+                    OrderIndex = ++order,
+                    PeriodIndex = null,
+                    Kind = BellPeriodKind.Break,
+                    Title = "زنگ تفریح",
+                    StartTime = TimeSpan.FromMinutes(cursor),
+                    EndTime = TimeSpan.FromMinutes(cursor + breakMinutes),
+                    IsActive = true,
+                });
+                // تفریح پس از زنگ ۴: پایان آن = شروع زنگ ۵ (در تکرار بعدی cursor += breakMinutes اعمال می‌شود)
+            }
+        }
+
+        db.SchoolBellPeriods.AddRange(rows);
+        await db.SaveChangesAsync();
+        await auditService.LogAsync(nameof(SchoolBellPeriod), sid.Value.ToString(), AuditAction.Create,
+            summaryFa: $"الگوی پیشنهادی ساعت‌بندی ({BellPeriodKindFa.DayFa(dayOfWeek)}) با {rows.Count} ردیف ساخته شد.");
+        TempData["Success"] = "الگوی پیشنهادی ساخته شد؛ می‌توانید ساعت‌ها را ویرایش کنید.";
+        return RedirectToAction(nameof(Bells), new { yearId, dayOfWeek });
+    }
+
     /// <summary>پارس ساعت «HH:mm» با پذیرش ارقام فارسی/عربی (OR-06 TASK 03).</summary>
     private static bool TryParseClock(string? raw, out TimeSpan value)
     {

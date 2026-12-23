@@ -45,6 +45,21 @@
     </form>
 </div>
 
+<div class="card-sy p-3 mb-3">
+    <div class="d-flex justify-content-between align-items-center flex-wrap gap-2">
+        <div class="small text-muted">
+            اگر هنوز ساعت‌بندی تعریف نکرده‌اید، الگوی پیشنهادی (۶ زنگ ۴۵ دقیقه‌ای، شروع ۰۷:۳۰، تفریح ۲۰ دقیقه‌ای پس از زنگ ۴) را بسازید و سپس ساعت‌ها را ویرایش کنید.
+            نبود ساعت‌بندی به معنی لغو کلاس نیست؛ وضعیت زنگ‌ها «زمان‌بندی نشده» نمایش داده می‌شود.
+        </div>
+        <form method="post" action="/Schedules/CreateSuggestedPattern" class="d-inline">
+            @Html.AntiForgeryToken()
+            <input type="hidden" name="yearId" value="@(Model.YearId?.ToString() ?? "")" />
+            <input type="hidden" name="dayOfWeek" value="@(Model.DayOfWeek?.ToString() ?? "")" />
+            <button type="submit" class="btn btn-outline-success btn-sm"><i class="bi bi-magic"></i> ایجاد الگوی پیشنهادی</button>
+        </form>
+    </div>
+</div>
+
 <div class="card-sy p-3">
     <form method="post" action="/Schedules/Bells" id="bellsForm" autocomplete="off">
         @Html.AntiForgeryToken()

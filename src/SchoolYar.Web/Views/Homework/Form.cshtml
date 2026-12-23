@@ -21,7 +21,7 @@
     </div>
 }
 
-<form method="post" action="@formAction" enctype="multipart/form-data">
+<form method="post" action="@formAction" enctype="multipart/form-data" id="hwForm">
     @Html.AntiForgeryToken()
     <div class="card-sy p-3 mb-3">
         <div class="row g-3">
@@ -156,10 +156,24 @@
                 });
                 var sel = subj.selectedIndex >= 0 ? subj.options[subj.selectedIndex] : null;
                 if (sel && sel.hidden) subj.selectedIndex = 0;
-                if (msg) msg.hidden = !(checked.length > 1 && visibleSubjects === 0);
+                // OR-06.1 TASK 05: اگر هیچ درس مشترکی نباشد، پیام نمایش داده شود و دکمهٔ ثبت غیرفعال بماند
+                var noCommon = visibleSubjects === 0;
+                if (msg) msg.hidden = !noCommon;
+                var submitBtn = document.querySelector('#hwForm button[type="submit"]');
+                if (submitBtn) {
+                    submitBtn.disabled = noCommon;
+                    submitBtn.title = noCommon ? 'ترکیب کلاس و درس نامعتبر است؛ درس باید در همهٔ کلاس‌های هدف تدریس شود.' : '';
+                }
             }
             boxes.forEach(function (b) { b.addEventListener('change', apply); });
             apply();
+            // جلوگیری از ارسال دوباره با کلیک مکرر روی دکمهٔ ثبت (در صورت معتبر بودن ترکیب)
+            var frm = document.getElementById('hwForm');
+            if (frm) frm.addEventListener('submit', function (e) {
+                if (e.defaultPrevented) return;
+                var btn = frm.querySelector('button[type="submit"]');
+                if (btn) { setTimeout(function () { btn.disabled = true; btn.classList.add('disabled'); }, 0); }
+            });
         })();
         // Phase 4 §7: انتخاب تاریخ از روش استاندارد سامانه (data-pdatepicker + site.js) استفاده می‌شود.
         // کتابخانه persian-datepicker یک jQuery plugin (pDatepicker) است، نه تابع سراسری window.persianDatepicker.

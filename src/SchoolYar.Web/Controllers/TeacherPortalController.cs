@@ -55,21 +55,15 @@ public class TeacherPortalController(
     /// </summary>
     private async Task<List<Homework>> MyHomeworksAsync(Guid staffId, Guid? userId)
     {
-        var slots = await db.ScheduleSlots.IgnoreQueryFilters().AsNoTracking()
-            .Where(s => s.TeacherStaffId == staffId && !s.IsDeleted)
-            .Select(s => new { s.ClassroomId, s.SubjectId }).Distinct().ToListAsync();
-        var list = await db.Homeworks.IgnoreQueryFilters().AsNoTracking()
+        // OR-06.1 TASK 01: همان سیاست مشترک دسترسی (مالکیت یا تدریس جفت درس/کلاس) — بدون اختلاف با Authorization مقصد
+        var ids = await access.AccessibleHomeworkIdsAsync(ActiveRole, userId);
+        return await db.Homeworks.IgnoreQueryFilters().AsNoTracking()
             .Include(h => h.Subject)
-            .Where(h => !h.IsDeleted && h.Status != HomeworkStatus.Draft && h.Status != HomeworkStatus.Scheduled)
+            .Where(h => !h.IsDeleted
+                        && h.Status != HomeworkStatus.Draft && h.Status != HomeworkStatus.Scheduled
+                        && ids.Contains(h.Id))
+            .OrderByDescending(h => h.CreatedAt)
             .ToListAsync();
-        return list.Where(h =>
-            {
-                if (userId is Guid u && h.CreatedByUserId == u) return true;
-                var hwClasses = h.ClassroomIdsCsv.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
-                    .Select(s => Guid.TryParse(s, out var cid) ? cid : Guid.Empty).Where(g => g != Guid.Empty).ToList();
-                return slots.Any(sl => sl.SubjectId == h.SubjectId && hwClasses.Contains(sl.ClassroomId));
-            })
-            .OrderByDescending(h => h.CreatedAt).ToList();
     }
 
     // ===================== داشبورد =====================
@@ -97,16 +91,23 @@ public class TeacherPortalController(
             .OrderBy(s => s.PeriodIndex)
             .Select(s => new TodaySlot { Period = s.PeriodIndex, Subject = s.Subject!.Name, Classroom = s.Classroom!.Name, ClassroomId = s.ClassroomId })
             .ToListAsync();
+        // رکوردهای حضور امروز (هم برای تأیید برگزاری زنگ‌ها و هم کلاس‌های نیازمند حضور)
+        var dateOnly = today.Date;
+        var markedStudentIds = await db.AttendanceRecords.IgnoreQueryFilters().AsNoTracking()
+            .Where(a => a.Date == dateOnly && !a.IsDeleted).Select(a => a.StudentId).ToListAsync();
+        var markedClassroomIds = await db.AttendanceRecords.IgnoreQueryFilters().AsNoTracking()
+            .Where(a => a.Date == dateOnly && !a.IsDeleted).Select(a => a.ClassroomId).Distinct().ToListAsync();
+
         var nowLocalT = PersianDateHelper.UtcToLocal(DateTime.UtcNow).TimeOfDay;
         foreach (var ts in todaySlots)
         {
             var w = BellScheduleResolver.LessonWindow(bellRows, ts.Period);
             ts.StartFa = w is null ? "" : Fmt(w.Value.Start);
             ts.EndFa = w is null ? "" : Fmt(w.Value.End);
-            // OR-06 TASK 04: وضعیت هر زنگ (برگزارشده/در حال برگزاری/پیش رو/لغوشده) از زمان واقعی
-            var st = bellPattern.IsHoliday
-                ? LessonTimeState.Cancelled
-                : BellScheduleTimingRules.LessonState(bellRows, ts.Period, nowLocalT);
+            // OR-06.1 TASK 02: وضعیت دقیق زنگ (زمان‌بندی‌نشده/پیش رو/در حال برگزاری/پایان تأییدنشده/برگزارشده/تعطیل)
+            var st = BellScheduleTimingRules.LessonState(bellRows, ts.Period, nowLocalT,
+                isHoliday: bellPattern.IsHoliday,
+                attendanceConfirmed: markedClassroomIds.Contains(ts.ClassroomId));
             ts.StatusFa = LessonTimeStateFa.ToFa(st);
             ts.StatusClass = LessonTimeStateFa.BadgeClass(st);
         }
@@ -114,9 +115,6 @@ public class TeacherPortalController(
         ViewData["DayWindowFa"] = dayWindow is null ? null : $"{Fmt(dayWindow.Value.Start)} تا {Fmt(dayWindow.Value.End)}";
 
         // کلاس‌های نیازمند حضور و غیاب (زنگ‌های امروز بدون رکورد حضور)
-        var dateOnly = today.Date;
-        var markedStudentIds = await db.AttendanceRecords.IgnoreQueryFilters().AsNoTracking()
-            .Where(a => a.Date == dateOnly && !a.IsDeleted).Select(a => a.StudentId).ToListAsync();
         var attendanceNeeded = new List<AttendanceNeedRow>();
         foreach (var slot in todaySlots)
         {

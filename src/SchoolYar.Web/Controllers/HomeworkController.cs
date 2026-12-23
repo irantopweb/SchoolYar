@@ -99,15 +99,12 @@ public class HomeworkController(
         if (!string.IsNullOrWhiteSpace(search)) query = query.Where(h => h.Title.Contains(search));
 
         var entities = await query.OrderByDescending(h => h.CreatedAt).ToListAsync();
-        // TASK 02: محدودهٔ معلم — فقط تکالیف کلاس/درسی که واقعاً تدریس می‌کند (سیاست مشترک)
+        // OR-06.1 TASK 01: سیاست واحد دسترسی — مالکیت تکلیف یا تدریس جفت (درس، کلاس) از سرویس مشترک
         var (isTeacher, staffId) = await access.GetTeacherScopeAsync(ActiveRole, UserId);
         if (isTeacher && staffId is not null)
         {
-            var slots = await db.ScheduleSlots.IgnoreQueryFilters().AsNoTracking()
-                .Where(s => s.TeacherStaffId == staffId.Value && !s.IsDeleted)
-                .Select(s => new { s.ClassroomId, s.SubjectId }).Distinct().ToListAsync();
-            entities = entities.Where(h => slots.Any(sl => sl.SubjectId == h.SubjectId
-                && h.ClassroomIdsCsv.Contains(sl.ClassroomId.ToString()))).ToList();
+            var ids = await access.AccessibleHomeworkIdsAsync(ActiveRole, UserId);
+            entities = entities.Where(h => ids.Contains(h.Id)).ToList();
         }
         var list = entities.Select(h => new HomeworkRow
         {

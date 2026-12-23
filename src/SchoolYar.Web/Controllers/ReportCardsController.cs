@@ -224,6 +224,14 @@ public class ReportCardsController(
             return RedirectToAction(nameof(Card), new { id, yearId });
         }
 
+        // OR-06.1 TASK 06: کارنامهٔ فاقد نمرهٔ معتبر منتشرشده نباید به‌عنوان کارنامهٔ رسمی نهایی صادر شود
+        var evalCheck = await evaluation.EvaluateAsync(id, sid.Value, yearId);
+        if (evalCheck.Subjects.Count == 0)
+        {
+            TempData["Error"] = "برای این دانش‌آموز در سال انتخاب‌شده نمرهٔ معتبرِ منتشرشده‌ای وجود ندارد؛ ابتدا نمرات را ثبت و منتشر کنید، سپس کارنامه را نهایی کنید.";
+            return RedirectToAction(nameof(Card), new { id, yearId });
+        }
+
         try
         {
             var issuedBy = User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value ?? "";
