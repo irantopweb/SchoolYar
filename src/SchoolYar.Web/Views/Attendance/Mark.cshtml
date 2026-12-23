@@ -7,21 +7,25 @@
 
 <div class="alert alert-info py-2 small mb-3">
     <i class="bi bi-info-circle"></i>
-    این فرم <strong>حضور روزانه</strong> را ثبت می‌کند (برای هر دانش‌آموز یک رکورد در هر روز).
-    ثبت حضور به‌تفکیک هر زنگ/جلسهٔ درسی در این نسخه پشتیبانی نمی‌شود؛ برای هر جلسه از وضعیت برنامهٔ روز («برگزارشده/تعطیل/لغو») استفاده کنید.
+    دو مدل ثبت وجود دارد: <strong>حضور روزانه</strong> (یک رکورد برای هر دانش‌آموز در روز — مبنای درصد حضور و گزارش‌های رسمی)
+    و <strong>حضور هر جلسه/زنگ</strong> (از فهرست «نوع ثبت»، یک رکورد برای همان زنگ — در آمار روزانه شمرده نمی‌شود).
 </div>
 
 <div class="card-sy p-3 mb-3">
     <form method="get" asp-action="Mark" class="row g-2 align-items-end">
-        <div class="col-md-5">
+        <div class="col-md-4">
             <label class="form-label small mb-1" for="classroomSelect">کلاس</label>
             <select id="classroomSelect" name="classroomId" class="form-select form-select-sm" asp-items="Model.ClassroomOptions"></select>
         </div>
-        <div class="col-md-4">
+        <div class="col-md-3">
             <label class="form-label small mb-1" for="dateInput">تاریخ (شمسی)</label>
             <input type="text" id="dateInput" name="date" value="@Model.DateJalali" class="form-control form-control-sm" data-pdatepicker placeholder="1404/09/20" />
         </div>
         <div class="col-md-3">
+            <label class="form-label small mb-1" for="periodSelect">نوع ثبت</label>
+            <select id="periodSelect" name="period" class="form-select form-select-sm" asp-items="Model.PeriodOptions"></select>
+        </div>
+        <div class="col-md-2">
             <button type="submit" class="btn btn-sm btn-primary w-100"><i class="bi bi-arrow-repeat"></i> بارگذاری</button>
         </div>
     </form>
@@ -33,10 +37,28 @@
 }
 else
 {
+    @if (Model.IsLessonMode)
+    {
+        @if (Model.LessonBlocked)
+        {
+            <div class="alert alert-warning py-2 small">@Model.LessonNoteFa</div>
+            <a href="/Attendance/Mark?classroomId=@Model.ClassroomId&date=@Model.DateJalali" class="btn btn-outline-secondary btn-sm">بازگشت به حضور روزانه</a>
+        }
+        else
+        {
+            <div class="alert alert-info py-2 small">
+                <i class="bi bi-clock-history"></i> در حال ثبت <strong>حضور جلسهٔ زنگ @Model.PeriodIndex</strong> — @Model.LessonNoteFa
+                <span class="text-muted">(این رکورد در آمار حضور روزانه شمرده نمی‌شود.)</span>
+            </div>
+        }
+    }
+    @if (!Model.LessonBlocked)
+    {
     <form method="post" asp-action="Save" data-dirty-guard>
         @Html.AntiForgeryToken()
         <input type="hidden" name="ClassroomId" value="@Model.ClassroomId" />
         <input type="hidden" name="Date" value="@Model.DateJalali" />
+        <input type="hidden" name="PeriodIndex" value="@(Model.PeriodIndex?.ToString() ?? "")" />
 
         <div class="card-sy p-3 mb-3">
             <div class="d-flex flex-wrap gap-2 align-items-center">
@@ -122,6 +144,7 @@ else
             }
         </div>
     </form>
+    }
 }
 
 @if (Model.Rows.Any(r => r.HasRecord))

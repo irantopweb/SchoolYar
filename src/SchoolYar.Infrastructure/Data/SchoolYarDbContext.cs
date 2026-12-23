@@ -50,6 +50,8 @@ public class SchoolYarDbContext(
 
     // فاز ۲-A: عملیات روزانه
     public DbSet<AttendanceRecord> AttendanceRecords => Set<AttendanceRecord>();
+    /// <summary>OR-06.1 TASK 04: حضور به‌تفکیک هر جلسه/زنگ (مستقل از حضور روزانه).</summary>
+    public DbSet<LessonAttendanceRecord> LessonAttendanceRecords => Set<LessonAttendanceRecord>();
     public DbSet<TuitionInvoice> TuitionInvoices => Set<TuitionInvoice>();
     public DbSet<Installment> Installments => Set<Installment>();
     public DbSet<Payment> Payments => Set<Payment>();

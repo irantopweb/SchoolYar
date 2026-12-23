@@ -231,6 +231,24 @@ public class AttendanceRecordConfiguration : IEntityTypeConfiguration<Attendance
     }
 }
 
+/// <summary>OR-06.1 TASK 04: حضور به‌تفکیک هر جلسه/زنگ — جدول مستقل از حضور روزانه.</summary>
+public class LessonAttendanceRecordConfiguration : IEntityTypeConfiguration<LessonAttendanceRecord>
+{
+    public void Configure(EntityTypeBuilder<LessonAttendanceRecord> b)
+    {
+        b.ToTable("LessonAttendanceRecords");
+        b.Property(x => x.Note).HasMaxLength(500);
+        // به‌ازای هر دانش‌آموز حداکثر یک رکورد در هر جلسهٔ همان روز
+        b.HasIndex(x => new { x.StudentId, x.Date, x.PeriodIndex }).IsUnique();
+        b.HasIndex(x => new { x.SchoolId, x.ClassroomId, x.Date });
+        b.HasOne(x => x.Student).WithMany().HasForeignKey(x => x.StudentId)
+            .OnDelete(DeleteBehavior.Restrict);
+        b.HasOne(x => x.Classroom).WithMany().HasForeignKey(x => x.ClassroomId)
+            .OnDelete(DeleteBehavior.Restrict);
+        b.Property(x => x.RowVersion).IsRowVersion();
+    }
+}
+
 // ===================== فاز ۲-A: مالی و شهریه =====================
 public class TuitionInvoiceConfiguration : IEntityTypeConfiguration<TuitionInvoice>
 {

@@ -16,7 +16,8 @@ namespace SchoolYar.Web.Controllers;
 public class AttendanceController(
     SchoolYarDbContext db,
     IAuditService auditService,
-    IMessageService messageService) : Controller
+    IMessageService messageService,
+    SchoolYar.Web.Services.IBellScheduleService bellSchedule) : Controller
 {
     private Guid? SchoolId =>
         Guid.TryParse(User.FindFirst("school_id")?.Value, out var id) ? id : null;
@@ -42,7 +43,7 @@ public class AttendanceController(
 
     [HttpGet]
     [HasPermission(Permissions.AttendanceView)]
-    public async Task<IActionResult> Mark(Guid? classroomId, string? date)
+    public async Task<IActionResult> Mark(Guid? classroomId, string? date, int? period)
     {
         var sid = SchoolId;
         if (sid is null) return NotFound();
@@ -76,6 +77,19 @@ public class AttendanceController(
             ClassroomOptions = options,
         };
 
+        // OR-06.1 TASK 04: انتخاب «حضور روزانه» یا «حضور یک جلسه/زنگ» از الگوی مؤثر همان روز
+        var engineDay = ((int)day.DayOfWeek + 1) % 7; // شنبه=۰ … جمعه=۶
+        var dayPattern = await bellSchedule.GetDayPatternAsync(sid, null, engineDay, day);
+        model.PeriodOptions.Add(new SelectListItem("حضور روزانه (کل روز)", "", period is null));
+        foreach (var pr in dayPattern.Rows.Where(r => r.Kind == BellPeriodKind.Lesson && r.PeriodIndex.HasValue)
+                     .OrderBy(r => r.PeriodIndex))
+        {
+            model.PeriodOptions.Add(new SelectListItem(
+                $"زنگ {pr.PeriodIndex} — {pr.Title} ({pr.StartTime.Hours:00}:{pr.StartTime.Minutes:00}–{pr.EndTime.Hours:00}:{pr.EndTime.Minutes:00})",
+                pr.PeriodIndex!.Value.ToString(), period == pr.PeriodIndex));
+        }
+        model.PeriodIndex = period;
+
         if (targetClass is Guid cid)
         {
             var students = await db.Students
@@ -84,23 +98,60 @@ public class AttendanceController(
                 .Select(s => new { s.Id, s.FirstName, s.LastName, s.FileNumber })
                 .ToListAsync();
 
-            var existing = await db.AttendanceRecords
-                .Where(a => a.SchoolId == sid && a.ClassroomId == cid && a.Date == day)
-                .ToDictionaryAsync(a => a.StudentId, a => a);
-
-            foreach (var st in students)
+            if (period is int pIdx)
             {
-                existing.TryGetValue(st.Id, out var rec);
-                model.Rows.Add(new AttendanceRowViewModel
+                // حالت «جلسه/زنگ»: روز تعطیل → ثبت لازم نیست؛ نبود ساعت‌بندی → زمان‌بندی‌نشده
+                if (dayPattern.IsHoliday)
                 {
-                    StudentId = st.Id,
-                    StudentName = st.FirstName + " " + st.LastName,
-                    FileNumber = st.FileNumber,
-                    // «ثبت نشده» = null (نه حاضرِ پیش‌فرض) — تمایز صفر از ثبت‌نکردن مهم است.
-                    Status = rec?.Status,
-                    Note = rec?.Note,
-                    HasRecord = rec is not null,
-                });
+                    model.LessonBlocked = true;
+                    model.LessonNoteFa = "این روز تعطیل رسمی است؛ ثبت حضور این جلسه لازم نیست.";
+                }
+                else
+                {
+                    var st = BellScheduleTimingRules.LessonState(dayPattern.Rows, pIdx,
+                        PersianDateHelper.UtcToLocal(DateTime.UtcNow).TimeOfDay, isHoliday: dayPattern.IsHoliday);
+                    model.LessonNoteFa = $"وضعیت جلسه: {LessonTimeStateFa.ToFa(st)}" +
+                        (st == LessonTimeState.NotScheduled ? " — این زنگ در ساعت‌بندی مدرسه تعریف نشده است (به معنی لغو نیست)." : "");
+                }
+
+                var existingLesson = await db.LessonAttendanceRecords
+                    .Where(a => a.SchoolId == sid && a.ClassroomId == cid && a.Date == day && a.PeriodIndex == pIdx)
+                    .ToDictionaryAsync(a => a.StudentId, a => a);
+
+                foreach (var st in students)
+                {
+                    existingLesson.TryGetValue(st.Id, out var rec);
+                    model.Rows.Add(new AttendanceRowViewModel
+                    {
+                        StudentId = st.Id,
+                        StudentName = st.FirstName + " " + st.LastName,
+                        FileNumber = st.FileNumber,
+                        Status = rec?.Status,
+                        Note = rec?.Note,
+                        HasRecord = rec is not null,
+                    });
+                }
+            }
+            else
+            {
+                var existing = await db.AttendanceRecords
+                    .Where(a => a.SchoolId == sid && a.ClassroomId == cid && a.Date == day)
+                    .ToDictionaryAsync(a => a.StudentId, a => a);
+
+                foreach (var st in students)
+                {
+                    existing.TryGetValue(st.Id, out var rec);
+                    model.Rows.Add(new AttendanceRowViewModel
+                    {
+                        StudentId = st.Id,
+                        StudentName = st.FirstName + " " + st.LastName,
+                        FileNumber = st.FileNumber,
+                        // «ثبت نشده» = null (نه حاضرِ پیش‌فرض) — تمایز صفر از ثبت‌نکردن مهم است.
+                        Status = rec?.Status,
+                        Note = rec?.Note,
+                        HasRecord = rec is not null,
+                    });
+                }
             }
 
             model.AlreadyMarked = model.Rows.Any(r => r.HasRecord);
@@ -151,6 +202,59 @@ public class AttendanceController(
             .ToListAsync();
         var nameById = students.ToDictionary(s => s.Id, s => s.Name);
         var validIds = nameById.Keys.ToHashSet();
+
+        // OR-06.1 TASK 04: ثبت «حضور هر جلسه/زنگ» در جدول مستقل — آمار حضور روزانه دست‌نخورده می‌ماند
+        if (form.PeriodIndex is int periodNo)
+        {
+            var pat = await bellSchedule.GetDayPatternAsync(sid, null, ((int)day.DayOfWeek + 1) % 7, day);
+            if (pat.IsHoliday)
+            {
+                TempData["Error"] = "این روز تعطیل رسمی است؛ ثبت حضور این جلسه لازم نیست.";
+                return RedirectToAction(nameof(Mark), new { classroomId = form.ClassroomId, date = PersianDateHelper.ToJalaliString(day), period = form.PeriodIndex });
+            }
+
+            var existLesson = await db.LessonAttendanceRecords
+                .Where(a => a.SchoolId == sid && a.ClassroomId == form.ClassroomId && a.Date == day && a.PeriodIndex == periodNo)
+                .ToListAsync();
+            var bySt = existLesson.ToDictionary(a => a.StudentId);
+            int cNew = 0, cUpd = 0;
+            var nowL = DateTime.UtcNow;
+            foreach (var entry in form.Entries)
+            {
+                if (!validIds.Contains(entry.StudentId)) continue;
+                if (entry.Status is null) continue;
+                if (bySt.TryGetValue(entry.StudentId, out var recL))
+                {
+                    recL.Status = entry.Status.Value;
+                    recL.Note = string.IsNullOrWhiteSpace(entry.Note) ? null : entry.Note.Trim();
+                    recL.RecordedByUserId = UserId;
+                    recL.RecordedAt = nowL;
+                    cUpd++;
+                }
+                else
+                {
+                    db.LessonAttendanceRecords.Add(new LessonAttendanceRecord
+                    {
+                        SchoolId = sid.Value,
+                        StudentId = entry.StudentId,
+                        ClassroomId = form.ClassroomId,
+                        Date = day,
+                        PeriodIndex = periodNo,
+                        Status = entry.Status.Value,
+                        Note = string.IsNullOrWhiteSpace(entry.Note) ? null : entry.Note.Trim(),
+                        RecordedByUserId = UserId,
+                        RecordedAt = nowL,
+                    });
+                    cNew++;
+                }
+            }
+            await db.SaveChangesAsync();
+            await auditService.LogAsync(nameof(LessonAttendanceRecord), form.ClassroomId.ToString(), AuditAction.Update,
+                summaryFa: $"حضور جلسهٔ زنگ {periodNo} کلاس «{classroom.Name}» در {PersianDateHelper.ToJalaliString(day)} ثبت شد ({cNew} جدید، {cUpd} به‌روزرسانی).",
+                schoolId: sid);
+            TempData["Success"] = $"حضور جلسهٔ زنگ {periodNo} ثبت شد ({cNew} جدید، {cUpd} به‌روزرسانی). آمار حضور روزانه دست‌نخورده ماند.";
+            return RedirectToAction(nameof(Mark), new { classroomId = form.ClassroomId, date = PersianDateHelper.ToJalaliString(day), period = periodNo });
+        }
 
         var existing = await db.AttendanceRecords
             .Where(a => a.SchoolId == sid && a.ClassroomId == form.ClassroomId && a.Date == day)

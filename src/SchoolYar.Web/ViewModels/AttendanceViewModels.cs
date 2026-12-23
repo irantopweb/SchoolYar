@@ -12,6 +12,13 @@ public class AttendanceMarkViewModel
     public string DateJalali { get; set; } = string.Empty;
     public List<SelectListItem> ClassroomOptions { get; set; } = [];
     public List<AttendanceRowViewModel> Rows { get; set; } = [];
+    /// <summary>OR-06.1 TASK 04: زنگ/جلسهٔ انتخاب‌شده؛ null یعنی «حضور روزانه».</summary>
+    public int? PeriodIndex { get; set; }
+    public List<SelectListItem> PeriodOptions { get; set; } = [];
+    /// <summary>یادداشت/هشدار حالت جلسه (مثلاً تعطیل یا زمان‌بندی‌نشده).</summary>
+    public string? LessonNoteFa { get; set; }
+    public bool LessonBlocked { get; set; }
+    public bool IsLessonMode => PeriodIndex.HasValue;
     public bool AlreadyMarked { get; set; }
     public int PresentCount { get; set; }
     public int LateCount { get; set; }
@@ -44,6 +51,8 @@ public class MarkAttendanceForm
     /// <summary>تاریخ شمسی روز (YYYY/MM/DD).</summary>
     [Required(ErrorMessage = "تاریخ الزامی است.")]
     public string Date { get; set; } = string.Empty;
+    /// <summary>OR-06.1 TASK 04: اگر مقدار داشته باشد، حضور «همان جلسه/زنگ» ثبت می‌شود.</summary>
+    public int? PeriodIndex { get; set; }
     public List<AttendanceEntryInput> Entries { get; set; } = [];
 }
 
