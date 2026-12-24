@@ -165,6 +165,23 @@ public class SchedulesController(SchoolYarDbContext db, IAuditService auditServi
     public async Task<IActionResult> Bells(Guid? yearId, int? dayOfWeek, Guid? overrideId)
     {
         var model = await BuildBellFormAsync(yearId, dayOfWeek, overrideId);
+        // OR-07.2 TASK 07 (مورد ۶): هشدار «زنگ‌های برنامهٔ هفتگی که در الگوی روزانهٔ خود ساعت تعریف‌شده ندارند»
+        // روز/زنگ‌هایی که در ScheduleSlots وجود دارند اما در SchoolBellPeriods (پیش‌فرض یا اختصاصی همان روز) نیستند.
+        if (SchoolId is Guid sid)
+        {
+            var slots = await db.ScheduleSlots.IgnoreQueryFilters().AsNoTracking()
+                .Where(s => s.SchoolId == sid && !s.IsDeleted)
+                .Select(s => new { s.DayOfWeek, s.PeriodIndex }).ToListAsync();
+            var bells = await db.SchoolBellPeriods.IgnoreQueryFilters().AsNoTracking()
+                .Where(b => b.SchoolId == sid && !b.IsDeleted && b.IsActive && b.Kind == BellPeriodKind.Lesson)
+                .Select(b => new { b.DayOfWeek, b.PeriodIndex }).ToListAsync();
+            var missing = slots
+                .Where(s => !bells.Any(b => b.PeriodIndex == s.PeriodIndex && (b.DayOfWeek == null || b.DayOfWeek == s.DayOfWeek)))
+                .GroupBy(s => new { s.DayOfWeek, s.PeriodIndex })
+                .Select(g => new MissingBellRow { DayFa = BellPeriodKindFa.DayFa(g.Key.DayOfWeek), PeriodIndex = g.Key.PeriodIndex, Count = g.Count() })
+                .OrderBy(x => x.DayFa).ThenBy(x => x.PeriodIndex).ToList();
+            ViewData["MissingBellPeriods"] = missing;
+        }
         return View(model);
     }
 
@@ -655,4 +672,12 @@ public class SchedulesController(SchoolYarDbContext db, IAuditService auditServi
         }
         return model;
     }
+}
+
+/// <summary>OR-07.2 TASK 07: ردیف هشدار زنگ برنامهٔ هفتگی که در الگوی روزانه‌اش ساعت تعریف‌شده ندارد.</summary>
+public sealed class MissingBellRow
+{
+    public string DayFa { get; set; } = string.Empty;
+    public int PeriodIndex { get; set; }
+    public int Count { get; set; }
 }

@@ -503,7 +503,8 @@ public class HomeworkController(
             hw.PublishedByUserId = UserId;
             await EnsureSubmissionsAsync(hw);
             await NotifyClassAsync(hw, MessageType.HomeworkPublished, "تکلیف جدید",
-                $"تکلیف «{hw.Title}» منتشر شد." + (hw.DueAtUtc is not null ? " لطفاً تا مهلت تحویل دهید." : ""),
+                // OR-07.2 TASK 07: کوتاه‌شناسه در متن — تکالیف هم‌نام قابل تفکیک نمایش داده شوند
+                $"تکلیف «{hw.Title}» ({HomeworkRules.ShortCode(hw.Id)}) منتشر شد." + (hw.DueAtUtc is not null ? " لطفاً تا مهلت تحویل دهید." : ""),
                 $"/StudentPortal/Homework/{id}", $"hw-pub-{hw.Id}");
         }
         await calendarSync.SyncHomeworkDeadlineAsync(hw.SchoolId, hw.Id, hw.Title, hw.DueAtUtc,
@@ -749,7 +750,7 @@ public class HomeworkController(
     [HttpPost]
     [HasPermission(Permissions.SchoolManage)]
     [ValidateAntiForgeryToken]
-    public async Task<IActionResult> RepairDueDate(Guid id, string? newDueJalali, string? newDueTime, string? noteFa)
+    public async Task<IActionResult> RepairDueDate(Guid id, string? newDueJalali, string? newDueTime, string? noteFa, bool confirmed = false)
     {
         var sid = SchoolId;
         if (sid is null) return NotFound();
@@ -759,6 +760,12 @@ public class HomeworkController(
         if (!HomeworkRules.IsSuspiciousDueDate(hw.DueAtUtc))
         {
             TempData["Error"] = "مهلت این تکلیف مشکوک/نامعتبر نیست؛ نیازی به اصلاح این ابزار نیست.";
+            return RedirectToAction(nameof(DueDateRepair));
+        }
+        // OR-07.2 TASK 07: اصلاح فقط با «تأیید صریح مدیر» (تیک‌گرفتن چک‌باکس تأیید) پذیرفته می‌شود.
+        if (!confirmed)
+        {
+            TempData["Error"] = "برای اصلاح، ابتدا «تأیید صریح مدیر» را تیک بزنید — این ابزار بدون تأیید، تاریخ را حدس نمی‌زند و تغییر نمی‌دهد.";
             return RedirectToAction(nameof(DueDateRepair));
         }
 

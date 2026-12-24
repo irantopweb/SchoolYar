@@ -484,7 +484,9 @@ public class StudentPortalController(SchoolYarDbContext db, SchoolYar.Web.Servic
         }
         else
         {
-            var isResubmit = sub.Status is SubmissionStatus.ReturnedForRevision or SubmissionStatus.Late;
+            // OR-07.2 TASK 07: فقط ReturnedForRevision «ارسال مجدد» است؛ Late تحویل نهایی محسوب می‌شود
+            // (و دیگر CanSubmit برای Late مجاز نیست، پس به اینجا هم نمی‌رسد).
+            var isResubmit = sub.Status == SubmissionStatus.ReturnedForRevision;
             sub.TextAnswer = textAnswer;
             sub.DraftAnswer = null;
             sub.FirstSubmittedAtUtc ??= now;

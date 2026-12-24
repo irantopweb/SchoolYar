@@ -11,12 +11,13 @@ public class HomeworkStudentOrderingTests
     private static readonly DateTime Now = new(2026, 12, 24, 10, 0, 0, DateTimeKind.Utc);
 
     [Fact]
-    public void NeedsStudentAction_True_ForOpenOrLateStatuses()
+    public void NeedsStudentAction_True_ForOpenStatusesOnly_NotLate()
     {
+        // OR-07.2 TASK 07: Late = تحویل نهایی با تأخیر (انجام‌شده) — دیگر «در انتظار اقدام» نیست
         Assert.True(HomeworkRules.NeedsStudentAction(SubmissionStatus.NotSubmitted));
         Assert.True(HomeworkRules.NeedsStudentAction(SubmissionStatus.Draft));
         Assert.True(HomeworkRules.NeedsStudentAction(SubmissionStatus.ReturnedForRevision));
-        Assert.True(HomeworkRules.NeedsStudentAction(SubmissionStatus.Late));
+        Assert.False(HomeworkRules.NeedsStudentAction(SubmissionStatus.Late));
     }
 
     [Fact]
@@ -29,14 +30,15 @@ public class HomeworkStudentOrderingTests
     }
 
     [Fact]
-    public void IsSubmittedOrDone_True_ForSubmittedStatusesOnly()
+    public void IsSubmittedOrDone_True_ForSubmittedStatuses_IncludingLate()
     {
+        // OR-07.2 TASK 07: Late هم «انجام‌شده» است (در بخش «تحویل‌شده/تکمیل‌شده» نمایش داده شود)
         Assert.True(HomeworkRules.IsSubmittedOrDone(SubmissionStatus.Submitted));
+        Assert.True(HomeworkRules.IsSubmittedOrDone(SubmissionStatus.Late));
         Assert.True(HomeworkRules.IsSubmittedOrDone(SubmissionStatus.UnderReview));
         Assert.True(HomeworkRules.IsSubmittedOrDone(SubmissionStatus.Graded));
         Assert.True(HomeworkRules.IsSubmittedOrDone(SubmissionStatus.PublishedResult));
         Assert.False(HomeworkRules.IsSubmittedOrDone(SubmissionStatus.NotSubmitted));
-        Assert.False(HomeworkRules.IsSubmittedOrDone(SubmissionStatus.Late));
     }
 
     [Fact]
@@ -102,17 +104,21 @@ public class HomeworkStudentOrderingTests
     }
 
     [Fact]
-    public void SortForStudent_LateStatusCountsAsOpen_OverdueGoesFirst()
+    public void SortForStudent_LateStatusIsDone_OrdertsWithSubmittedBucket()
     {
+        // OR-07.2 TASK 07: Late = انجام‌شده (bucket 2) و دیگر در صف «باز» نیست
         var hwLate = Guid.NewGuid();
         var hwDone = Guid.NewGuid();
+        var hwOpen = Guid.NewGuid();
         var rows = new (Guid Id, SubmissionStatus Status, DateTime? DueAtUtc)[]
         {
             (hwDone, SubmissionStatus.Graded, Now.AddDays(10)),
             (hwLate, SubmissionStatus.Late, Now.AddDays(-3)),
+            (hwOpen, SubmissionStatus.NotSubmitted, Now.AddDays(1)),
         };
         var sorted = HomeworkRules.SortForStudent(rows, Now).Select(r => r.Id).ToList();
-        Assert.Equal(new[] { hwLate, hwDone }, sorted);
+        // باز آینده (bucket 1) قبل از هر دو انجام‌شده (bucket 2)؛ درون bucket 2 ترتیب بر اساس مهلت: Late دیروز قبل از Graded آینده
+        Assert.Equal(new[] { hwOpen, hwLate, hwDone }, sorted);
     }
 
     // ---------- OR-07.1 TASK 01: CanSaveDraft (سیاست یکپارچهٔ پیش‌نویس) ----------
@@ -124,7 +130,7 @@ public class HomeworkStudentOrderingTests
     [InlineData(SubmissionStatus.NotSubmitted, true)]
     [InlineData(SubmissionStatus.Draft, true)]
     [InlineData(SubmissionStatus.ReturnedForRevision, true)]
-    [InlineData(SubmissionStatus.Late, true)]
+    [InlineData(SubmissionStatus.Late, false)]      // OR-07.2 TASK 07: Late قفل است
     [InlineData(SubmissionStatus.Submitted, false)]
     [InlineData(SubmissionStatus.UnderReview, false)]
     [InlineData(SubmissionStatus.Graded, false)]
@@ -160,5 +166,31 @@ public class HomeworkStudentOrderingTests
     {
         Assert.Equal("", HomeworkRules.SuspiciousDueDateReason(new DateTime(2026, 12, 31)));
         Assert.Contains("شمسی", HomeworkRules.SuspiciousDueDateReason(new DateTime(1405, 10, 3)));
+    }
+
+    // ---------- OR-07.2 TASK 07: قفل پاسخ Submitted و Late ----------
+
+    [Fact]
+    public void CanSubmit_Late_IsLocked_EvenWhenAllowLateSubmission()
+    {
+        // مجاز بودن تحویل اولیه با تأخیر ≠ مجاز بودن ارسال نامحدود پاسخ
+        var hw = new Homework { Status = HomeworkStatus.Published, DueAtUtc = DateTime.UtcNow.AddDays(-1),
+            AllowLateSubmission = true, AllowResubmission = true };
+        Assert.False(HomeworkRules.CanSubmit(hw, SubmissionStatus.Late, DateTime.UtcNow));
+        Assert.False(HomeworkRules.CanSubmit(hw, SubmissionStatus.Submitted, DateTime.UtcNow));
+        // بازکردن مجدد فقط با ReturnedForRevision صریح معلم
+        Assert.True(HomeworkRules.CanSubmit(hw, SubmissionStatus.ReturnedForRevision, DateTime.UtcNow));
+        // تحویل اولیه با تأخیر هنوز مجاز است
+        Assert.True(HomeworkRules.CanSubmit(hw, SubmissionStatus.NotSubmitted, DateTime.UtcNow));
+    }
+
+    [Fact]
+    public void ShortCode_IsSixStableCharsFromGuid()
+    {
+        var id = Guid.Parse("1066b7ce-8d72-4b84-97aa-d0633a71c7d2");
+        var code = HomeworkRules.ShortCode(id);
+        Assert.Equal(6, code.Length);
+        Assert.Equal("1066B7", code);
+        Assert.Equal(code, HomeworkRules.ShortCode(id)); // پایدار
     }
 }

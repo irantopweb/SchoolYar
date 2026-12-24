@@ -13,6 +13,25 @@
     <a class="btn btn-outline-secondary btn-sm" href="/Schedules">بازگشت به برنامه هفتگی</a>
 </div>
 
+@* OR-07.2 TASK 07: هشدار زنگ‌های برنامهٔ هفتگی که در الگوی روز خود ساعت تعریف‌شده ندارند *@
+@{
+    var missingBells = ViewData["MissingBellPeriods"] as List<SchoolYar.Web.Controllers.MissingBellRow> ?? new();
+}
+@if (missingBells.Count > 0)
+{
+    <div class="alert alert-warning py-2 small">
+        <i class="bi bi-exclamation-triangle"></i>
+        <strong>برخی زنگ‌های برنامهٔ هفتگی در الگوی روزانهٔ خود ساعت تعریف‌شده ندارند</strong> — تا زمان تعریف ساعت، وضعیت آن زنگ «زمان‌بندی نشده» نمایش داده می‌شود:
+        <ul class="mb-0 mt-1">
+            @foreach (var m in missingBells)
+            {
+                <li>@m.DayFa — زنگ @m.PeriodIndex (@m.Count زنگ برنامه)</li>
+            }
+        </ul>
+        <div class="mt-1">راه‌حل: در همان روز (الگوی اختصاصی روز) یا در الگوی پیش‌فرض، ساعت شروع/پایان همان زنگ را تعریف کنید.</div>
+    </div>
+}
+
 @if (!string.IsNullOrWhiteSpace(Model.ErrorFa))
 {
     <div class="alert alert-danger py-2 small">@Model.ErrorFa</div>

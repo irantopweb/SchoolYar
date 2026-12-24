@@ -45,8 +45,10 @@ public sealed class CalendarSyncService(SchoolYarDbContext db) : ICalendarSyncSe
         DateTime? dueUtc, bool active, string audienceCsv, CancellationToken ct = default)
     {
         if (dueUtc is null) { await CancelAsync(schoolId, CalendarEventSource.Homework, homeworkId, ct); return; }
+        // OR-07.2 TASK 07: کوتاه‌شناسهٔ تکلیف در عنوان — تکالیف هم‌نام قابل تفکیک نمایش داده شوند (رکورد حذف نمی‌شود)
+        var shortCode = SchoolYar.Domain.Entities.HomeworkRules.ShortCode(homeworkId);
         await UpsertAsync(schoolId, CalendarEventSource.Homework, homeworkId,
-            $"مهلت تحویل: {titleFa}", CalendarEventCategory.HomeworkDeadline,
+            $"مهلت تحویل: {titleFa} ({shortCode})", CalendarEventCategory.HomeworkDeadline,
             dueUtc.Value, dueUtc.Value.AddHours(1), active, audienceCsv, ct);
     }
 

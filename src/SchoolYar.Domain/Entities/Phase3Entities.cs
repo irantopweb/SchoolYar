@@ -218,8 +218,11 @@ public static class HomeworkRules
             SubmissionStatus.NotSubmitted => true,
             SubmissionStatus.Draft => true,
             SubmissionStatus.ReturnedForRevision => hw.AllowResubmission,
+            // OR-07.2 TASK 07: Submitted و Late هر دو «تحویل نهایی» هستند و پاسخ قفل است؛
+            // مجاز بودن تحویل اولیه با تأخیر (AllowLateSubmission) به معنی مجاز بودن ارسال نامحدود پاسخ نیست.
+            // بازکردن مجدد فقط با ReturnedForRevision صریح معلم (allowResubmission) ممکن است.
             SubmissionStatus.Submitted or SubmissionStatus.UnderReview => false,
-            SubmissionStatus.Late => hw.AllowLateSubmission,
+            SubmissionStatus.Late => false,
             SubmissionStatus.Graded or SubmissionStatus.PublishedResult => false,
             _ => false,
         };
@@ -238,24 +241,26 @@ public static class HomeworkRules
     public static bool CanSaveDraft(Homework hw, SubmissionStatus current)
     {
         if (hw.Status != HomeworkStatus.Published && hw.Status != HomeworkStatus.Closed) return false;
+        // OR-07.2 TASK 07: Late (تحویل نهایی با تأخیر) قفل است؛ پیش‌نویس فقط پیش از تحویل نهایی مجاز است.
         return current is SubmissionStatus.NotSubmitted or SubmissionStatus.Draft
-            or SubmissionStatus.ReturnedForRevision or SubmissionStatus.Late;
+            or SubmissionStatus.ReturnedForRevision;
     }
 
     /// <summary>
-    /// OR-07.1 TASK 01: آیا این وضعیت «نیازمند اقدام دانش‌آموز» است؟ (در بخش «تکالیف باز» نمایش داده می‌شود)
-    /// NotSubmitted / Draft / ReturnedForRevision → نیازمند اقدام؛ Late هم باز است (تحویل دیرهنگام مجاز).
+    /// OR-07.1 TASK 01 / OR-07.2 TASK 07: آیا این وضعیت «نیازمند اقدام دانش‌آموز» است؟ (در بخش «تکالیف باز»)
+    /// NotSubmitted / Draft / ReturnedForRevision → نیازمند اقدام.
+    /// Late (تحویل‌شده با تأخیر) «انجام‌شده» است و دیگر در «در انتظار اقدام» جایش نیست.
     /// </summary>
     public static bool NeedsStudentAction(SubmissionStatus status) =>
         status is SubmissionStatus.NotSubmitted or SubmissionStatus.Draft
-            or SubmissionStatus.ReturnedForRevision or SubmissionStatus.Late;
+            or SubmissionStatus.ReturnedForRevision;
 
     /// <summary>
-    /// OR-07.1 TASK 01: آیا این وضعیت «انجام‌شده» محسوب می‌شود؟ (بخش جدا از «باز»)
-    /// Submitted / UnderReview / Graded / PublishedResult.
+    /// OR-07.1 TASK 01 / OR-07.2 TASK 07: آیا این وضعیت «انجام‌شده» محسوب می‌شود؟ (بخش جدا از «باز»)
+    /// Submitted / Late / UnderReview / Graded / PublishedResult.
     /// </summary>
     public static bool IsSubmittedOrDone(SubmissionStatus status) =>
-        status is SubmissionStatus.Submitted or SubmissionStatus.UnderReview
+        status is SubmissionStatus.Submitted or SubmissionStatus.Late or SubmissionStatus.UnderReview
             or SubmissionStatus.Graded or SubmissionStatus.PublishedResult;
 
     /// <summary>
@@ -290,6 +295,12 @@ public static class HomeworkRules
     /// نشانه‌ها: سال بیرون از بازهٔ معقول ۱۹۰۰–۲۱۰۰ میلادی (مثلاً ۰۷۸۴ یا ۱۴۰۵ میلادی که نتیجهٔ تفسیر سال شمسی
     /// به‌جای میلادی است). بدون حدس‌زدن: صرفاً پرچم‌گذاری می‌کند.
     /// </summary>
+    /// <summary>
+    /// OR-07.2 TASK 07: کوتاه‌شناسهٔ پایدار تکلیف (۶ کاراکتر از ابتدای Id) برای تمایز تکالیف هم‌نام
+    /// در تقویم و اعلان‌ها — بدون حذف رکوردهای متفاوت؛ فقط قابل تفکیک‌کردن نمایش.
+    /// </summary>
+    public static string ShortCode(Guid homeworkId) => homeworkId.ToString("N")[..6].ToUpperInvariant();
+
     public static bool IsSuspiciousDueDate(DateTime? dueUtc)
     {
         if (dueUtc is null) return false;

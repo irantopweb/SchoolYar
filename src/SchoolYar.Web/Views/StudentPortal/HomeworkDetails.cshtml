@@ -105,8 +105,9 @@
         {
             <div class="alert alert-light border small mt-2 mb-0">
                 <i class="bi bi-info-circle"></i>
-                @if (sub.Status == SchoolYar.Domain.Entities.SubmissionStatus.Submitted || sub.Status == SchoolYar.Domain.Entities.SubmissionStatus.UnderReview)
-                { <text>پاسخ شما تحویل شده است؛ تا انتشار نتیجه نمی‌توانید آن را تغییر دهید.</text> }
+                @if (sub.Status == SchoolYar.Domain.Entities.SubmissionStatus.Submitted || sub.Status == SchoolYar.Domain.Entities.SubmissionStatus.UnderReview
+                     || sub.Status == SchoolYar.Domain.Entities.SubmissionStatus.Late)
+                { <text>پاسخ شما تحویل شده است؛ تا انتشار نتیجه نمی‌توانید آن را تغییر دهید.@(sub.Status == SchoolYar.Domain.Entities.SubmissionStatus.Late ? " (تحویل با تأخیر)" : "")</text> }
                 else if (sub.Status == SchoolYar.Domain.Entities.SubmissionStatus.Graded)
                 { <text>پاسخ تصحیح شده است؛ نتیجه پس از انتشار معلم قابل مشاهده خواهد بود.</text> }
                 else if (hw.DueAtUtc is DateTime dueB && DateTime.UtcNow > dueB && !hw.AllowLateSubmission)
