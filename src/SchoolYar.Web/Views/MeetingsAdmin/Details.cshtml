@@ -26,6 +26,7 @@
             <div class="d-flex flex-wrap gap-2 align-items-center mb-2">
                 <h6 class="mb-0"><i class="bi bi-people"></i> @student — @staff</h6>
                 <span class="status-badge @ParentMeetingRequest.BadgeClass(m.Status)">@ParentMeetingRequest.ToFa(m.Status)</span>
+                <span class="status-badge @ParentMeetingCompletenessRules.BadgeClass(ParentMeetingCompletenessRules.Classify(m, DateTime.UtcNow))">@ParentMeetingCompletenessRules.ToFa(ParentMeetingCompletenessRules.Classify(m, DateTime.UtcNow))</span>
                 <span class="badge text-bg-light">@ParentMeetingRequest.ModeFa(m.Mode)</span>
                 <span class="badge text-bg-light">@(m.RequestedByStaff ? "درخواست مدرسه" : "درخواست والد")</span>
             </div>

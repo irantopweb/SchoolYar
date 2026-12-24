@@ -333,11 +333,55 @@
                             @if (!string.IsNullOrWhiteSpace(m.FollowUpActionsFa)) { <div class="mt-1"><i class="bi bi-list-check"></i> اقدام مورد انتظار از خانواده: @m.FollowUpActionsFa</div> }
                         </div>
                     }
+                    @* OR-07.2.2 TASK 01/02: دسترسی مستقیم از جلسه به جزئیات و مصوبات همان جلسه (نمای والد) *@
+                    <div class="mt-1">
+                        <a class="btn btn-sm btn-outline-primary" href="/ParentPortal/MeetingDetails/@m.Id"><i class="bi bi-journal-text"></i> جزئیات و مصوبات این جلسه</a>
+                    </div>
                 </div>
             }
             @if (myMeetings.Count == 0) { <p class="text-muted small mb-0">درخواست جلسه‌ای ثبت نکرده‌اید.</p> }
         </div>
     </div>
+
+    @* OR-07.2.2 TASK 01: مصوبات و اقدامات پیگیری مرتبط با جلسات این فرزند *@
+    @{
+        var studentFollowUps = ViewData["StudentFollowUps"] as List<SchoolYar.Domain.Entities.MeetingFollowUpAction> ?? new();
+    }
+    @if (studentFollowUps.Count > 0)
+    {
+        <div class="col-12">
+            <div class="parent-card p-3">
+                <div class="d-flex flex-wrap gap-2 align-items-center mb-2">
+                    <h6 class="mb-0"><i class="bi bi-list-check"></i> مصوبات و اقدامات پیگیری جلسات این فرزند (@studentFollowUps.Count)</h6>
+                    <a class="ms-auto btn btn-sm btn-outline-primary" href="/FollowUps">اقدامات پیگیری من</a>
+                </div>
+                <div class="table-responsive">
+                    <table class="table table-sy align-middle small mb-0">
+                        <thead>
+                            <tr><th>عنوان</th><th>مسئول</th><th>مهلت</th><th>وضعیت</th><th>نتیجه</th><th></th></tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var a in studentFollowUps)
+                            {
+                                <tr>
+                                    <td>@a.TitleFa</td>
+                                    <td>@SchoolYar.Domain.Entities.MeetingFollowUpAction.OwnerKindFa(a.OwnerKind)</td>
+                                    <td>@(a.DueAtUtc is DateTime dd ? SchoolYar.Domain.Services.PersianDateHelper.ToJalaliDateTimeString(dd) : "—")</td>
+                                    <td>
+                                        <span class="status-badge @SchoolYar.Domain.Entities.MeetingFollowUpAction.BadgeClass(a.Status)">@SchoolYar.Domain.Entities.MeetingFollowUpAction.ToFa(a.Status)</span>
+                                        @if (a.IsOverdue(DateTime.UtcNow)) { <span class="badge text-bg-danger">معوق</span> }
+                                    </td>
+                                    <td>@(a.ResultFa ?? "—")</td>
+                                    <td><a class="btn btn-sm btn-outline-secondary" href="/ParentPortal/MeetingDetails/@a.MeetingId">جلسه</a></td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    }
+
     @if (discRows.Count > 0)
     {
         <div class="col-12">

@@ -200,6 +200,17 @@ public class TeacherPortalController(
         ViewData["MySessions"] = mySessions;
         ViewData["PendingMeetings"] = pendingMeetings;
         ViewData["TodayFa"] = PersianDateHelper.ToJalaliString(today);
+
+        // OR-07.2.2 TASK 01: اقدامات پیگیری تخصیص‌یافته به این معلم و شمارش معوق‌ها/بازها (داده واقعی)
+        var nowUtcDash = DateTime.UtcNow;
+        var teacherActions = await db.MeetingFollowUpActions.IgnoreQueryFilters().AsNoTracking()
+            .Include(a => a.Meeting).ThenInclude(m => m!.Student)
+            .Where(a => a.OwnerKind == FollowUpOwnerKind.Staff && a.OwnerStaffId == staff.Id && !a.IsDeleted)
+            .OrderByDescending(a => a.CreatedAt).Take(20).ToListAsync();
+        ViewData["MyFollowUps"] = teacherActions
+            .Where(a => !FollowUpWorkflow.IsFinal(a.Status)).ToList();
+        ViewData["MyFollowUpsOverdueCount"] = teacherActions.Count(a => a.IsOverdue(nowUtcDash));
+        ViewData["MyFollowUpsOpenCount"] = teacherActions.Count(a => a.IsOpen);
         return View();
     }
 
@@ -717,6 +728,8 @@ public class TeacherPortalController(
             TeacherSlots = m.TeacherProposedSlotsFaCsv,
             ParentNote = m.ParentNote, ResponseNote = m.ResponseNote,
             ScheduledStartJalali = m.ScheduledStartUtc is DateTime s ? PersianDateHelper.ToJalaliDateTimeString(s) : null,
+            CompletenessFa = ParentMeetingCompletenessRules.ToFa(ParentMeetingCompletenessRules.Classify(m, DateTime.UtcNow)),
+            CompletenessBadge = ParentMeetingCompletenessRules.BadgeClass(ParentMeetingCompletenessRules.Classify(m, DateTime.UtcNow)),
         }).ToList();
         ViewData["Meetings"] = meetings;
         return View();
@@ -1166,6 +1179,9 @@ public class TeacherPortalController(
         public string? ParentNote { get; set; }
         public string? ResponseNote { get; set; }
         public string? ScheduledStartJalali { get; set; }
+        // OR-07.2.2 TASK 03: وضعیت یکپارچهٔ کامل بودن جلسه (سیاست واحد)
+        public string CompletenessFa { get; set; } = string.Empty;
+        public string CompletenessBadge { get; set; } = string.Empty;
     }
 
     public sealed class TodaySlot

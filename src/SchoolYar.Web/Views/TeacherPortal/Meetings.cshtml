@@ -16,6 +16,10 @@
             <span class="text-muted small">— والدین: @m.GuardianName</span>
             @if (m.SubjectName is not null) { <span class="badge text-bg-light">@m.SubjectName</span> }
             <span class="badge @m.Badge">@m.StatusFa</span>
+            @if (!string.IsNullOrEmpty(m.CompletenessFa))
+            {
+                <span class="status-badge @m.CompletenessBadge" title="وضعیت کامل بودن جلسه">@m.CompletenessFa</span>
+            }
             <span class="text-muted small ms-auto">@m.RequestedAtJalali</span>
         </div>
         @if (!string.IsNullOrWhiteSpace(m.ProposedSlots))

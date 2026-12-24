@@ -120,7 +120,16 @@ else
                                 <button class="btn btn-sm btn-outline-secondary">لغو اقدام</button>
                             </form>
                         }
-                        <a class="btn btn-sm btn-link p-0 ms-auto" href="/MeetingsAdmin/Details/@a.MeetingId">جزئیات جلسه</a>
+                        @{
+                            // OR-07.2.2 TASK 02: لینک جزئیات جلسه متناسب با نقش فعال (والد → نمای والد؛ کادر → مرکز مدیر؛ دانش‌آموز → نمای دانش‌آموز)
+                            var activeRole = User.FindFirst("active_role")?.Value ?? "";
+                            var meetingLink = activeRole == SchoolYar.Domain.Security.AppRoles.Parent
+                                ? $"/ParentPortal/MeetingDetails/{a.MeetingId}"
+                                : activeRole == SchoolYar.Domain.Security.AppRoles.Student
+                                    ? "/StudentPortal/Meetings"
+                                    : $"/MeetingsAdmin/Details/{a.MeetingId}";
+                        }
+                        <a class="btn btn-sm btn-link p-0 ms-auto" href="@meetingLink">جزئیات جلسه</a>
                     </div>
                 </div>
             </div>

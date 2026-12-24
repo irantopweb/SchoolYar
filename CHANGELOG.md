@@ -1,5 +1,25 @@
 # CHANGELOG
 
+## [0.12.37] — ۱۴۰۵/۱۰/۰۴
+### OR-07.2.2 زیرفاز ۱ — یکپارچه‌سازی مسیر دسترسی نقش‌ها (TASK 01) + نمای جزئیات جلسهٔ والد (TASK 02) + سیاست واحد کامل بودن (TASK 03)
+
+- **TASK 01 — مسیرهای دسترسی از منو (بدون نیاز به URL دستی):**
+  - منوی اصلی (`_Layout.cshtml`): گزینهٔ «اقدامات پیگیری من» برای نقش‌های والد و دانش‌آموز.
+  - منوی پنل والد (`_ParentPortalLayout.cshtml`): «اقدامات پیگیری من» اضافه شد. در `ParentPortal/Index`: کارت شمارندهٔ اقدامات والد با داده واقعی — باز، معوق، نیازمند اصلاح، در انتظار تأیید مدیر — با لینک مستقیم به `/FollowUps`.
+  - منوی پنل معلم (`_TeacherPortalLayout.cshtml`): «اقدامات پیگیری من» اضافه شد. در داشبورد معلم (`TeacherPortal/Index`): بخش «اقدامات پیگیری من» (باز/معوق + فهرست کوتاه با لینک به `/FollowUps`).
+  - مدیر: در `/MeetingsAdmin` لینک «صف تأیید اقدامات پیگیری (n)» و «اقدامات پیگیری»؛ کارت‌های آماری «اقدامات در انتظار تأیید مدیر» و «اقدامات نیازمند اصلاح» (از داده واقعی `MeetingFollowUpAction`) اضافه شد؛ کارت «اقدامات پیگیری باز» و «معوق» به `/FollowUps` لینک شد.
+  - داشبورد مدیر (`Dashboard/Index`): ردیف لینک مستقیم «مرکز جلسات»، «اقدامات در انتظار تأیید مدیر»، «اقدامات پیگیری معوق» — شمارنده‌ها از `DashboardController.Index` (فقط نقش‌های کادر مدیر).
+  - در `ParentPortal/Child`: بخش «مصوبات و اقدامات پیگیری جلسات این فرزند» (جدول با وضعیت/نتیجه/لینک جلسه) + در هر جلسه لینک «جزئیات و مصوبات این جلسه».
+- **TASK 02 — رفع لینک اشتباه جزئیات جلسه برای والد:**
+  - اکشن جدید `ParentPortalController.MeetingDetails(Guid id)` + ویو `ParentPortal/MeetingDetails.cshtml` (layout والد) — فقط جلسات مرتبط با فرزند همین والد؛ فقط اطلاعات عمومی/قابل انتشار (زمان، وضعیت، کامل بودن، خلاصه/نتیجه، توافقات، مصوبات، اقدامات پیگیری همان جلسه). بدون یادداشت محرمانه/داخلی.
+  - در `FollowUps/Index.cshtml` لینک «جزئیات جلسه» بر اساس نقش فعال: والد → `/ParentPortal/MeetingDetails/{id}`؛ دانش‌آموز → `/StudentPortal/Meetings`؛ کادر/معلم → `/MeetingsAdmin/Details/{id}`.
+- **TASK 03 — سیاست واحد کامل بودن جلسه:**
+  - قواعد خالص جدید `ParentMeetingCompletenessRules` (Domain): `HasMinutesContent`, `HasAttendance`, `IsMinutesIncomplete`, `HasCompleteMinutes`, `Classify(meeting, now)` → `Scheduled | HeldIncomplete | HeldComplete | Cancelled | InProgress`, برچسب‌های `ToFa`/`BadgeClass`.
+  - `ParentMeetingRequest.IsIncomplete` اکنون به همین سیاست واگذار شد (تک‌منبع).
+  - نمایش وضعیت کامل بودن در `MeetingsAdmin/Index` (به‌جای برچسب سادهٔ «ناقص»)، `MeetingsAdmin/Details`، `TeacherPortal/Meetings`, `ParentPortal/MeetingDetails`.
+- **تست‌ها:** `ParentMeetingCompletenessRulesTests` (۱۱ تست جدید) — اجرای متمرکز: ۳۵/۳۵ سبز (این + Timing + FollowUp). Build تک‌کارگری: ۰ خطا.
+- **صادقانه — انجام‌نشده در این زیرفاز (در ادامهٔ نشست/یا نشست بعد):** TASK 04 (تبدیل مصوبات تاریخی متنی به اقدام ساختاریافته + Audit + پرچم «مصوبهٔ تاریخی»)، TASK 05 (محرمانگی تقویم دانش‌آموز + رویدادهای یتیم + علت رویدادهای ظاهراً تکراری)، TASK 06 (تکمیل گردش مصوبات: پیوست مستندات)، TASK 07 (PDF/چاپ صورت‌جلسه — نسخهٔ عمومی/داخلی)، TASK 08 (کیفیت UX)، TASK 09 (سناریوی پذیرش). هیچکدام در این زیرفاز پیاده نشدند.
+
 ## [0.12.36] — ۱۴۰۵/۱۰/۰۴
 ### OR-07.2.1 زیرفاز ۳ — گردش اجرایی اقدامات پیگیری (TASK 04)
 

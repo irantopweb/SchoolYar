@@ -200,10 +200,12 @@
                 @if (activeRole == AppRoles.Parent)
                 {
                     <a href="/ParentPortal" class="nav-item" data-key="پنل والدین"><i class="bi bi-people"></i><span>پنل والدین</span></a>
+                    <a href="/FollowUps" class="nav-item" data-key="اقدامات پیگیری من مصوبات"><i class="bi bi-list-check"></i><span>اقدامات پیگیری من</span></a>
                 }
                 @if (activeRole == AppRoles.Student)
                 {
                     <a href="/StudentPortal/Dashboard" class="nav-item" data-key="پنل دانش‌آموز داشبورد"><i class="bi bi-backpack"></i><span>پنل دانش‌آموز</span></a>
+                    <a href="/FollowUps" class="nav-item" data-key="اقدامات پیگیری من مصوبات"><i class="bi bi-list-check"></i><span>اقدامات پیگیری من</span></a>
                 }
                 @if (Can(Permissions.FinanceView))
                 {

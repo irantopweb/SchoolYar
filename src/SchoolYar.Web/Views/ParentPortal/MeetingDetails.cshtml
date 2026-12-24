@@ -1,0 +1,117 @@
+@using SchoolYar.Domain.Entities
+@using SchoolYar.Domain.Services
+@{
+    Layout = "_ParentPortalLayout";
+    var m = ViewData["Meeting"] as ParentMeetingRequest;
+    var followUps = ViewData["FollowUps"] as List<MeetingFollowUpAction> ?? new();
+    ViewData["Title"] = "جزئیات جلسه";
+    var now = DateTime.UtcNow;
+}
+@if (m is null)
+{
+    <div class="alert alert-danger">جلسه یافت نشد.</div>
+    return;
+}
+<div class="d-flex flex-wrap gap-2 align-items-center mb-3">
+    <a class="btn btn-sm btn-outline-secondary" href="/ParentPortal/Child/@m.StudentId"><i class="bi bi-arrow-right"></i> بازگشت به پروندهٔ فرزند</a>
+    <a class="btn btn-sm btn-outline-primary" href="/ParentPortal"><i class="bi bi-people"></i> پنل والدین</a>
+</div>
+
+<div class="card-sy p-3 mb-3">
+    <div class="d-flex flex-wrap gap-2 align-items-center mb-2">
+        <h5 class="mb-0">@(m.TitleFa ?? m.ReasonFa ?? "جلسهٔ اولیا و معلم")</h5>
+        <span class="status-badge @ParentMeetingRequest.BadgeClass(m.Status)">@ParentMeetingRequest.ToFa(m.Status)</span>
+        <span class="badge text-bg-light">@ParentMeetingRequest.ModeFa(m.Mode)</span>
+        <span class="status-badge @ParentMeetingCompletenessRules.BadgeClass(ParentMeetingCompletenessRules.Classify(m, now))">@ParentMeetingCompletenessRules.ToFa(ParentMeetingCompletenessRules.Classify(m, now))</span>
+    </div>
+    <div class="row g-2 small">
+        <div class="col-md-4"><strong>دانش‌آموز:</strong> @(m.Student is null ? "—" : m.Student.FirstName + " " + m.Student.LastName)</div>
+        <div class="col-md-4"><strong>کلاس:</strong> @(m.Student?.Classroom?.Name ?? "—")</div>
+        <div class="col-md-4"><strong>معلم:</strong> @(m.TeacherStaff is null ? "—" : m.TeacherStaff.FirstName + " " + m.TeacherStaff.LastName)</div>
+        <div class="col-md-4"><strong>زمان برنامه‌ریزی‌شده:</strong> @(m.ScheduledStartUtc is DateTime ss ? PersianDateHelper.ToJalaliDateTimeString(ss) : "—")</div>
+        @if (m.ActualStartUtc is DateTime actS)
+        {
+            <div class="col-md-4"><strong>زمان واقعی شروع:</strong> @PersianDateHelper.ToJalaliDateTimeString(actS)</div>
+        }
+        @if (m.ActualEndUtc is DateTime actE)
+        {
+            <div class="col-md-4"><strong>زمان واقعی پایان:</strong> @PersianDateHelper.ToJalaliDateTimeString(actE)</div>
+        }
+        <div class="col-md-4"><strong>موضوع:</strong> @(m.ReasonFa ?? "—")</div>
+        <div class="col-md-4"><strong>تاریخ درخواست:</strong> @PersianDateHelper.ToJalaliDateTimeString(m.RequestedAtUtc)</div>
+        @if (m.Subject is not null) { <div class="col-md-4"><strong>درس:</strong> @m.Subject.Name</div> }
+    </div>
+    <div class="alert alert-light border small mt-2 mb-0">
+        <strong>گام بعدی:</strong> @ParentMeetingWorkflow.NextStepFa(m.Status)
+    </div>
+</div>
+
+<div class="card-sy p-3 mb-3">
+    <h6 class="mb-2"><i class="bi bi-journal-text"></i> خلاصه و نتیجهٔ قابل انتشار</h6>
+    @if (!string.IsNullOrWhiteSpace(m.OutcomeFa))
+    {
+        <div class="small mb-1"><strong>نتیجه:</strong> @m.OutcomeFa</div>
+    }
+    @if (!string.IsNullOrWhiteSpace(m.SharedSummaryFa))
+    {
+        <div class="small mb-1"><strong>خلاصه:</strong> @m.SharedSummaryFa</div>
+    }
+    @if (!string.IsNullOrWhiteSpace(m.MinutesTopicsFa))
+    {
+        <div class="small mb-1"><strong>موضوعات مطرح‌شده:</strong> @m.MinutesTopicsFa</div>
+    }
+    @if (!string.IsNullOrWhiteSpace(m.MinutesAgreementsFa))
+    {
+        <div class="small mb-1"><strong>توافقات:</strong> @m.MinutesAgreementsFa</div>
+    }
+    @if (!string.IsNullOrWhiteSpace(m.MinutesDecisionsFa))
+    {
+        <div class="small mb-1"><strong>مصوبات:</strong> @m.MinutesDecisionsFa</div>
+    }
+    @if (!string.IsNullOrWhiteSpace(m.FollowUpActionsFa))
+    {
+        <div class="small mb-1"><strong>اقدام پیگیری (متن قدیمی):</strong> @m.FollowUpActionsFa</div>
+    }
+    @if (string.IsNullOrWhiteSpace(m.OutcomeFa) && string.IsNullOrWhiteSpace(m.SharedSummaryFa)
+         && string.IsNullOrWhiteSpace(m.MinutesTopicsFa) && string.IsNullOrWhiteSpace(m.MinutesAgreementsFa)
+         && string.IsNullOrWhiteSpace(m.MinutesDecisionsFa))
+    {
+        <p class="text-muted small mb-0">هنوز خلاصه یا نتیجه‌ای برای انتشار ثبت نشده است.</p>
+    }
+</div>
+
+<div class="card-sy p-3 mb-3">
+    <h6 class="mb-2"><i class="bi bi-list-check"></i> اقدامات پیگیری این جلسه (@followUps.Count)</h6>
+    @if (followUps.Count == 0)
+    {
+        <p class="text-muted small mb-0">اقدام پیگیری‌ای برای این جلسه تعریف نشده است.</p>
+    }
+    else
+    {
+        <div class="table-responsive">
+            <table class="table table-sy align-middle small mb-0">
+                <thead>
+                    <tr><th>عنوان</th><th>مسئول</th><th>مهلت</th><th>وضعیت</th><th>نتیجه</th></tr>
+                </thead>
+                <tbody>
+                    @foreach (var a in followUps)
+                    {
+                        <tr>
+                            <td>@a.TitleFa</td>
+                            <td>@MeetingFollowUpAction.OwnerKindFa(a.OwnerKind)</td>
+                            <td>@(a.DueAtUtc is DateTime dd ? PersianDateHelper.ToJalaliDateTimeString(dd) : "—")</td>
+                            <td>
+                                <span class="status-badge @MeetingFollowUpAction.BadgeClass(a.Status)">@MeetingFollowUpAction.ToFa(a.Status)</span>
+                                @if (a.IsOverdue(now)) { <span class="badge text-bg-danger">معوق</span> }
+                            </td>
+                            <td>@(a.ResultFa ?? "—")</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+    <div class="mt-2">
+        <a class="btn btn-sm btn-outline-primary" href="/FollowUps"><i class="bi bi-list-check"></i> اقدامات پیگیری من</a>
+    </div>
+</div>

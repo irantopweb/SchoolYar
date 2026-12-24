@@ -67,6 +67,10 @@ public class MeetingsAdminController(
         public string? FollowUpOwnerName { get; set; }
         /// <summary>OR-07.2.1 TASK 02: جلسهٔ خاتمه‌یافتهٔ ناقص (بدون نتیجه/حضور) — برای نمایش در دستهٔ «جلسات ناقص»</summary>
         public bool Incomplete { get; set; }
+        // OR-07.2.2 TASK 03: وضعیت یکپارچهٔ کامل بودن جلسه (از سیاست واحد ParentMeetingCompletenessRules)
+        public ParentMeetingCompleteness Completeness { get; set; }
+        public string CompletenessFa { get; set; } = string.Empty;
+        public string CompletenessBadge { get; set; } = string.Empty;
     }
 
     public sealed class Stats
@@ -94,6 +98,9 @@ public class MeetingsAdminController(
         /// <summary>اقدامات پیگیری باز (جلسهٔ خاتمه‌یافته با اقدام پیگیری که هنوز پیگیری نشده)</summary>
         public int OpenFollowUpsCount { get; set; }
         public int FollowUpOverdueCount { get; set; }
+        // OR-07.2.2 TASK 01: صف تأیید و نیازمند اصلاح اقدامات پیگیری (داده واقعی از MeetingFollowUpAction)
+        public int FollowUpsAwaitingReviewCount { get; set; }
+        public int FollowUpsNeedsRevisionCount { get; set; }
     }
 
     /// <summary>
@@ -161,6 +168,10 @@ public class MeetingsAdminController(
             FollowUpActionsFa = m.FollowUpActionsFa,
             FollowUpOwnerName = m.FollowUpOwnerStaff is null ? null : m.FollowUpOwnerStaff.FirstName + " " + m.FollowUpOwnerStaff.LastName,
             Incomplete = m.IsIncomplete,
+            // OR-07.2.2 TASK 03: وضعیت یکپارچهٔ کامل بودن (سیاست واحد)
+            Completeness = ParentMeetingCompletenessRules.Classify(m, now),
+            CompletenessFa = ParentMeetingCompletenessRules.ToFa(ParentMeetingCompletenessRules.Classify(m, now)),
+            CompletenessBadge = ParentMeetingCompletenessRules.BadgeClass(ParentMeetingCompletenessRules.Classify(m, now)),
         }).ToList();
 
         if (overdueFollowUpsOnly) rows = rows.Where(r => r.IsFollowUpOverdue).ToList();
@@ -190,6 +201,11 @@ public class MeetingsAdminController(
             RejectedOrCancelledCount = rows.Count(r => r.Status is ParentMeetingStatus.Rejected or ParentMeetingStatus.Cancelled),
             OpenFollowUpsCount = rows.Count(r => !string.IsNullOrWhiteSpace(r.FollowUpActionsFa) && !r.IsFollowUpOverdue && ParentMeetingWorkflow.IsOpen(r.Status) == false),
             FollowUpOverdueCount = rows.Count(r => r.IsFollowUpOverdue),
+            // OR-07.2.2 TASK 01: صف تأیید و نیازمند اصلاح اقدامات پیگیری (مستقیم از MeetingFollowUpAction — مستقل از فیلتر جدول)
+            FollowUpsAwaitingReviewCount = await db.MeetingFollowUpActions.IgnoreQueryFilters().AsNoTracking()
+                .CountAsync(a => a.SchoolId == sid && !a.IsDeleted && a.Status == FollowUpActionStatus.SubmittedForApproval),
+            FollowUpsNeedsRevisionCount = await db.MeetingFollowUpActions.IgnoreQueryFilters().AsNoTracking()
+                .CountAsync(a => a.SchoolId == sid && !a.IsDeleted && a.Status == FollowUpActionStatus.NeedsRevision),
         };
 
         ViewData["Meetings"] = rows;

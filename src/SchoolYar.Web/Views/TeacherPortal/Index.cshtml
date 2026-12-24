@@ -13,6 +13,10 @@
     var mySessions = ViewData["MySessions"] as List<SchoolYar.Web.Controllers.TeacherPortalController.SessionRow> ?? [];
     var pendingMeetings = ViewData["PendingMeetings"] is int pm ? pm : 0;
     var todayFa = ViewData["TodayFa"] as string ?? "";
+    // OR-07.2.2 TASK 01: اقدامات پیگیری تخصیص‌یافته به این معلم
+    var myFollowUps = ViewData["MyFollowUps"] as List<SchoolYar.Domain.Entities.MeetingFollowUpAction> ?? [];
+    var myFollowUpsOverdue = ViewData["MyFollowUpsOverdueCount"] is int mfo ? mfo : 0;
+    var myFollowUpsOpen = ViewData["MyFollowUpsOpenCount"] is int mfopen ? mfopen : 0;
     ViewData["Title"] = "داشبورد";
 }
 
@@ -44,6 +48,27 @@ else
                         <a href="/TeacherPortal/Meetings" class="btn btn-outline-warning btn-sm"><i class="bi bi-people"></i> @pendingMeetings درخواست جلسه</a>
                     }
                 </div>
+                @if (myFollowUpsOpen > 0 || myFollowUpsOverdue > 0)
+                {
+                    <div class="mt-3 pt-2 border-top">
+                        <div class="d-flex flex-wrap gap-2 align-items-center small mb-2">
+                            <i class="bi bi-list-check"></i> <strong>اقدامات پیگیری من:</strong>
+                            <span class="badge text-bg-light">باز: @myFollowUpsOpen</span>
+                            @if (myFollowUpsOverdue > 0) { <span class="badge text-bg-danger">معوق: @myFollowUpsOverdue</span> }
+                            <a href="/FollowUps" class="ms-auto btn btn-sm btn-outline-primary">مشاهدهٔ اقدامات من</a>
+                        </div>
+                        @foreach (var a in myFollowUps.Take(4))
+                        {
+                            <div class="d-flex justify-content-between border-bottom py-1 small">
+                                <span>@a.TitleFa — <span class="text-muted">@a.Meeting?.Student?.FirstName @a.Meeting?.Student?.LastName</span></span>
+                                <span class="text-nowrap">
+                                    <span class="status-badge @MeetingFollowUpAction.BadgeClass(a.Status)">@MeetingFollowUpAction.ToFa(a.Status)</span>
+                                    @if (a.IsOverdue(DateTime.UtcNow)) { <span class="badge text-bg-danger">معوق</span> }
+                                </span>
+                            </div>
+                        }
+                    </div>
+                }
             </div>
         </div>
         <div class="col-lg-4">

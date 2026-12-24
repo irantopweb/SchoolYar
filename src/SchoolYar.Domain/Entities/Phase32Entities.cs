@@ -125,11 +125,10 @@ public class ParentMeetingRequest : AuditableEntity, ISchoolScoped
     public string? MinutesLastRevisionReasonFa { get; set; }
 
     /// <summary>
-    /// OR-07.2.1: آیا جلسه «ناقص» است؟ — خاتمه‌یافته اما بدون اطلاعات ضروری صورت‌جلسه/حضور
-    /// (رکوردهای قدیمی ناسازگار که Malformed را بازتاب می‌دهد؛ بدون تغییر خودکار).
+    /// OR-07.2.1 / OR-07.2.2 TASK 03: آیا جلسه «ناقص» است؟ — خاتمه‌یافته اما بدون اطلاعات ضروری صورت‌جلسه/حضور
+    /// (رکوردهای قدیمی ناسازگار؛ بدون تغییر خودکار). سیاست واحد از <see cref="ParentMeetingCompletenessRules"/>.
     /// </summary>
-    public bool IsIncomplete => Status == ParentMeetingStatus.Completed
-        && (string.IsNullOrWhiteSpace(OutcomeFa) || Attendance == ParentMeetingAttendance.NotRecorded);
+    public bool IsIncomplete => ParentMeetingCompletenessRules.IsMinutesIncomplete(this);
 
     public static string ToFa(ParentMeetingStatus s) => s switch
     {
@@ -269,6 +268,75 @@ public static class ParentMeetingTimingRules
             return $"جلسه برای {SchoolYar.Domain.Services.PersianDateHelper.ToJalaliDateTimeString(s)} زمان‌بندی شده و هنوز برگزار نشده است؛ خاتمهٔ جلسهٔ آینده مجاز نیست.";
         return "";
     }
+}
+
+/// <summary>
+/// OR-07.2.2 TASK 03: سیاست واحد «کامل بودن جلسه/صورت‌جلسه» (قابل تست، بدون EF/HTTP).
+/// یک منبع واحد برای تشخیص «ناقص» در Domain، میز مدیر، صفحات جلسه و نمای والد — به‌جای چند قاعدهٔ پراکنده.
+/// </summary>
+public enum ParentMeetingCompleteness
+{
+    /// <summary>جلسه هنوز زمان‌بندی/پذیرش شده و برگزار نشده (Accepted و موعد نرسیده یا بی‌زمان)</summary>
+    Scheduled = 0,
+    /// <summary>جلسه برگزارشده اما صورت‌جلسه/حضور معتبر ندارد (رکورد ناقص)</summary>
+    HeldIncomplete = 1,
+    /// <summary>جلسه برگزارشده و صورت‌جلسه (نتیجه/موضوع و حضور) کامل است</summary>
+    HeldComplete = 2,
+    /// <summary>لغوشده یا ردشده</summary>
+    Cancelled = 3,
+    /// <summary>در حال گردش (درخواست/بررسی/پیشنهاد زمان/در انتظار تأیید)</summary>
+    InProgress = 4,
+}
+
+public static class ParentMeetingCompletenessRules
+{
+    public static bool HasMinutesContent(ParentMeetingRequest m) =>
+        !string.IsNullOrWhiteSpace(m.OutcomeFa) || !string.IsNullOrWhiteSpace(m.MinutesDecisionsFa)
+        || !string.IsNullOrWhiteSpace(m.MinutesTopicsFa) || !string.IsNullOrWhiteSpace(m.MinutesAgreementsFa);
+
+    public static bool HasAttendance(ParentMeetingRequest m) =>
+        m.Attendance != ParentMeetingAttendance.NotRecorded;
+
+    /// <summary>صورت‌جلسه ناقص است؟ (خاتمه‌یافته اما بدون محتوای صورت‌جلسه یا بدون حضور)</summary>
+    public static bool IsMinutesIncomplete(ParentMeetingRequest m) =>
+        m.Status == ParentMeetingStatus.Completed && (!HasMinutesContent(m) || !HasAttendance(m));
+
+    /// <summary>صورت‌جلسه کامل است؟ (خاتمه‌یافته و دارای نتیجه/موضوعات و حضور)</summary>
+    public static bool HasCompleteMinutes(ParentMeetingRequest m) =>
+        m.Status == ParentMeetingStatus.Completed && HasMinutesContent(m) && HasAttendance(m);
+
+    /// <summary>وضعیت کامل‌بودن یکپارچه (برای نمایش صحیح در همهٔ صفحات).</summary>
+    public static ParentMeetingCompleteness Classify(ParentMeetingRequest m, DateTime nowUtc)
+    {
+        if (m.Status == ParentMeetingStatus.Cancelled || m.Status == ParentMeetingStatus.Rejected)
+            return ParentMeetingCompleteness.Cancelled;
+        if (m.Status == ParentMeetingStatus.Completed)
+            return IsMinutesIncomplete(m) ? ParentMeetingCompleteness.HeldIncomplete : ParentMeetingCompleteness.HeldComplete;
+        if (m.Status == ParentMeetingStatus.Accepted)
+            return ParentMeetingTimingRules.HasElapsed(m, nowUtc)
+                ? ParentMeetingCompleteness.HeldIncomplete // زمان گذشته اما هنوز خاتمه/صورت‌جلسه ثبت نشده
+                : ParentMeetingCompleteness.Scheduled;
+        return ParentMeetingCompleteness.InProgress;
+    }
+
+    /// <summary>برچسب فارسی یکپارچه برای نمایش (همهٔ صفحات مدیر/معلم/والد از همین استفاده کنند).</summary>
+    public static string ToFa(ParentMeetingCompleteness c) => c switch
+    {
+        ParentMeetingCompleteness.Scheduled => "جلسه برنامه‌ریزی‌شده (برگزار نشده)",
+        ParentMeetingCompleteness.HeldIncomplete => "برگزارشده — صورت‌جلسه ناقص",
+        ParentMeetingCompleteness.HeldComplete => "صورت‌جلسه تکمیل‌شده",
+        ParentMeetingCompleteness.Cancelled => "لغوشده / ردشده",
+        _ => "در حال گردش",
+    };
+
+    public static string BadgeClass(ParentMeetingCompleteness c) => c switch
+    {
+        ParentMeetingCompleteness.HeldComplete => "status-active",
+        ParentMeetingCompleteness.HeldIncomplete => "status-danger",
+        ParentMeetingCompleteness.Cancelled => "status-muted",
+        ParentMeetingCompleteness.Scheduled => "status-info",
+        _ => "status-pending",
+    };
 }
 
 /// <summary>پیکربندی وزن‌دهی دفتر نمرات دیجیتال هر کلاس (§5 Phase 3.2).</summary>

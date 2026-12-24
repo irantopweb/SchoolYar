@@ -46,6 +46,17 @@ public class ParentPortalController(
             .ToListAsync();
         var rel = links.ToDictionary(l => l.StudentId, l => l.Relationship.ToString());
         foreach (var c in students) c.RelationshipFa = rel.TryGetValue(c.StudentId, out var r) ? r : "";
+
+        // OR-07.2.2 TASK 01: شمارندهٔ اقدامات پیگیری والد (باز، معوق، نیازمند اصلاح، در انتظار تأیید) از داده واقعی
+        var nowUtc = DateTime.UtcNow;
+        var myFollowUps = await db.MeetingFollowUpActions.IgnoreQueryFilters().AsNoTracking()
+            .Where(a => a.OwnerKind == FollowUpOwnerKind.Parent && a.OwnerGuardianId == guardian.Id && !a.IsDeleted)
+            .Select(a => new { a.Status, a.DueAtUtc }).ToListAsync();
+        ViewData["FollowUpsOpen"] = myFollowUps.Count(a => a.Status is FollowUpActionStatus.Pending or FollowUpActionStatus.InProgress or FollowUpActionStatus.SubmittedForApproval or FollowUpActionStatus.NeedsRevision);
+        ViewData["FollowUpsOverdue"] = myFollowUps.Count(a => a.DueAtUtc is DateTime d && d < nowUtc
+            && (a.Status == FollowUpActionStatus.Pending || a.Status == FollowUpActionStatus.InProgress || a.Status == FollowUpActionStatus.NeedsRevision));
+        ViewData["FollowUpsNeedsRevision"] = myFollowUps.Count(a => a.Status == FollowUpActionStatus.NeedsRevision);
+        ViewData["FollowUpsAwaitingApproval"] = myFollowUps.Count(a => a.Status == FollowUpActionStatus.SubmittedForApproval);
         return View(students);
     }
 
@@ -245,6 +256,13 @@ public class ParentPortalController(
         }
         ViewData["Subjects"] = subjectOptions;
 
+        // OR-07.2.2 TASK 01: مصوبات (اقدامات پیگیری) مرتبط با جلسات این فرزند — برای نمایش در جزئیات پروندهٔ فرزند
+        ViewData["StudentFollowUps"] = await db.MeetingFollowUpActions.IgnoreQueryFilters().AsNoTracking()
+            .Include(a => a.Meeting)
+            .Where(a => a.Meeting!.StudentId == id && a.Meeting.SchoolId == student.SchoolId && !a.IsDeleted)
+            .OrderByDescending(a => a.CreatedAt)
+            .ToListAsync();
+
         // ---------- Phase 6 §7: رویدادهای انضباطی/تشویقی — فقط مواردی که مدرسه صریحاً قابل مشاهدهٔ والدین علامت زده ----------
         var discRecords = await db.StudentDisciplineRecords.IgnoreQueryFilters().AsNoTracking()
             .Where(d => d.StudentId == id && d.CanParentView && !d.IsDeleted)
@@ -439,6 +457,35 @@ public class ParentPortalController(
             schoolId: meeting.SchoolId);
         TempData["Success"] = "درخواست لغو شد.";
         return RedirectToAction(nameof(Child), new { id = studentId });
+    }
+
+    // ===================== OR-07.2.2 TASK 02: جزئیات جلسه برای والد (فقط اطلاعات قابل انتشار) =====================
+
+    /// <summary>
+    /// OR-07.2.2 TASK 02: نمای جزئیات جلسه از دید والد (جای لینک اشتباه به MeetingsAdmin که AccessDenied می‌داد).
+    /// فقط جلسات مرتبط با فرزند همین والد؛ فقط اطلاعات عمومی/قابل انتشار (بدون یادداشت محرمانه/داخلی).
+    /// </summary>
+    [HttpGet]
+    public async Task<IActionResult> MeetingDetails(Guid id)
+    {
+        var guardian = await MyGuardianAsync();
+        if (guardian is null) return View("NoProfile");
+        var allowed = await db.StudentGuardians.AsNoTracking().AnyAsync(l => l.GuardianId == guardian.Id && l.StudentId == (db.ParentMeetingRequests.Where(m => m.Id == id).Select(m => m.StudentId).FirstOrDefault()));
+        var m = await db.ParentMeetingRequests.IgnoreQueryFilters().AsNoTracking()
+            .Include(x => x.Student).ThenInclude(s => s!.Classroom)
+            .Include(x => x.TeacherStaff).Include(x => x.Subject)
+            .FirstOrDefaultAsync(x => x.Id == id && x.GuardianId == guardian.Id && !x.IsDeleted);
+        if (m is null) return NotFound();
+
+        // اقدامات پیگیری مرتبط (فقط برای همین دانش‌آموز و جلسه — اطلاعات وضعیت/مهلت/نتیجه؛ نه یادداشت داخلی)
+        var followUps = await db.MeetingFollowUpActions.IgnoreQueryFilters().AsNoTracking()
+            .Where(a => a.MeetingId == m.Id && a.SchoolId == m.SchoolId && !a.IsDeleted)
+            .OrderBy(a => a.CreatedAt).ToListAsync();
+
+        ViewData["Meeting"] = m;
+        ViewData["FollowUps"] = followUps;
+        ViewData["Title"] = "جزئیات جلسه";
+        return View();
     }
 
     public sealed class TrendPoint

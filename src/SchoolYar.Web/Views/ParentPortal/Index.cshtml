@@ -4,6 +4,24 @@
     ViewData["PageDescription"] = "فرزندان متصل به حساب شما";
     string RelFa(string r) => r switch { "Father" => "پدر", "Mother" => "مادر", "Guardian" => "سرپرست", _ => r };
 }
+@{
+    var fuOpen = ViewData["FollowUpsOpen"] is int fo ? fo : 0;
+    var fuOverdue = ViewData["FollowUpsOverdue"] is int fo2 ? fo2 : 0;
+    var fuNeedsRev = ViewData["FollowUpsNeedsRevision"] is int fnr ? fnr : 0;
+    var fuAwait = ViewData["FollowUpsAwaitingApproval"] is int faa ? faa : 0;
+}
+@* OR-07.2.2 TASK 01: کارت اقدامات پیگیری والد (داده واقعی) با لینک مستقیم *@
+<a href="/FollowUps" class="card-sy p-3 mb-3 d-block text-decoration-none text-reset">
+    <div class="d-flex flex-wrap gap-3 align-items-center">
+        <h6 class="mb-0"><i class="bi bi-list-check"></i> اقدامات پیگیری من</h6>
+        <span class="badge text-bg-light">باز: @fuOpen</span>
+        <span class="badge text-bg-danger">معوق: @fuOverdue</span>
+        <span class="badge text-bg-warning">نیازمند اصلاح: @fuNeedsRev</span>
+        <span class="badge text-bg-info">در انتظار تأیید مدیر: @fuAwait</span>
+        <span class="ms-auto small text-muted">مشاهدهٔ همه</span>
+    </div>
+</a>
+
 <div class="card-sy p-3">
     <h6 class="mb-3"><i class="bi bi-people"></i> فرزندان من</h6>
     @if (!Model.Any())

@@ -88,6 +88,17 @@ public class DashboardController(
         await FillTodayScheduleAsync(sid, today, model);
         await FillActionsAndAlertsAsync(sid, model, Can, operationalYearId);
 
+        // OR-07.2.2 TASK 01: شمارندهٔ صف تأیید اقدامات پیگیری جلسات + معوق‌ها (برای لینک مستقیم مدیر از داشبورد)
+        if (Can(SchoolYar.Domain.Security.Permissions.ScheduleView))
+        {
+            ViewData["FollowUpsAwaitingReview"] = await db.MeetingFollowUpActions.IgnoreQueryFilters().AsNoTracking()
+                .CountAsync(a => a.SchoolId == sid && !a.IsDeleted && a.Status == FollowUpActionStatus.SubmittedForApproval);
+            ViewData["FollowUpsOverdueCount"] = await db.MeetingFollowUpActions.IgnoreQueryFilters().AsNoTracking()
+                .CountAsync(a => a.SchoolId == sid && !a.IsDeleted
+                    && (a.Status == FollowUpActionStatus.Pending || a.Status == FollowUpActionStatus.InProgress || a.Status == FollowUpActionStatus.NeedsRevision)
+                    && a.DueAtUtc != null && a.DueAtUtc < DateTime.UtcNow);
+        }
+
         return View(model);
     }
 

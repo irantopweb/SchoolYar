@@ -68,7 +68,46 @@
 </div>
 
 <!-- ردیف ۲ — عملیات سریع -->
-<div class="card-sy p-2 mb-3">
+@* OR-07.2.2 TASK 01: لینک مستقیم به مرکز جلسات و صف تأیید اقدامات پیگیری از داشبورد مدیر *@
+@{
+    var fuAwait = ViewData["FollowUpsAwaitingReview"] is int fua ? fua : 0;
+    var fuOverdue2 = ViewData["FollowUpsOverdueCount"] is int fuo ? fuo : 0;
+    var showMeetings = User.HasClaim("active_role", "SchoolAdmin") || User.HasClaim("active_role", "Principal") || User.HasClaim("active_role", "DeputyEducation");
+}
+@if (showMeetings)
+{
+    <div class="row g-2 mb-3">
+        <div class="col-md-4">
+            <a href="/MeetingsAdmin" class="card-sy stat-card stat-drill text-decoration-none h-100 d-flex">
+                <div class="stat-icon icon-blue"><i class="bi bi-people"></i></div>
+                <div class="min-w-0">
+                    <div class="stat-value" style="font-size:1.05rem">مرکز جلسات</div>
+                    <div class="stat-label">جلسات اولیا و مربیان</div>
+                </div>
+            </a>
+        </div>
+        <div class="col-md-4">
+            <a href="/FollowUps?status=SubmittedForApproval" class="card-sy stat-card stat-drill text-decoration-none h-100 d-flex">
+                <div class="stat-icon icon-amber"><i class="bi bi-check2-square"></i></div>
+                <div class="min-w-0">
+                    <div class="stat-value @(fuAwait > 0 ? "text-warning" : "")">@fuAwait</div>
+                    <div class="stat-label">اقدامات در انتظار تأیید مدیر</div>
+                </div>
+            </a>
+        </div>
+        <div class="col-md-4">
+            <a href="/FollowUps?overdueOnly=true" class="card-sy stat-card stat-drill text-decoration-none h-100 d-flex">
+                <div class="stat-icon icon-purple"><i class="bi bi-exclamation-triangle"></i></div>
+                <div class="min-w-0">
+                    <div class="stat-value @(fuOverdue2 > 0 ? "text-danger" : "")">@fuOverdue2</div>
+                    <div class="stat-label">اقدامات پیگیری معوق</div>
+                </div>
+            </a>
+        </div>
+    </div>
+}
+
+<div class="card-sy p-2 mb-3"><!-- quick-actions -->
     <div class="row g-2">
         <div class="col-6 col-md-3">
             <a href="/Attendance/Mark" class="quick-action-btn action-solid w-100"><i class="bi bi-calendar-check"></i> ثبت حضور و غیاب</a>
