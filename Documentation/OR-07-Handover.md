@@ -1,5 +1,31 @@
 # OR-07 — گزارش انتقال کار (Handover) برای نشست بعدی
 
+> ## OR-07.2 — وضعیت تا اینجا (۱۴۰۵/۱۰/۰۴، نسخه ۰.۱۲.۳۳، Commit `8b330cf`)
+>
+> ### ✅ زیرفاز ۱ (تکمیل‌شده) — TASK 07
+> - **قفل پاسخ Submitted/Late:** `HomeworkRules.CanSubmit` برای Late → false (تحویل اولیه با تأخیر هنوز `NotSubmitted → true`)، `CanSaveDraft` برای Late → false، `isResubmit` فقط ReturnedForRevision، پیام قفل در `HomeworkDetails` برای Late. (**روی Test اثبات شد**: ارسال مجدد و پیش‌نویس بعد از Late مسدود شد و DB تغییر نکرد.)
+> - **Late = انجام‌شده:** `NeedsStudentAction` دیگر Late ندارد؛ `IsSubmittedOrDone` دارد. داشبورد دانش‌آموز Late را در «تحویل‌شده/تکمیل‌شده» نشان می‌دهد (در Test: «در انتظار اقدام» خالی شد).
+> - **تمایز تکالیف هم‌نام:** `HomeworkRules.ShortCode(Guid)` در عنوان رویداد تقویم (`CalendarSyncService.SyncHomeworkDeadlineAsync`) و متن اعلان انتشار؛ رکورد حذف/ادغام نشد (طبق دستور). در Test عناوین رویدادهای تکلیف یک‌بار با کد کوتاه به‌روزرسانی شدند. دو/سه تکلیف هم‌نام در Test واقعی‌اند نه باگ.
+> - **DueDateRepair:** پارامتر `confirmed` (چک‌باکس تأیید صریح مدیر در `DueDateRepair.cshtml`).
+> - **هشدار زنگ بدون ساعت:** `SchedulesController.Bells` (GET) + `Bells.cshtml` — «زنگ‌های برنامه هفتگی بدون ساعت در الگوی روز» را از `ScheduleSlots`/`SchoolBellPeriods` می‌یابد (`ViewData["MissingBellPeriods"]` از نوع `List<MissingBellRow>`). در Test: شنبه/سه‌شنبه زنگ‌های ۴–۶ بدون الگوی ساعت.
+>
+> ### ⏳ باقی‌ماندهٔ OR-07.2 برای نشست بعدی
+> - **TASK 01 (ریشهٔ بحرانی، SF2):** جلوگیری از «انجام شد» جلسهٔ آینده (نباید `MeetingRespond action=complete` مطلق باشد؛ جلسه باید در گذشته باشد و باید از فرم خاتمه با حضور/صورتجلسه انجام شود)؛ `ActualStartUtc/ActualEndUtc`؛ حضور/عدم حضور هر شرکت‌کننده؛ لغو/تعویق/عدم‌حضور با دلیل؛ منع تغییر وضعیت جلسهٔ خاتمه‌یافته مگر با اصلاح دلیل‌دار + Audit؛ دکمهٔ «انجام شد» در `TeacherPortal/Meetings.cshtml` باید به فرم خاتمه هدایت کند نه مستقیم POST `complete`.
+>   - محل‌های فعلی: `TeacherPortalController.MeetingRespond` (switch `complete` خط ~791)، `MeetingResult` (خط ~824)، `Meetings.cshtml` دکمهٔ `action=complete` (خط 60).
+> - **TASK 02 (SF3):** میز کار مدیر — لینک منوی اصلی/داشبورد به `/MeetingsAdmin`، نماهای فهرست و تقویم، ایجاد جلسه توسط مدیر (موجود `MeetingsAdmin/Create`)، مشاهدهٔ سابقه جلسات در پروندهٔ ۳۶۰ (`/Students/Profile`)؛ **باگ ایندپروبیندشده:** `schooladmin` در `/TeacherPortal/Meetings` پیام «درخواست جلسه‌ای ثبت نشده» می‌گیرد چون `staff` null است و فیلتر `m.TeacherStaffId == null` می‌زند — باید برای کادر غیرمعلم کانال به `MeetingsAdmin` داشته باشد یا فیلتر برای آن‌ها همه را نشان دهد.
+> - **TASK 03 (SF4):** صورت‌جلسهٔ حرفه‌ای: موضوعات مطرح‌شده، مسائل، تصمیمات، پیشنهادهای معلم، توافقات، خلاصه قابل انتشار، یادداشت محرمانه، پیوست مستندات، مسئول ثبت و تاریخ ثبت، تاریخچه اصلاحات + PDF فارسی حرفه‌ای از `IPdfReportService.Generate(PersianReportInput)` (نسخهٔ خانواده بدون محرمانه). الان فیلدهای جلسه فقط `OutcomeFa`/`SharedSummaryFa`/`InternalNoteFa`/`FollowUpActionsFa`/`FollowUpOwnerStaffId`/`FollowUpDueUtc`/`Attendance` را دارند.
+> - **TASK 04 (SF5):** موجودیت جدید `MeetingFollowUpAction` (چند اقدام مستقل هر جلسه) + گردش خالص (ایجادشده→در انتظار انجام→در حال انجام→انجام‌شده→در انتظار تأیید→تأیید نهایی؛ + معوق/لغوشده/نیازمند اصلاح) + پنل شخصی مسئول + میز مدیر (معوق/ارجاع مجدد/بررسی نتیجه) + تاریخ‌چه تغییرات + اعلان‌ها.
+> - **TASK 05 (SF6):** مدت جلسه معتبر، کنترل تداخل بازه/ساعات کاری/برنامه تدریس (موجود `MeetingConflictAsync`)، یک رویداد per Meeting.Id (موجود `SyncParentMeetingAsync`)، لغو در تقویم (موجود)، نمایش جلسهٔ برگزارشده (بررسی که Completed در تقویم چه وضعیتی دارد)، دانش‌آموز فقط رویدادهای مجاز، کنترل دسترسی GET/POST/فایل/PDF.
+> - **TASK 06 (SF2 همراه):** اعلان هدفمند رویدادهای جلسه با `INotificationDispatcher`/`IMessageService` + `DedupeKey`: درخواست جلسه، پیشنهاد زمان، تأیید زمان، تغییر زمان، لغو، نزدیک‌شدن موعد، انتشار صورت‌جلسه، واگذاری اقدام، نزدیک‌شدن سررسید اقدام، معوق‌شدن، تأیید/رد نتیجه اقدام. هنوز هیچ اعلانی برای جلسات ارسال نمی‌شود (فقط Audit).
+> - **TASK 08:** UX حرفه‌ای (کارت‌های آماری داده‌محور در `MeetingsAdmin` هست ولی تکمیل نشده؛ نمایش مراحل گردش و Timeline جلسه — Timeline Audit در `MeetingsAdmin/Details` هست؛ تفکیک درخواست/آینده/سوابق؛ گام بعدی + مسئول؛ جستجو/فیلتر/صفحه‌بندی).
+> - **TASK 09 (SF8):** سناریوی OR072-Acceptance روی Test.
+> - **نکتهٔ فنی:** در `Schedules/Bells` و `MeetingsAdmin`، گرفتن Instance فعال برای Build لازم است (قفل فایل exe). `sqlcmd` برای UPDATE روی `SchoolCalendarEvents` نیاز به `SET QUOTED_IDENTIFIER ON;`.
+>
+> ---
+>
+> ---
+> (ادامهٔ سند OR-07.1 برای مرجع تاریخی)
+
 > **به‌روزرسانی OR-07.1 (۱۴۰۵/۱۰/۰۴):** زیرفاز ۱ و ۲ تکمیل شد (`c7146ef` + `f07f308` + `1d19bd2`؛ نسخه ۰.۱۲.۳۲).
 > **زیرفازهای بعدی (شروع نشده در OR-07.1):** TASK 03 «مرکز ارتباطات مدرسه» (اطلاعیه/پیام/Payload)، TASK 05 «پرونده پیگیری تحصیلی دانش‌آموز»، TASK 06 «داشبورد ارتباطات والد».
 >
