@@ -1,5 +1,24 @@
 # OR-07 — گزارش انتقال کار (Handover) برای نشست بعدی
 
+> ## OR-07.2.2 — وضعیت (۱۴۰۵/۱۰/۰۴، نسخه ۰.۱۲.۳۸، commits `29ee2f4` + `8276290`)
+>
+> ### ✅ تحویل‌شده در این نشست
+> - **SF-A `29ee2f4` (TASK 01 + 02 + 03):**
+>   - مسیرهای نقش‌ها: `_Layout` (والد/دانش‌آموز → /FollowUps)، `_ParentPortalLayout` و `_TeacherPortalLayout` (اقدامات پیگیری من)؛ `ParentPortal/Index` کارت شمارنده (باز/معوق/نیازمند اصلاح/در انتظار تأیید)؛ داشبورد معلم بخش اقدامات (باز/معوق + فهرست)؛ `MeetingsAdmin` لینک صف تأیید و کارت‌های awaiting-review/needs-revision؛ داشبورد مدیر ردیف «مرکز جلسات / در انتظار تأیید / معوق»؛ `ParentPortal/Child` جدول مصوبات فرزند + لینک «جزئیات و مصوبات این جلسه».
+>   - `ParentPortalController.MeetingDetails(Guid)` + `ParentPortal/MeetingDetails.cshtml` (نمای والد، فقط اطلاعات قابل انتشار، بدون یادداشت محرمانه؛ جلسهٔ غیرمرتبط → 404). لینک نقش‌آگاه در `FollowUps/Index` (والد→ParentPortal/MeetingDetails، دانش‌آموز→StudentPortal/Meetings، کادر→MeetingsAdmin/Details) — **روی Test تأیید شد**.
+>   - `ParentMeetingCompletenessRules` (Domain) سیاست واحد کامل بودن: Scheduled/HeldIncomplete/HeldComplete/Cancelled/InProgress؛ `IsIncomplete` به آن واگذار شد؛ نمایش در MeetingsAdmin Index/Details، TeacherPortal/Meetings، ParentPortal/MeetingDetails؛ تست `ParentMeetingCompletenessRulesTests` (۱۱).
+> - **SF-B `8276290` (TASK 05):**
+>   - محرمانگی تقویم جلسه: `SyncParentMeetingAsync(..., bool studentInvited=false)` → audience پیش‌فرض `Parent,Teacher,Staff`؛ `StudentRole` فقط با `StudentAttendance == Present` (دعوت صریح). در Test ۶ رویداد جلسه (Source=4) به `Parent,Teacher,Staff` به‌روز شد و **تأیید عملیاتی شد**: `/SchoolCalendar` دانش‌آموز دیگر «جلسه والد…» ندارد.
+>   - رویدادهای یتیم تکلیف: `SchoolCalendarController.ExcludeOrphanHomeworkEventsAsync` در ۴ نمای تقویم — رویداد Homework برای تکلیف حذف‌شده از نمایش حذف می‌شود (بدون حذف رکورد).
+>
+> ### ⏳ باقی‌ماندهٔ OR-07.2.2 (نشست بعدی)
+> - **TASK 04 — تبدیل مصوبات تاریخی متنی (`ParentMeetingRequest.FollowUpActionsFa`) به اقدام‌های ساخت‌یافته `MeetingFollowUpAction`** (اجرا با تأیید مدیر، با تعیین مسئول/مهلت از سوی کاربر مجاز، بدون جعل، عدم تبدیل تکراری، Audit، تفکیک «مصوبهٔ تاریخی» از «اقدام ساخت‌یافته» در گزارش‌ها).
+> - **TASK 06 — تکمیل گردش مصوبات:** دلیل اجباری بازگرداندن برای اصلاح + نمایش دلیل به مسئول + ارسال مجدد (بخش زیادی از قبل در `FollowUpsController` هست؛ باید بررسی/تکمیل Ticket)، تاریخچهٔ تغییرات در UI (Audit موجود است)، جلوگیری از عملیات تکراری، پیوست فایل مستندات با `Document`/`IFileStorage`.
+> - **TASK 07 — PDF/چاپ صورت‌جلسه** (نسخهٔ عمومی família و نسخهٔ داخلی) با `IPdfReportService`؛ کنترل محرمانگی در PDF و دانلود.
+> - **TASK 08 — کیفیت UX:** بررسی همهٔ صفحات، حذف GUID، دکمه‌های بی‌عمل، گام بعدی، دلیل غیرفعال‌بودن.
+> - **TASK 09 — سناریوی OR0721-Acceptance** (۱۵ مرحله؛ فقط بخش‌هایی از آن از طریق این نشست به‌صورت غیرمستقیم دیده شد — سناریوی کامل اجرا نشد).
+> - **تست‌نشده:** اثر تکراری‌نبودن رویداد یتیم در `/SchoolCalendar` روی Test با curl (کد اضافه شده؛ فقط Build). وضعیت `Completed` رویداد جلسه در تقویم هنوز باز است. وضعیت نمایش وضعیت کامل بودن در `TeacherPortal/Meetings`/`MeetingsAdmin` از سمت UI مرورگر دیده نشد.
+
 > ## OR-07.2.1 — وضعیت (۱۴۰۵/۱۰/۰۴، نسخه ۰.۱۲.۳۶، commits `e44e6b5` + `f168c12` + `989a085`)
 >
 > ### ✅ تحویل‌شده در این نشست
