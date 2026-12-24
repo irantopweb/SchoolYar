@@ -3,7 +3,7 @@
 > سامانهٔ جامع مدیریت هوشمند مدارس — **Modular Monolith** با ASP.NET Core MVC (.NET 10) + EF Core + SQL Server
 > رابط کاملاً فارسی/RTL با تقویم شمسی، پشتیبانی از چندمستأجری (چندمدره‌ای)، مجوزسروری ریزدانه، ممیزی تغییرات و خروجی‌های رسمی فارسی (PDF/Excel).
 
-**نسخهٔ جاری:** `0.12.6` &nbsp;·&nbsp; **.NET:** `10.0` &nbsp;·&nbsp; **پورت توسعه:** `http://localhost:5007`
+**نسخهٔ جاری:** `0.12.40` &nbsp;·&nbsp; **.NET:** `10.0` &nbsp;·&nbsp; **پورت توسعه:** `http://localhost:5007` &nbsp;·&nbsp; **پورت محیط آزمایشی (SchoolYar_Test):** `http://localhost:5099`
 
 ---
 
@@ -13,18 +13,19 @@
 3. [معماری](#معماری)
 4. [ماژول‌های کاربردی](#ماژول‌های-کاربردی)
 5. [زیرسیستم پذیرش (Admissions)](#زیرسیستم-پذیرش)
-6. [سیستم طراحی (Design System)](#سیستم-طراحی)
-7. [تصمیمات معماری کلیدی](#تصمیمات-معماری-کلیدی)
-8. [پیش‌نیازها](#پیش‌نیازها)
-9. [راه‌اندازی و اجرا](#راه‌اندازی-و-اجرا)
-10. [پیکربندی](#پیکربندی)
-11. [تست‌ها](#تست‌ها)
-12. [ساختار پروژه](#ساختار-پروژه)
-13. [دیتابیس و Migrationها](#دیتابیس-و-migrationها)
-14. [مستندات](#مستندات)
-15. [تاریخچهٔ نسخه‌ها](#تاریخچهٔ-نسخه‌ها)
-16. [کتابخانه‌های سمت کلاینت](#کتابخانه‌های-سمت-کلاینت)
-17. [نکات امنیتی](#نکات-امنیتی)
+6. [جلسات اولیا و مربیان و مصوبات پیگیری](#جلسات-اولیا-و-مربیان-و-مصوبات-پیگیری)
+7. [سیستم طراحی (Design System)](#سیستم-طراحی)
+8. [تصمیمات معماری کلیدی](#تصمیمات-معماری-کلیدی)
+9. [پیش‌نیازها](#پیش‌نیازها)
+10. [راه‌اندازی و اجرا](#راه‌اندازی-و-اجرا)
+11. [پیکربندی](#پیکربندی)
+12. [تست‌ها](#تست‌ها)
+13. [ساختار پروژه](#ساختار-پروژه)
+14. [دیتابیس و Migrationها](#دیتابیس-و-migrationها)
+15. [مستندات](#مستندات)
+16. [تاریخچهٔ نسخه‌ها](#تاریخچهٔ-نسخه‌ها)
+17. [کتابخانه‌های سمت کلاینت](#کتابخانه‌های-سمت-کلاینت)
+18. [نکات امنیتی](#نکات-امنیتی)
 
 ---
 
@@ -82,21 +83,22 @@ SchoolYar.sln
 
 ## ماژول‌های کاربردی
 
-سامانه از طریق ~۳۵ کنترلر ماژول‌بندی شده است:
+سامانه از طریق ۳۹ کنترلر ماژول‌بندی شده است:
 
 | حوزه | ماژول‌ها |
 |---|---|
 | **هویت و دسترسی** | Account (ورود/نقش فعال)، Users (کاربران)، Staff (کارکنان)، Permissions |
 | **آموزش** | Students (دانش‌آموزان + پروندهٔ ۳۶۰°)، Guardians (سرپرستان)، Classrooms (کلاس‌ها)، Subjects (دروس)، AcademicYears (سال‌های تحصیلی) |
-| **پذیرش** | Admissions (گردش کار پذیرش + ظرفیت + رزرو + لیست انتظار + ثبت‌نام نهایی)، AdmissionsAssessments (ارزیابی/مصاحبه/آزمون ورودی — پیاده‌سازی پایه) |
-| **عملیات روزانه** | Attendance (حضور و غیاب)، Grading (ارزشیابی/نمرات)، ReportCards (کارنامه)، Homework (تکالیف) |
+| **پذیرش** | Admissions (گردش کار پذیرش + ظرفیت + رزرو + لیست انتظار + ثبت‌نام نهایی)، AdmissionsAssessments (ارزیابی/مصاحبه/آزمون ورودی — پیاده‌سازی پایه)، EnrollmentIntegrity (یکپارچگی ثبت‌نام) |
+| **عملیات روزانه** | Attendance (حضور روزانه + حضور هر جلسه/زنگ در `LessonAttendanceRecord`)، Grading (ارزشیابی/نمرات)، ReportCards (کارنامه با اسنپ‌شات رسمی)، Homework (تکالیف + تصحیح + انتشار نتایج + تفویض تصحیح + ابزار اصلاح مهلت‌های نامعتبر) |
 | **مالی** | Finance (شهریه/مالی)، Expenses (هزینه‌ها با گردش کار تأیید) |
-| **برنامه‌ریزی** | Schedules (برنامهٔ هفتگی)، Planning (برنامه‌ریزی)، TimetableEngine (موتور)، WhatIf/Benchmark (سناریو) |
+| **برنامه‌ریزی** | Schedules (برنامهٔ هفتگی + ساعت‌بندی زنگ‌ها + استثناهای تعطیلی/امتحان/موقت)، Planning (برنامه‌ریزی)، TimetableEngine (موتور CP-SAT)، WhatIf/Benchmark (سناریو) |
+| **جلسات و مصوبات** | MeetingsAdmin (مرکز مدیریت جلسات اولیا و مربیان — میز کار مدیر)، FollowUps (گردش اجرایی اقدامات پیگیری/مصوبات)، MeetingMinutes (صورت‌جلسه ساخت‌یافته + PDF عمومی/داخلی) |
 | **پرتال‌ها** | ParentPortal، StudentPortal، TeacherPortal، Portal (مشترک) |
 | **کلاس مجازی** | VirtualClass (کلاس مجازی با BigBlueButton/Mock)، VirtualClassServer |
-| **تقویم و رویدادها** | SchoolCalendar (تقویم مدرسه با دسته‌بندی/تکرار/یادآور) |
+| **تقویم و رویدادها** | SchoolCalendar (تقویم مدرسه با دسته‌بندی/تکرار/همگام‌سازی خودکار رویدادها) |
 | **ارتباطات** | Messages (صندوق پیام)، Emergency (اقدام اضطراری)، NotificationDispatcher |
-| **گزارش و اسناد** | Reports (گزارش‌ها + PDF)، DocumentTypes (نوع مدارک)، Files (فایل‌ها)، Audit (ممیزی)، Dashboard (فرماندهی) |
+| **گزارش و اسناد** | Reports (گزارش‌ها + PDF)، DocumentTypes (نوع مدارک)، Files (فایل‌ها)، Audit (ممیزی)، Dashboard (فرماندهی)، Errors |
 
 > جزئیات هر ماژول در `Documentation/07-Module-Catalog.md` و `Documentation/17-Implementation-Status.md`.
 
@@ -150,6 +152,44 @@ Draft → Submitted → UnderReview → DocumentsVerified → AssessmentPending 
 
 ---
 
+## جلسات اولیا و مربیان و مصوبات پیگیری
+
+چرخهٔ کامل «درخواست جلسه → زمان‌بندی → برگزاری → صورت‌جلسه → مصوبات و پیگیری» بر پایهٔ `ParentMeetingRequest` (بدون مدل موازی) پیاده‌سازی شده است (فازهای OR-07.1 تا OR-07.2.3):
+
+### گردش کار جلسه (ماشین حالت خالص `ParentMeetingWorkflow`)
+```
+Requested → UnderReview → TimeProposed / Rescheduled → Accepted → Completed
+        (+ Rejected / Cancelled ؛ TimeProposed = در انتظار تأیید طرفین)
+```
+- هر انتقال وضعیت از سرویس مرکزی `IParentMeetingWorkflowService` عبور می‌کند (ماشین حالت + قواعد زمان‌بندی + Audit + همگام‌سازی تقویم).
+- **قواعد زمان (اعتبارسنجی سمت سرور):** درخواست عادی جلسه برای زمان گذشته رد می‌شود؛ پیشنهاد زمان گذشته و تأیید/پذیرش زمان منقضی‌شده نیز رد می‌شود (`ParentMeetingTimingRules`). برای جلسات واقعاً برگزارشده در گذشته، فرآیند مستقل **`/MeetingsAdmin/RecordHeld`** (با دلیل ثبت با تأخیر، زمان واقعی، حضور شرکت‌کنندگان، صورت‌جلسه، ثبت‌کننده و Audit) وجود دارد.
+- **کنترل تداخل:** هم‌پوشانی با جلسات دیگر همان معلم/دانش‌آموز و با زنگ‌های تدریس معلم (`IBellScheduleService`) پیش از پذیرش بررسی می‌شود.
+- **عدم خاتمهٔ نامعتبر:** «انجام شد» فقط از فرم ثبت برگزاری و پس از سپری‌شدن زمان جلسه ممکن است؛ خاتمهٔ جلسهٔ آینده سمت سرور رد می‌شود.
+- **سیاست واحد کامل بودن (`ParentMeetingCompletenessRules`):** زمان‌بندی‌شده، در انتظار تأیید طرفین، موعد گذشته (برگزاری مشخص نشده)، برگزار نشده/عدم حضور، برگزارشده با صورت‌جلسه ناقص، صورت‌جلسه تکمیل‌شده، دارای مصوبات باز، مصوبات تکمیل‌شده، لغو/رد — به‌صورت یکسان در صفحات مدیر، معلم و والد.
+- **گام بعدی مبتنی بر دادهٔ واقعی** (`NextStepFa(meeting, now, actions)`): هشدار ناقص بودن صورت‌جلسه، نبود اقدام پیگیری، اقدامات باز/در انتظار تأیید و…
+
+### صورت‌جلسه ساخت‌یافته و خروجی رسمی
+- فیلدهای ساخت‌یافته: عنوان، موضوع، زمان واقعی شروع/پایان، نوع برگزاری (حضوری/آنلاین)، حضور فردی (معلم/والد/دانش‌آموز)، موضوعات، مسائل، مصوبات، پیشنهادها، توافقات، نتیجه، **خلاصهٔ قابل انتشار برای خانواده**، **یادداشت محرمانهٔ داخلی**، مسئول/مهلت پیگیری، شمارندهٔ اصلاحات و تاریخچهٔ `AuditLogs`.
+- **PDF فارسی رسمی** با زیرساخت موجود `IPdfReportService` (QuestPDF + فونت وزیرآمتن):
+  - **نسخهٔ عمومی خانواده:** `/ParentPortal/MeetingMinutesPdf/{id}` (فقط جلسات والد خودش، همیشه بدون یادداشت محرمانه).
+  - **نسخهٔ داخلی/عمومی برای کادر:** `/MeetingsAdmin/MinutesPdf/{id}?internalVersion=true|false` (معلم فقط جلسات خودش؛ `internalVersion=false` بدون یادداشت محرمانه/پاسخ/ثبت‌کننده).
+  - تفکیک محرمانگی **در خود تولید سند** اعمال می‌شود، نه فقط در UI.
+
+### مصوبات و اقدامات پیگیری (`MeetingFollowUpAction`)
+- **چند اقدام مستقل برای هر جلسه:** عنوان/شرح، اولویت، مهلت شمسی، مسئول (کادر/معلم، والد، دانش‌آموز یا مشاور)، وضعیت، نتیجه، مستندات، تأییدکننده، دلیل بازگرداندن و لغو، `IsOverdue(now)`.
+- **ماشین حالت خالص `FollowUpWorkflow`:** `Pending → InProgress → SubmittedForApproval → Approved` + `NeedsRevision` (بازگرداندن برای اصلاح با دلیل اجباری) + `Cancelled`؛ جلوگیری از عملیات تکراری.
+- **`/FollowUps` (مشترک همه نقش‌ها):** «اقدامات پیگیری من» برای مسئول هر اقدام، صف بازبینی مدیر؛ عملیات `Start` / `Submit` (الزام نتیجه) / `Approve` / `RequestRevision` (الزام دلیل) / `Cancel` — همه با کنترل مالکیت/نقش سمت سرور و Audit.
+- شمارنده‌های واقعی (باز، معوق، نیازمند اصلاح، در انتظار تأیید) در پنل والد، داشبورد معلم، مرکز مدیریت جلسات و داشبورد مدیر؛ لینک‌های نقش‌آگاه (والد → `/ParentPortal/MeetingDetails/{id}`، کادر → `/MeetingsAdmin/Details/{id}`).
+
+### میز کار مدیر و محرمانگی
+- **`/MeetingsAdmin`** (از منوی اصلی و داشبورد مدیر): کارت‌های آماری کلیک‌پذیر، فیلتر سال/کلاس/معلم/دانش‌آموز/وضعیت/نوع جلسه/پیگیری معوق، ثبت درخواست از سوی مدرسه (`/Create`)، ثبت جلسهٔ برگزارشدهٔ گذشته (`/RecordHeld`)، جزئیات و خط زمانی (`/Details/{id}`)، سابقهٔ جلسات در پروندهٔ ۳۶۰ دانش‌آموز.
+- **محرمانگی تقویم:** رویداد جلسه به‌صورت پیش‌فرض برای والد/معلم/کادر است؛ دانش‌آموز فقط در صورت «دعوت صریح» (حضور ثبت‌شدهٔ دانش‌آموز) آن را می‌بیند. یک رویداد به‌ازای هر `Meeting.Id`، تغییر زمان بدون تکرار، لغو → Cancelled.
+- **دامنهٔ دسترسی:** معلم فقط جلسات مرتبط با خودش؛ والد فقط پروندهٔ فرزندان خودش؛ نقش غیرمجاز → `AccessDenied`.
+
+> جزئیات هر زیرفاز در `CHANGELOG.md` (۰.۱۲.۳۱ تا ۰.۱۲.۴۰) و سند انتقال `Documentation/OR-07-Handover.md`.
+
+---
+
 ## سیستم طراحی
 
 رابط کاربری از **Design System** اختصاصی مدرسه‌یار استفاده می‌کند (RTL، واکنش‌گرا، سازگار با حالت تاریک):
@@ -180,7 +220,11 @@ Draft → Submitted → UnderReview → DocumentsVerified → AssessmentPending 
 - **تراکنش‌پذیری و Idempotency:** `FinalEnrollmentService` با `Serializable` + نگهبان Idempotency + تلاش مجدد Deadlock؛ ایندکس‌های یکتای فیلترشده به‌عنوان خط آخر (backstop).
 - **PDF فارسی رسمی:** QuestPDF + فونت وزیرمتن جاسازی‌شده؛ RTL، A4/A5، سربرگ با لوگو، QR، جدول و خط امضا — بدون تصویربرداری از وب (سند واقعی و قابل ویرایش).
 - **تقویم شمسی + منطقهٔ زمانی:** `PersianDateHelper` با `Asia/Tehran`؛ تبدیل خودکار ارقام فارسی.
-- **قواعد خالص دامنه (قابل تست):** `AdmissionWorkflow`، `AdmissionAssessmentRules`، `ClassroomCapacityRules`، `CalendarRules`، `ReportCardRules`، `TimetableRules`، `FinanceRules`، `PortalRules` — منطق تجاری جدا از I/O.
+- **قواعد خالص دامنه (قابل تست):** `AdmissionWorkflow`، `AdmissionAssessmentRules`، `ClassroomCapacityRules`، `CalendarRules`، `ReportCardRules`، `TimetableRules`، `FinanceRules`، `PortalRules` — به‌همراه قواعد فازهای جدید: `ParentMeetingWorkflow`، `ParentMeetingTimingRules`، `ParentMeetingCompletenessRules`، `FollowUpWorkflow`، `HomeworkRules`، `HomeworkAccessRules`، `CalendarRules.CategoryVisibleForRole` — منطق تجاری جدا از I/O.
+- **سرویس مرکزی انتقال وضعیت جلسه (`IParentMeetingWorkflowService`):** تنها مسیر تغییر وضعیت جلسه (ماشین حالت + قواعد زمان‌بندی + Audit + همگام‌سازی تقویم با کلید `Meeting.Id`).
+- **زیرساخت مشترک تاریخ/ساعت شمسی (`PersianDateHelper`):** `TryParseJalali`, `TryJalaliDateTimeToUtc`, `TryParseTimeOfDay`, `ParseSlotsCsvToUtc`/`FirstSlotUtc`, `UtcToJalaliDay`/`UtcToLocalTime` — تک‌منبع تبدیل و اعتبارسنجی برای همهٔ فرم‌ها (ورودی نامعتبر رد می‌شود؛ تشخیص غلط تأخیر ممنوع).
+- **دسترسی آموزشی یکپارچه (`EducationAccessService` + `HomeworkAccessRules`):** سیاست «تدریس واقعی جفت (درس، کلاس) یا تفویض صریح مؤثر تصحیح» — مالکیت سازنده به‌تنهایی مجاز نیست؛ تفویض تصحیح با مهلت، دلیل، ابطال و Audit.
+- **محرمانگی در اسناد و تقویم:** یادداشت محرمانه در PDF عمومی هرگز درج نمی‌شود (تفکیک در خود تولید سند)، رویداد جلسه برای دانش‌آموز فقط با دعوت صریح نمایش داده می‌شود.
 - **Migrationهای ایمن و additive:** فقط جدول/ستون جدید، سازگار با دادهٔ موجود (بدون تغییر شککننده).
 - **بدون Hardcode سیاست:** سیاست ارزیابی، ظرفیت کلاس، حد نمره و وزن‌ها همگی توسط مدرسه قابل تنظیم‌اند.
 
@@ -220,9 +264,25 @@ dotnet run --project src/SchoolYar.Web
 |---|---|---|
 | `schooladmin` | `Demo@12345` | مدیر مدرسه |
 | `admin` | `Platform@1234` | مدیرکل پلتفرم |
-| `deputy1`, `teacher1`, `counselor1`, `finance1` | `Demo@12345` | نقش‌های مختلف |
+| `deputy1`, `teacher1`, `teacher2`, `teacher3`, `counselor1`, `finance1` | `Demo@12345` | نقش‌های مختلف کادر/معلم |
+| `parent24` (و `parent01…`) | `Demo@12345` | والد (پنل والدین) |
+| `student01` (و `student02…`) | `Demo@12345` | دانش‌آموز (پنل دانش‌آموز) |
 
-> رمزها از `appsettings.Development.json` محلی (بخش `Seeding`) خوانده می‌شوند. اگر فیکرهای Seeding تعریف نشوند، رمز تصادفی تولید و **فقط در لاگ سرور** چاپ می‌شود — هیچ رمز پیش‌فرضی در Repo وجود ندارد.
+> حساب‌های نمایشی والد/دانش‌آموز بر پایهٔ شمارهٔ پایدار `FileNumber` ساخته می‌شوند (`S1001 → student01`؛ `parent01…` بر اساس ترتیب سرپرستان). رمزها از `appsettings.Development.json` محلی (بخش `Seeding`) خوانده می‌شوند. اگر فیکرهای Seeding تعریف نشوند، رمز تصادفی تولید و **فقط در لاگ سرور** چاپ می‌شود — هیچ رمز پیش‌فرضی در Repo وجود ندارد.
+
+### محیط آزمایشی ایزوله (پورت ۵۰۹۹ — `SchoolYar_Test`)
+برای راستی‌آزمایی امن بدون تأثیر بر دادهٔ توسعه/عملیاتی، یک Instance جدا روی دیتابیس `SchoolYar_Test` با نشان واضح «محیط آزمایشی» در UI (سربرگ) بالا می‌آید:
+
+```powershell
+# اجرای محیط آزمایشی روی پورت ۵۰۹۹ (SchoolYar_Test)
+powershell -ExecutionPolicy Bypass -File scripts\switch-env.ps1 -TargetEnv Test
+
+# بازگشت به محیط اصلی روی پورت ۵۰۰۷ (SchoolYar_Dev)
+powershell -ExecutionPolicy Bypass -File scripts\switch-env.ps1 -TargetEnv Dev
+```
+
+- اسکریپت یک Instance فعال می‌سازد، Connection String را فقط برای همان پروسه تنظیم می‌کند (بدون تغییر دائمی `appsettings`)، و **نام دیتابیس را قبل از اجرا تأیید می‌کند**.
+- در محیط آزمایشی، دادهٔ سناریوهای پذیرش (مثل `OR062-Acceptance`, `OR071-T7`, `OR0722-BROWSER`/`OR0722-MINUTES`) برای بررسی مستقل حفظ می‌شود.
 
 ---
 
@@ -243,14 +303,18 @@ dotnet run --project src/SchoolYar.Web
 
 ## تست‌ها
 
-- **تست‌های واحد (xUnit):** ~۱۳۱ تست در `tests/SchoolYar.Tests` — پوشش قواعد خالص دامنه (گردش کار پذیرش، قواعد ارزیابی، ظرفیت، تقویم، کارنامه، زمان‌بندی، مالی، پرتال)، مجوزها، تاریخ شمسی و خروجی Excel.
+- **تست‌های واحد (xUnit):** ~۳۹۴ تست متمرکز (فیلتر بدون Engine/Benchmark) در `tests/SchoolYar.Tests` — پوشش قواعد خالص دامنه: گردش کار پذیرش، قواعد ارزیابی، ظرفیت، تقویم، کارنامه، زمان‌بندی و ساعت‌بندی، مالی، پرتال، مجوزها، تاریخ شمسی و خروجی Excel؛ **به‌همراه فازهای جدید:** `ParentMeetingWorkflowTests`, `ParentMeetingTimingTests`, `ParentMeetingCompletenessRulesTests`, `FollowUpWorkflowTests`, `HomeworkAccessRulesTests`, `HomeworkStudentOrderingTests`, `DateAndTimeInfrastructureTests`.
 - **تست‌های E2E (Playwright):** در `tests/e2e`.
 
 ```powershell
-dotnet test tests/SchoolYar.Tests      # تست‌های واحد
+# تست‌های واحد (روی محیط هدفمند، بدون Full Suite سنگین)
+dotnet test tests/SchoolYar.Tests --filter "Category!=Engine&Category!=Benchmark"
+
+# نمونهٔ متمرکز روی فازهای جلسات/مصوبات/تکالیف
+dotnet test tests/SchoolYar.Tests --filter "FullyQualifiedName~ParentMeeting|FullyQualifiedName~FollowUp|FullyQualifiedName~Homework|FullyQualifiedName~DateAndTime"
 ```
 
-> در محیط توسعه با منابع محدود، از Build کنترل‌شده تک‌کارگر (`dotnet build -m:1`) و تست‌های هدفمند استفاده شود (بدون Full Suite/Stress/Load).
+> در محیط توسعه با منابع محدود، از Build کنترل‌شده تک‌کارگر (`dotnet build SchoolYar.sln -m:1`) و تست‌های هدفمند استفاده شود (بدون Full Suite/Stress/Load/Benchmark). پیش از Build، Instance فعال متوقف شود (فایل exe قفل می‌شود).
 
 ---
 
@@ -260,26 +324,27 @@ dotnet test tests/SchoolYar.Tests      # تست‌های واحد
 SchoolYar.sln
 ├── src/
 │   ├── SchoolYar.Domain/
-│   │   ├── Entities/      # ۳۴ فایل موجودیت (AdmissionRequest، Student، AdmissionAssessment، ...)
+│   │   ├── Entities/      # ۳۹ فایل موجودیت (AdmissionRequest، Student، ParentMeetingRequest، MeetingFollowUpAction، AdmissionAssessment، ...)
 │   │   ├── Security/      # Permissions، AppRoles
-│   │   ├── Services/      # سرویس‌های دامنه
+│   │   ├── Services/      # PersianDateHelper (تبدیل/اعتبارسنجی تاریخ شمسی/+UTC) و سرویس‌های دامنه
 │   │   └── Common/        # AuditableEntity، ISchoolScoped و ...
 │   ├── SchoolYar.Infrastructure/
 │   │   ├── Data/          # SchoolYarDbContext، پیکربندی‌ها، Migrations
-│   │   ├── Services/      # PdfReportService، AuditService، CalendarSyncService، ... (۱۹ سرویس)
-│   │   ├── Seeding/       # DbSeeder
+│   │   ├── Services/      # PdfReportService، AuditService، CalendarSyncService، ParentMeetingWorkflowService، ... (۲۰ سرویس)
+│   │   ├── Seeding/       # DbSeeder (اتصال پایدار حساب‌های نمایشی بر پایهٔ FileNumber)
 │   │   └── Identity/      # ApplicationUser
 │   ├── SchoolYar.TimetableEngine/   # الگوریتم‌های زمان‌بندی/برنامهٔ هفتگی
 │   └── SchoolYar.Web/
-│       ├── Controllers/   # ~۳۵ کنترلر
+│       ├── Controllers/   # ۳۹ کنترلر (شامل MeetingsAdminController، FollowUpsController)
 │       ├── ViewModels/
-│       ├── Services/      # FinalEnrollmentService، AdmissionAssessmentService، ...
-│       ├── Views/         # Viewهای Razor
+│       ├── Services/      # FinalEnrollmentService، AdmissionAssessmentService، MeetingMinutesReportBuilder، BellScheduleService، ...
+│       ├── Views/         # Viewهای Razor (از جمله MeetingsAdmin/, FollowUps/, ParentPortal/MeetingDetails)
 │       └── wwwroot/       # css، js، lib (کتابخانه‌های محلی)، images
+├── scripts/               # switch-env.ps1 (سوییچ محیط Dev/Test)
 ├── tests/
-│   ├── SchoolYar.Tests/   # تست‌های واحد (xUnit)
+│   ├── SchoolYar.Tests/   # تست‌های واحد (xUnit، ۲۷ فایل)
 │   └── e2e/               # تست‌های E2E (Playwright)
-└── Documentation/         # ۲۱+ سند محصول/معماری
+└── Documentation/         # ۲۱+ سند محصول/معماری (شامل OR-07-Handover.md)
 ```
 
 ---
@@ -314,18 +379,24 @@ dotnet ef database update -p src/SchoolYar.Infrastructure -s src/SchoolYar.Web
 | `13-UI-UX-Design-System`، `14-Development-Roadmap`، `15-Test-Strategy` | سیستم طراحی، نقشهٔ راه، استراتژی تست |
 | `16-Deployment-Guide`، `17-Implementation-Status`، `18-Architecture-Decisions` | استقرار، وضعیت پیاده‌سازی، تصمیمات معماری |
 | `ProductMaturity/`، `Quality/`، `Timetabling/` | بسته‌های تخصصی بلوغ محصول، کیفیت و زمان‌بندی |
+| `OR-07-Handover.md` | گزارش انتقال کار جلسات اولیا و مربیان و مصوبات (وضعیت انجام‌شده و باقی‌ماندهٔ TASKهای OR-07.x) |
 
 ---
 
 ## تاریخچهٔ نسخه‌ها
 
-تاریخچه در `CHANGELOG.md` (سبک Keep a Changelog) نگهداری می‌شود. **نسخهٔ جاری: `0.12.6`**. خلاصهٔ فازهای اخیر:
+تاریخچه در `CHANGELOG.md` (سبک Keep a Changelog) نگهداری می‌شود. **نسخهٔ جاری: `0.12.40`**. خلاصهٔ فازهای اخیر:
 
-- **0.12.x — زیرسیستم پذیرش:** ظرفیت، رزرو، لیست انتظار، ثبت‌نام نهایی تراکنشی، رسید PDF، و پیاده‌سازی پایهٔ ارزیابی/مصاحبه/آزمون ورودی.
+- **0.12.33 — OR-07.2 (تکالیف):** قفل پاسخ پس از تحویل (Submitted/Late قفل؛ تحویل اولیه با تأخیر مجاز)، Late = انجام‌شده، تمایز تکالیف هم‌نام با کد کوتاه، تأیید صریح مدیر در ابزار `DueDateRepair`، هشدار زنگ‌های بدون ساعت در `Schedules/Bells`.
+- **0.12.34–0.12.36 — OR-07.2.1 (جلسات):** سرویس مرکزی انتقال وضعیت (`IParentMeetingWorkflowService`)، رد خاتمهٔ جلسهٔ آینده، فرم ثبت برگزاری/صورت‌جلسه (`/TeacherPortal/MeetingComplete/{id}`)، میز کار مدیر (`/MeetingsAdmin`) با کارت‌های آماری و فیلترها، سابقهٔ جلسات در پروندهٔ ۳۶۰، گردش اقدامات پیگیری (`/FollowUps`).
+- **0.12.37–0.12.38 — OR-07.2.2 (جلسات):** نمای اختصاصی جلسه برای والد (`/ParentPortal/MeetingDetails/{id}`)، سیاست واحد کامل بودن جلسه، محرمانگی تقویم (دانش‌آموز فقط با دعوت صریح)، حذف لینک شکسته رویدادهای یتیم؛ لینک‌های `/FollowUps` در منوها و شمارنده‌های واقعی نقش‌ها.
+- **0.12.39–0.12.40 — OR-07.2.3 (جلسات):** اعتبارسنجی زمان گذشته (درخواست/پیشنهاد/تأیید زمان منقضی رد)، فرآیند مستقل `RecordHeld` برای جلسات برگزارشدهٔ گذشته، وضعیت‌های تفصیلی (در انتظار تأیید طرفین، موعد گذشته، عدم حضور، مصوبات باز/تکمیل‌شده)، گام بعدی داده‌محور، **PDF صورت‌جلسه عمومی/داخلی** با تفکیک محرمانگی در خود سند.
+- **0.12.27–0.12.32 — OR-06.x / OR-07.1:** حضور هر جلسه (`LessonAttendanceRecord`)، سیاست دسترسی تکلیف (تدریس جفت درس-کلاس یا تفویض مؤثر)، جلوگیری از نهایی‌سازی کارنامهٔ فاقد نمره، ساعت‌بندی واقعی و استثناها، مرکز جلسات و گردش کار کامل، تفویض تصحیح با مهلت، ابزار اصلاح مهلت‌های نامعتبر، DbSeeder پایدار.
+- **0.12.6 — زیرسیستم پذیرش:** ظرفیت، رزرو، لیست انتظار، ثبت‌نام نهایی تراکنشی، رسید PDF، ارزیابی/مصاحبه/آزمون ورودی.
 - **0.11.x / 0.10.x — بلوغ محصول:** کلاس مجازی، تقویم مدرسه، پرتال‌ها، ارزیابی تحصیلی.
 - **0.x — پایه‌گذاری:** هویت، چندمستأجری، عملیات روزانه، کارنامه، مالی، زمان‌بندی.
 
-> جزئیات کامل هر نسخه در `CHANGELOG.md`.
+> جزئیات کامل هر نسخه در `CHANGELOG.md` و وضعیت کارهای باقی‌ماندهٔ جلسات در `Documentation/OR-07-Handover.md`.
 
 ---
 
@@ -351,8 +422,12 @@ dotnet ef database update -p src/SchoolYar.Infrastructure -s src/SchoolYar.Web
 - **بدون رمز/Connection String در Repo:** همهٔ اسرار از فایل محلی یا متغیر محیطی خوانده می‌شوند.
 - **Anti-forgery:** همهٔ فرم‌های POST توکن دارند.
 - **کنترل دسترسی سمت سرور:** `[HasPermission]` + Scope مدرسه (جلوگیری از دسترسی با تغییر شناسهٔ URL — IDOR).
-- **کاهش دادهٔ حساس در اسناد:** مثلاً کد ملی در رسید ثبت‌نام چاپ نمی‌شود؛ یادداشت‌های محرمانهٔ کارشناسان هرگز در اسناد ارائه به خانواده چاپ نمی‌شوند.
-- **حذف منطقی + ممیزی:** همهٔ تغییرات حساس قابل ردیابی‌اند (AuditLog).
+- **کاهش دادهٔ حساس در اسناد:** مثلاً کد ملی در رسید ثبت‌نام چاپ نمی‌شود؛ یادداشت‌های محرمانهٔ کارشناسان و **یادداشت محرمانهٔ جلسات** هرگز در اسناد ارائه به خانواده چاپ نمی‌شوند.
+- **محرمانگی در خود تولید PDF:** تفکیک نسخهٔ عمومی/داخلی صورت‌جلسه در `MeetingMinutesReportBuilder` (نه فقط در UI) و کنترل دسترسی در endpoint دانلود (والد فقط جلسات خودش، معلم فقط جلسات خودش).
+- **محرمانگی تقویم:** رویداد جلسه به‌صورت پیش‌فرض برای دانش‌آموز پنهان است؛ فقط با «دعوت صریح» (حضور ثبت‌شدهٔ دانش‌آموز) نمایش داده می‌شود؛ رویدادهای یتیم/فاقد منبع معتبر از نمایش کنار گذاشته می‌شوند.
+- **سیاست دسترسی آموزشی:** تصحیح/نمره/انتشار تکلیف فقط با تدریس واقعی جفت (درس، کلاس) یا تفویض صریحِ مؤثر (با مهلت، دلیل و Audit)؛ مالکیت سازنده به‌تنهایی مجوز نیست.
+- **اعتبارسنجی زمان و وضعیت سمت سرور:** رد درخواست/پذیرش/خاتمهٔ جلسهٔ نامعتبر، جلوگیری از گذارهای نامعتبر وضعیت (ماشین حالت خالص)، الزام دلیل برای بازگرداندن/لغو مصوبات.
+- **حذف منطقی + ممیزی:** همهٔ تغییرات حساس قابل ردیابی‌اند (AuditLog) و شامل هویت کاربر/نقش/دلیل.
 
 ---
 
