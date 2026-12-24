@@ -1,0 +1,22 @@
+@using SchoolYar.Domain.Entities
+@{
+    ViewData["Title"] = "تعیین جلسهٔ مشاوره";
+    var c = ViewData["Case"] as CounselingCase;
+    if (c is null) { <div class="alert alert-danger">پرونده یافت نشد.</div> return; }
+}
+<div class="d-flex gap-2 mb-3">
+    <a class="btn btn-sm btn-outline-secondary" href="/Counselor/CaseDetails/@c.Id?tab=sessions">بازگشت به پرونده</a>
+</div>
+<div class="card-sy p-3" style="max-width:760px">
+    <h6 class="mb-3">تعیین جلسهٔ مشاوره — پروندهٔ @c.CaseNumber</h6>
+    <form method="post" action="/Counselor/CreateSession" class="row g-3">
+        @Html.AntiForgeryToken()<input type="hidden" name="caseId" value="@c.Id" />
+        <div class="col-md-4"><label class="form-label small">تاریخ (شمسی)</label><input type="text" name="startJalali" class="form-control form-control-sm" placeholder="1405/10/20" required /></div>
+        <div class="col-md-3"><label class="form-label small">ساعت</label><input type="text" name="startTime" class="form-control form-control-sm" placeholder="10:00" required /></div>
+        <div class="col-md-2"><label class="form-label small">مدت (دقیقه)</label><input type="number" name="durationMinutes" class="form-control form-control-sm" value="60" min="15" max="240" /></div>
+        <div class="col-md-3"><label class="form-label small">نوع برگزاری</label><select name="mode" class="form-select form-select-sm"><option value="InPerson">حضوری</option><option value="Online">آنلاین</option></select></div>
+        <div class="col-md-3"><label class="form-label small">نوع جلسه</label><select name="kind" class="form-select form-select-sm"><option value="Individual">فردی</option><option value="Family">خانوادگی</option></select></div>
+        <div class="col-12"><button class="btn btn-success btn-sm"><i class="bi bi-calendar-plus"></i> زمان‌بندی جلسه</button></div>
+    </form>
+    <p class="text-muted small mt-2 mb-0">زمان باید آینده باشد؛ تداخل با جلسات مشاور کنترل می‌شود.</p>
+</div>

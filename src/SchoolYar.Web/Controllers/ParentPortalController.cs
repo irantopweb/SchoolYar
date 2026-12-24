@@ -266,6 +266,16 @@ public class ParentPortalController(
             .ToListAsync();
         ViewData["StudentFollowUps"] = studentFollowUpsForChild;
 
+        // OR-08.2 TASK 05: فقط توصیه‌های مشاوره‌ای که صریحاً برای همین والد منتشر شده‌اند (نه یادداشت محرمانه، نه توصیهٔ سایر مخاطبان).
+        ViewData["CounselingRecommendations"] = await db.CounselingRecommendations.IgnoreQueryFilters().AsNoTracking()
+            .Include(r => r.Case)
+            .Where(r => r.SchoolId == student.SchoolId && !r.IsDeleted && !r.IsRevoked
+                        && r.Audience == CounselingAudience.Parent
+                        && (r.TargetGuardianId == guardian.Id || r.TargetGuardianId == null)
+                        && r.Case!.StudentId == id && !r.Case.IsDeleted)
+            .OrderByDescending(r => r.PublishedAtUtc)
+            .ToListAsync();
+
         // OR-07.2.3 TASK 03: «گام بعدی» والد را بر اساس دادهٔ واقعی (اقدامات پیگیری و ناقص بودن صورت‌جلسه) بازنویسی کن
         if (ViewData["MyMeetings"] is List<ParentMeetingSummaryRow> mmRows)
         {

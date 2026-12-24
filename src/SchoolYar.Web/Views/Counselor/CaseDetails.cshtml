@@ -6,6 +6,7 @@
     var sessions = ViewData["Sessions"] as List<CounselingSession> ?? new();
     var recs = ViewData["Recommendations"] as List<CounselingRecommendation> ?? new();
     var logs = ViewData["Logs"] as List<SchoolYar.Domain.Entities.AuditLog> ?? new();
+    var actions = ViewData["Actions"] as List<CounselingAction> ?? new();
     var tab = ViewData["Tab"] as string ?? "summary";
     if (c is null) { <div class="alert alert-danger">پرونده یافت نشد یا در دسترس شما نیست.</div> return; }
 }
@@ -18,11 +19,13 @@
     <div><strong>دانش‌آموز:</strong> @(c.Student is null ? "—" : c.Student.FirstName + " " + c.Student.LastName) — کلاس @(c.Student?.Classroom?.Name ?? "—")</div>
     <div><strong>دسته:</strong> @CounselingReferral.CategoryFa(c.Category) — <strong>تشکیل:</strong> @PersianDateHelper.ToJalaliDateTimeString(c.OpenedAtUtc)</div>
     @if (c.ClosedAtUtc is DateTime closed) { <div class="text-danger"><strong>خاتمه:</strong> @PersianDateHelper.ToJalaliDateTimeString(closed) — دلیل: @c.ClosureReasonFa — نتیجه: @c.FinalOutcomeFa</div> }
+    @if (c.ReopenedAtUtc is DateTime reopened) { <div class="text-warning"><strong>بازگشایی:</strong> @PersianDateHelper.ToJalaliDateTimeString(reopened) — دلیل: @c.ReopenReasonFa</div> }
 </div>
 <ul class="nav nav-tabs mb-3">
     <li class="nav-item"><a class="nav-link @(tab == "summary" ? "active" : "")" href="/Counselor/CaseDetails/@c.Id?tab=summary">خلاصه و اهداف</a></li>
     <li class="nav-item"><a class="nav-link @(tab == "sessions" ? "active" : "")" href="/Counselor/CaseDetails/@c.Id?tab=sessions">جلسات (@sessions.Count)</a></li>
     <li class="nav-item"><a class="nav-link @(tab == "recs" ? "active" : "")" href="/Counselor/CaseDetails/@c.Id?tab=recs">توصیه‌های منتشرشده (@recs.Count)</a></li>
+    <li class="nav-item"><a class="nav-link @(tab == "actions" ? "active" : "")" href="/Counselor/CaseDetails/@c.Id?tab=actions">اقدامات پیگیری (@actions.Count)</a></li>
     <li class="nav-item"><a class="nav-link @(tab == "history" ? "active" : "")" href="/Counselor/CaseDetails/@c.Id?tab=history">تاریخچه</a></li>
 </ul>
 @if (tab == "summary")
@@ -35,44 +38,188 @@
             <div class="col-12"><button class="btn btn-primary btn-sm">ذخیره</button></div>
         </form>
     </div>
+    @* OR-08.2 TASK 07: خاتمه یا بازگشایی پرونده *@
+    <div class="card-sy p-3 mt-3">
+        @if (c.Status == CounselingCaseStatus.Active)
+        {
+            <h6 class="mb-2">خاتمهٔ پرونده</h6>
+            <form method="post" action="/Counselor/CloseCase" class="row g-2">
+                @Html.AntiForgeryToken()<input type="hidden" name="id" value="@c.Id" />
+                <div class="col-md-6"><label class="form-label small">نتیجهٔ نهایی (الزامی)</label><textarea name="finalOutcomeFa" rows="2" class="form-control form-control-sm" required>@c.FinalOutcomeFa</textarea></div>
+                <div class="col-md-6"><label class="form-label small">دلیل خاتمه (الزامی)</label><textarea name="closureReasonFa" rows="2" class="form-control form-control-sm" required>@c.ClosureReasonFa</textarea></div>
+                <div class="col-12"><button class="btn btn-outline-danger btn-sm">خاتمهٔ پرونده</button></div>
+            </form>
+        }
+        else
+        {
+            <h6 class="mb-2">بازگشایی مجدد پرونده</h6>
+            <form method="post" action="/Counselor/ReopenCase" class="row g-2">
+                @Html.AntiForgeryToken()<input type="hidden" name="id" value="@c.Id" />
+                <div class="col-md-8"><input type="text" name="reopenReasonFa" class="form-control form-control-sm" placeholder="دلیل بازگشایی (الزامی)" required /></div>
+                <div class="col-auto"><button class="btn btn-outline-warning btn-sm">بازگشایی</button></div>
+            </form>
+        }
+    </div>
 }
 else if (tab == "sessions")
 {
+    <div class="card-sy p-3 mb-3">
+        <a class="btn btn-success btn-sm" href="/Counselor/CreateSession?caseId=@c.Id"><i class="bi bi-plus-lg"></i> تعیین جلسهٔ جدید</a>
+    </div>
     <div class="card-sy p-3">
         @if (sessions.Count == 0) { <p class="text-muted small mb-0">جلسه‌ای برای این پرونده ثبت نشده است.</p> }
         else
         {
-            <table class="table table-sy align-middle small mb-0">
-                <thead><tr><th>زمان</th><th>نوع</th><th>وضعیت</th><th>خلاصهٔ قابل‌اشتراک</th><th>یادداشت خصوصی (محرمانه)</th></tr></thead>
-                <tbody>
-                    @foreach (var s in sessions)
-                    {
-                        <tr>
-                            <td>@(s.ScheduledStartUtc is DateTime d ? PersianDateHelper.ToJalaliDateTimeString(d) : "—")</td>
-                            <td>@CounselingSession.ModeFa(s.Mode) / @CounselingSession.KindFa(s.Kind)</td>
-                            <td><span class="status-badge @CounselingSession.BadgeClass(s.Status)">@CounselingSession.StatusFa(s.Status)</span></td>
-                            <td>@(s.SessionSummaryFa ?? "—")</td>
-                            <td class="text-warning">@(s.PrivateNoteFa ?? "—")</td>
-                        </tr>
-                    }
-                </tbody>
-            </table>
+            @foreach (var s in sessions)
+            {
+                <div class="border-bottom py-2 small">
+                    <div class="d-flex flex-wrap gap-2 align-items-center">
+                        <strong>@(s.ScheduledStartUtc is DateTime d ? PersianDateHelper.ToJalaliDateTimeString(d) : "—")</strong>
+                        <span class="text-muted">@CounselingSession.ModeFa(s.Mode) / @CounselingSession.KindFa(s.Kind)</span>
+                        <span class="status-badge @CounselingSession.BadgeClass(s.Status)">@CounselingSession.StatusFa(s.Status)</span>
+                        @if (s.Status == CounselingSessionStatus.Held)
+                        {
+                            <span class="text-muted">حضور (مشاور/والد/دانش‌آموز): @(s.CounselorAttended ? "✓" : "✗") / @(s.ParentAttended ? "✓" : "✗") / @(s.StudentAttended ? "✓" : "✗")</span>
+                            @if (s.ActualStartUtc is DateTime as1) { <span class="text-muted">شروع واقعی: @PersianDateHelper.ToJalaliDateTimeString(as1)</span> }
+                        }
+                    </div>
+                    @if (!string.IsNullOrWhiteSpace(s.SessionSummaryFa)) { <div class="mt-1"><strong>خلاصه:</strong> @s.SessionSummaryFa</div> }
+                    @if (!string.IsNullOrWhiteSpace(s.PrivateNoteFa)) { <div class="mt-1 text-warning"><strong>یادداشت خصوصی (محرمانه):</strong> @s.PrivateNoteFa</div> }
+                    @if (!string.IsNullOrWhiteSpace(s.PublicRecommendationFa)) { <div class="mt-1 text-success"><strong>توصیهٔ قابل‌اشتراک:</strong> @s.PublicRecommendationFa</div> }
+                    @if (!string.IsNullOrWhiteSpace(s.CancelReasonFa)) { <div class="mt-1 text-danger"><strong>دلیل لغو:</strong> @s.CancelReasonFa</div> }
+                    @if (s.NextSessionAtUtc is DateTime nx) { <div class="mt-1 text-muted"><strong>جلسهٔ بعدی:</strong> @PersianDateHelper.ToJalaliDateTimeString(nx) @s.NextSessionNoteFa</div> }
+                </div>
+                @if (s.Status == CounselingSessionStatus.Scheduled)
+                {
+                    <form method="post" action="/Counselor/RecordSession" class="row g-1 mt-2 align-items-end">
+                        @Html.AntiForgeryToken()<input type="hidden" name="id" value="@s.Id" />
+                        <div class="col-auto small"><label><input type="checkbox" name="counselorAttended" value="true" checked /> مشاور</label></div>
+                        <div class="col-auto small"><label><input type="checkbox" name="parentAttended" value="true" /> والد</label></div>
+                        <div class="col-auto small"><label><input type="checkbox" name="studentAttended" value="true" /> دانش‌آموز</label></div>
+                        <div class="col-md-3"><input type="text" name="actualStartJalali" class="form-control form-control-sm" placeholder="شروع واقعی 1405/10/20" /></div>
+                        <div class="col-md-2"><input type="text" name="actualStartTime" class="form-control form-control-sm" placeholder="ساعت 10:00" /></div>
+                        <div class="col-md-3"><input type="text" name="actualEndJalali" class="form-control form-control-sm" placeholder="پایان 1405/10/20" /></div>
+                        <div class="col-md-2"><input type="text" name="actualEndTime" class="form-control form-control-sm" placeholder="11:00" /></div>
+                        <div class="col-md-6"><input type="text" name="sessionSummaryFa" class="form-control form-control-sm" placeholder="خلاصهٔ قابل‌اشتراک جلسه" /></div>
+                        <div class="col-md-6"><input type="text" name="publicRecommendationFa" class="form-control form-control-sm" placeholder="توصیهٔ قابل‌اشتراک" /></div>
+                        <div class="col-md-12"><textarea name="privateNoteFa" rows="2" class="form-control form-control-sm" placeholder="یادداشت خصوصی محرمانهٔ مشاور (فقط مشاور)"></textarea></div>
+                        <div class="col-md-3"><input type="text" name="nextSessionJalali" class="form-control form-control-sm" placeholder="جلسهٔ بعدی 1405/10/27" /></div>
+                        <div class="col-md-2"><input type="text" name="nextSessionTime" class="form-control form-control-sm" placeholder="10:00" /></div>
+                        <div class="col-md-4"><input type="text" name="nextSessionNoteFa" class="form-control form-control-sm" placeholder="یادداشت جلسهٔ بعدی" /></div>
+                        <div class="col-12"><button class="btn btn-primary btn-sm"><i class="bi bi-check2"></i> ثبت برگزاری جلسه</button></div>
+                    </form>
+                    <details class="mt-1 small"><summary class="text-muted">تغییر زمان یا لغو جلسه</summary>
+                        <form method="post" action="/Counselor/RescheduleSession" class="row g-1 mt-1 align-items-end">
+                            @Html.AntiForgeryToken()<input type="hidden" name="id" value="@s.Id" />
+                            <div class="col-md-3"><input type="text" name="startJalali" class="form-control form-control-sm" placeholder="زمان جدید 1405/10/21" /></div>
+                            <div class="col-md-2"><input type="text" name="startTime" class="form-control form-control-sm" placeholder="10:00" /></div>
+                            <div class="col-auto"><button class="btn btn-outline-primary btn-sm">تغییر زمان</button></div>
+                        </form>
+                        <form method="post" action="/Counselor/CancelSession" class="row g-1 mt-1 align-items-end">
+                            @Html.AntiForgeryToken()<input type="hidden" name="id" value="@s.Id" />
+                            <div class="col-md-5"><input type="text" name="reasonFa" class="form-control form-control-sm" placeholder="دلیل لغو (الزامی)" required /></div>
+                            <div class="col-auto"><button class="btn btn-outline-danger btn-sm">لغو جلسه</button></div>
+                        </form>
+                    </details>
+                }
+            }
         }
     </div>
 }
 else if (tab == "recs")
 {
+    <div class="card-sy p-3 mb-3">
+        <h6 class="mb-2">انتشار توصیهٔ جدید برای مخاطب مشخص</h6>
+        <form method="post" action="/Counselor/PublishRecommendation" class="row g-2">
+            @Html.AntiForgeryToken()<input type="hidden" name="caseId" value="@c.Id" />
+            <div class="col-md-8"><input type="text" name="textFa" class="form-control form-control-sm" placeholder="متن توصیهٔ قابل‌اشتراک (برای همین مخاطب)" required /></div>
+            <div class="col-md-2">
+                <select name="audience" class="form-select form-select-sm">
+                    <option value="Parent">والد</option>
+                    <option value="Student">دانش‌آموز</option>
+                    <option value="Teacher">معلم</option>
+                </select>
+            </div>
+            <div class="col-md-2"><button class="btn btn-success btn-sm w-100">انتشار</button></div>
+        </form>
+    </div>
     <div class="card-sy p-3">
         @if (recs.Count == 0) { <p class="text-muted small mb-0">توصیهٔ منتشرشده‌ای ثبت نشده است.</p> }
         else
         {
             @foreach (var r in recs)
             {
-                <div class="border-bottom py-2 small">
-                    <div><strong>@CounselingRecommendation.AudienceFa(r.Audience):</strong> @r.TextFa</div>
-                    <div class="text-muted">انتشار: @PersianDateHelper.ToJalaliDateTimeString(r.PublishedAtUtc) — لغو: @(r.IsRevoked ? "بله" : "خیر")</div>
+                <div class="border-bottom py-2 small d-flex flex-wrap gap-2 align-items-center">
+                    <div><strong>@CounselingRecommendation.AudienceFa(r.Audience):</strong> @r.TextFa <span class="text-muted">— @PersianDateHelper.ToJalaliDateTimeString(r.PublishedAtUtc)</span></div>
+                    @if (r.IsRevoked) { <span class="badge text-bg-secondary">لغو شده</span> }
+                    else
+                    {
+                        <form method="post" action="/Counselor/RevokeRecommendation" class="ms-auto">
+                            @Html.AntiForgeryToken()<input type="hidden" name="id" value="@r.Id" />
+                            <button class="btn btn-sm btn-outline-danger">لغو انتشار</button>
+                        </form>
+                    }
                 </div>
             }
+        }
+    </div>
+}
+else if (tab == "actions")
+{
+    @* OR-08.2 TASK 06: اقدامات پیگیری اختصاصی پروندهٔ مشاوره *@
+    <div class="card-sy p-3 mb-3">
+        <h6 class="mb-2">تعریف اقدام پیگیری</h6>
+        <form method="post" action="/Counselor/CreateAction" class="row g-2">
+            @Html.AntiForgeryToken()<input type="hidden" name="caseId" value="@c.Id" />
+            <div class="col-md-5"><input type="text" name="titleFa" class="form-control form-control-sm" placeholder="عنوان اقدام" required /></div>
+            <div class="col-md-3">
+                <select name="ownerKind" class="form-select form-select-sm">
+                    <option value="Counselor">مشاور</option>
+                    <option value="Parent">والد</option>
+                    <option value="Student">دانش‌آموز</option>
+                    <option value="Teacher">معلم</option>
+                </select>
+            </div>
+            <div class="col-md-2"><input type="text" name="dueJalali" class="form-control form-control-sm" placeholder="مهلت 1405/10/27" /></div>
+            <div class="col-md-2"><button class="btn btn-primary btn-sm w-100">تعریف</button></div>
+        </form>
+    </div>
+    <div class="card-sy p-3">
+        @if (actions.Count == 0) { <p class="text-muted small mb-0">اقدام پیگیری‌ای تعریف نشده است.</p> }
+        else
+        {
+            <div class="table-responsive">
+                <table class="table table-sy align-middle small mb-0">
+                    <thead><tr><th>عنوان</th><th>مسئول</th><th>مهلت</th><th>وضعیت</th><th>نتیجه</th><th>به‌روزرسانی</th></tr></thead>
+                    <tbody>
+                        @foreach (var a in actions)
+                        {
+                            <tr>
+                                <td>@a.TitleFa</td>
+                                <td>@CounselingAction.OwnerKindFa(a.OwnerKind)</td>
+                                <td>@(a.DueAtUtc is DateTime dd ? PersianDateHelper.ToJalaliDateTimeString(dd) : "—")</td>
+                                <td><span class="status-badge @CounselingAction.BadgeClass(a.Status)">@CounselingAction.StatusFa(a.Status)</span></td>
+                                <td>@(a.ResultFa ?? "—")</td>
+                                <td>
+                                    @if (a.Status != CounselingActionStatus.Cancelled)
+                                    {
+                                        <form method="post" action="/Counselor/UpdateAction" class="d-flex gap-1 flex-wrap">
+                                            @Html.AntiForgeryToken()<input type="hidden" name="id" value="@a.Id" />
+                                            <select name="status" class="form-select form-select-sm" style="width:auto">
+                                                <option value="InProgress" selected="@(a.Status == CounselingActionStatus.InProgress)">در حال انجام</option>
+                                                <option value="Done" selected="@(a.Status == CounselingActionStatus.Done)">انجام‌شده</option>
+                                                <option value="Cancelled">لغو</option>
+                                            </select>
+                                            <input type="text" name="resultFa" class="form-control form-control-sm" placeholder="نتیجه" style="width:120px" />
+                                            <button class="btn btn-outline-primary btn-sm">ثبت</button>
+                                        </form>
+                                    }
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
         }
     </div>
 }

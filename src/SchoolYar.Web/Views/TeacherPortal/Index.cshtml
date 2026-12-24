@@ -17,6 +17,8 @@
     var myFollowUps = ViewData["MyFollowUps"] as List<SchoolYar.Domain.Entities.MeetingFollowUpAction> ?? [];
     var myFollowUpsOverdue = ViewData["MyFollowUpsOverdueCount"] is int mfo ? mfo : 0;
     var myFollowUpsOpen = ViewData["MyFollowUpsOpenCount"] is int mfopen ? mfopen : 0;
+    // OR-08.2 TASK 05: توصیه‌های مشاوره‌ای که صریحاً برای همین معلم منتشر شده‌اند (نه یادداشت محرمانه)
+    var counselRecsTeacher = ViewData["CounselingRecommendations"] as List<SchoolYar.Domain.Entities.CounselingRecommendation> ?? new();
     ViewData["Title"] = "داشبورد";
 }
 
@@ -85,6 +87,19 @@ else
             </div>
         </div>
     </div>
+    @if (counselRecsTeacher.Count > 0)
+    {
+        <div class="card-sy p-3 mb-3">
+            <h6 class="mb-2"><i class="bi bi-person-hearts"></i> توصیه‌های مشاور مدرسه برای شما</h6>
+            @foreach (var rec in counselRecsTeacher)
+            {
+                <div class="border-bottom py-1 small">
+                    <div>@rec.TextFa</div>
+                    <div class="text-muted">@(rec.Case?.Student is null ? "" : rec.Case.Student.FirstName + " " + rec.Case.Student.LastName) — @SchoolYar.Domain.Services.PersianDateHelper.ToJalaliDateTimeString(rec.PublishedAtUtc)</div>
+                </div>
+            }
+        </div>
+    }
 
     <div class="row g-3">
         <div class="col-lg-4">

@@ -211,6 +211,15 @@ public class TeacherPortalController(
             .Where(a => !FollowUpWorkflow.IsFinal(a.Status)).ToList();
         ViewData["MyFollowUpsOverdueCount"] = teacherActions.Count(a => a.IsOverdue(nowUtcDash));
         ViewData["MyFollowUpsOpenCount"] = teacherActions.Count(a => a.IsOpen);
+        // OR-08.2 TASK 05: فقط توصیه‌های مشاوره‌ای که صریحاً برای همین معلم منتشر شده‌اند (TargetStaffId == staff.Id یا null برای معلم ارجاع‌دهنده)
+        var myRecommendations = await db.CounselingRecommendations.IgnoreQueryFilters().AsNoTracking()
+            .Include(r => r.Case).ThenInclude(c => c!.Student)
+            .Where(r => r.SchoolId == SchoolId && !r.IsDeleted && !r.IsRevoked
+                        && r.Audience == CounselingAudience.Teacher
+                        && (r.TargetStaffId == staff.Id || r.TargetStaffId == null)
+                        && !r.Case!.IsDeleted)
+            .OrderByDescending(r => r.PublishedAtUtc).Take(10).ToListAsync();
+        ViewData["CounselingRecommendations"] = myRecommendations;
         return View();
     }
 

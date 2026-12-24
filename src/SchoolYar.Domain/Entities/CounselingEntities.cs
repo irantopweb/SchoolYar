@@ -336,3 +336,73 @@ public class CounselingSession : AuditableEntity, ISchoolScoped
         _ => "فردی",
     };
 }
+
+/// <summary>OR-08.2 TASK 06: وضعیت اقدام پیگیری پروندهٔ مشاوره (جدا از FollowUps عمومی جلسات اولیا).</summary>
+public enum CounselingActionStatus
+{
+    Open = 0,
+    InProgress = 1,
+    Done = 2,
+    Cancelled = 3,
+}
+
+/// <summary>OR-08.2 TASK 06: مسئول اقدام پیگیری مشاوره.</summary>
+public enum CounselingActionOwnerKind
+{
+    Counselor = 0,
+    Parent = 1,
+    Student = 2,
+    Teacher = 3,
+}
+
+/// <summary>
+/// OR-08.2 TASK 06: اقدام پیگیری اختصاصی پروندهٔ مشاوره — از زیرساخت FollowUps عمومی استفاده نمی‌شود
+/// (محرمانگی پرونده حفظ شود). مسئول، مهلت، وضعیت، پیشرفت و نتیجه را ثبت می‌کند.
+/// </summary>
+public class CounselingAction : AuditableEntity, ISchoolScoped
+{
+    public Guid SchoolId { get; set; }
+    public Guid CaseId { get; set; }
+    public CounselingCase? Case { get; set; }
+
+    public string TitleFa { get; set; } = string.Empty;
+    public string? DescriptionFa { get; set; }
+    public CounselingActionOwnerKind OwnerKind { get; set; } = CounselingActionOwnerKind.Counselor;
+    public Guid? OwnerStaffId { get; set; }
+    public Guid? OwnerGuardianId { get; set; }
+    public Guid? OwnerStudentId { get; set; }
+    public DateTime? DueAtUtc { get; set; }
+    public CounselingActionStatus Status { get; set; } = CounselingActionStatus.Open;
+    public string? ProgressNoteFa { get; set; }
+    public string? ResultFa { get; set; }
+    public DateTime? DoneAtUtc { get; set; }
+    public Guid? CreatedByStaffId { get; set; }
+
+    public static string StatusFa(CounselingActionStatus s) => s switch
+    {
+        CounselingActionStatus.Open => "باز",
+        CounselingActionStatus.InProgress => "در حال انجام",
+        CounselingActionStatus.Done => "انجام‌شده",
+        CounselingActionStatus.Cancelled => "لغوشده",
+        _ => s.ToString(),
+    };
+
+    public static string BadgeClass(CounselingActionStatus s) => s switch
+    {
+        CounselingActionStatus.Done => "status-active",
+        CounselingActionStatus.InProgress => "status-info",
+        CounselingActionStatus.Cancelled => "status-muted",
+        _ => "status-pending",
+    };
+
+    public static string OwnerKindFa(CounselingActionOwnerKind k) => k switch
+    {
+        CounselingActionOwnerKind.Counselor => "مشاور",
+        CounselingActionOwnerKind.Parent => "والد",
+        CounselingActionOwnerKind.Student => "دانش‌آموز",
+        CounselingActionOwnerKind.Teacher => "معلم",
+        _ => k.ToString(),
+    };
+
+    public bool IsOpen => Status is CounselingActionStatus.Open or CounselingActionStatus.InProgress;
+}

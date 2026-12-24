@@ -177,4 +177,24 @@
             @if (announcements.Count == 0) { <p class="text-muted small mb-0">اطلاعیه‌ای نیست.</p> }
         </div>
     </div>
+
+    @* OR-08.2 TASK 05: توصیه‌های مشاوره‌ای که مشاور صریحاً برای همین دانش‌آموز منتشر کرده است (نه یادداشت محرمانه) *@
+    @{
+        var counselRecs = ViewData["CounselingRecommendations"] as List<SchoolYar.Domain.Entities.CounselingRecommendation> ?? [];
+    }
+    @if (counselRecs.Count > 0)
+    {
+        <div class="col-12">
+            <div class="card-sy p-3">
+                <h6 class="mb-3"><i class="bi bi-person-hearts"></i> توصیه‌های مشاور مدرسه برای شما</h6>
+                @foreach (var rec in counselRecs)
+                {
+                    <div class="border-bottom py-2 small">
+                        <div>@rec.TextFa</div>
+                        <div class="text-muted">تاریخ انتشار: @SchoolYar.Domain.Services.PersianDateHelper.ToJalaliDateTimeString(rec.PublishedAtUtc)</div>
+                    </div>
+                }
+            </div>
+        </div>
+    }
 </div>

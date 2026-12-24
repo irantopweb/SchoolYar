@@ -382,6 +382,28 @@
         </div>
     }
 
+    @* OR-08.2 TASK 05: توصیه‌های مشاوره‌ای که مشاور صریحاً برای همین والد منتشر کرده است (نه یادداشت محرمانه) *@
+    @{
+        var counselRecs = ViewData["CounselingRecommendations"] as List<SchoolYar.Domain.Entities.CounselingRecommendation> ?? new();
+    }
+    @if (counselRecs.Count > 0)
+    {
+        <div class="col-12">
+            <div class="parent-card p-3">
+                <h6 class="mb-2"><i class="bi bi-person-hearts"></i> توصیه‌های مشاور مدرسه برای شما (@counselRecs.Count)</h6>
+                <ul class="list-unstyled small mb-0">
+                    @foreach (var rec in counselRecs)
+                    {
+                        <li class="border-bottom py-1">
+                            <div>@rec.TextFa</div>
+                            <div class="text-muted">تاریخ انتشار: @SchoolYar.Domain.Services.PersianDateHelper.ToJalaliDateTimeString(rec.PublishedAtUtc)</div>
+                        </li>
+                    }
+                </ul>
+            </div>
+        </div>
+    }
+
     @if (discRows.Count > 0)
     {
         <div class="col-12">

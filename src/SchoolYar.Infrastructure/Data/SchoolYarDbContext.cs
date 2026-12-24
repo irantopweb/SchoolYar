@@ -110,6 +110,7 @@ public class SchoolYarDbContext(
     public DbSet<CounselingCase> CounselingCases => Set<CounselingCase>();
     public DbSet<CounselingSession> CounselingSessions => Set<CounselingSession>();
     public DbSet<CounselingRecommendation> CounselingRecommendations => Set<CounselingRecommendation>();
+    public DbSet<CounselingAction> CounselingActions => Set<CounselingAction>();
 
     // Phase 6: سلامت و انضباط (داده حساس — دسترسی مستقل)
     public DbSet<StudentHealthRecord> StudentHealthRecords => Set<StudentHealthRecord>();

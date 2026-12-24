@@ -68,6 +68,22 @@ public class CounselingSessionConfiguration : IEntityTypeConfiguration<Counselin
     }
 }
 
+public class CounselingActionConfiguration : IEntityTypeConfiguration<CounselingAction>
+{
+    public void Configure(EntityTypeBuilder<CounselingAction> b)
+    {
+        b.ToTable("CounselingActions");
+        b.Property(x => x.TitleFa).HasMaxLength(300).IsRequired();
+        b.Property(x => x.DescriptionFa).HasMaxLength(2000);
+        b.Property(x => x.ProgressNoteFa).HasMaxLength(2000);
+        b.Property(x => x.ResultFa).HasMaxLength(4000);
+        b.HasIndex(x => new { x.SchoolId, x.CaseId, x.Status });
+        b.HasIndex(x => new { x.SchoolId, x.Status, x.DueAtUtc });
+        b.HasOne(x => x.Case).WithMany().HasForeignKey(x => x.CaseId).OnDelete(DeleteBehavior.Cascade);
+        b.Property(x => x.RowVersion).IsRowVersion();
+    }
+}
+
 public class CounselingRecommendationConfiguration : IEntityTypeConfiguration<CounselingRecommendation>
 {
     public void Configure(EntityTypeBuilder<CounselingRecommendation> b)

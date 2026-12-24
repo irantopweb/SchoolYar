@@ -138,6 +138,13 @@ public class StudentPortalController(SchoolYarDbContext db, SchoolYar.Web.Servic
         ViewData["Homeworks"] = homeworks;
         ViewData["Announcements"] = announcements;
         ViewData["TodayFa"] = PersianDateHelper.ToJalaliString(today);
+        // OR-08.2 TASK 05: فقط توصیه‌های مشاوره‌ای که صریحاً برای همین دانش‌آموز منتشر شده‌اند (نه یادداشت محرمانه، نه توصیهٔ والد/معلم)
+        ViewData["CounselingRecommendations"] = await db.CounselingRecommendations.IgnoreQueryFilters().AsNoTracking()
+            .Include(r => r.Case)
+            .Where(r => r.SchoolId == student.SchoolId && !r.IsDeleted && !r.IsRevoked
+                        && r.Audience == CounselingAudience.Student
+                        && r.Case!.StudentId == student.Id && !r.Case.IsDeleted)
+            .OrderByDescending(r => r.PublishedAtUtc).Take(10).ToListAsync();
         return View();
     }
 

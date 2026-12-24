@@ -1,5 +1,25 @@
 # CHANGELOG
 
+## [0.12.44] — ۱۴۰۵/۱۰/۰۵
+### OR-08.2.2 + OR-08.2.3 — جلسات مشاوره، محرمانگی توصیه‌ها، اقدامات پیگیری و خاتمهٔ پرونده (Commit مستقل)
+
+- **جلسات مشاوره (TASK 04) — `CounselorController`:**
+  - `GET /Counselor/CreateSession?caseId=` + `POST` (زمان شمسی با `PersianDateHelper`، آینده، مدت ۱۵–۲۴۰ دقیقه، حضوری/آنلاین، فردی/خانوادگی)؛ کنترل تداخل مشاور (`CounselorConflictAsync`)؛ Audit.
+  - `POST /Counselor/RescheduleSession` (زمان جدید، کنترل تداخل، همان رویداد تقویم به‌روزرسانی — بدون تکرار).
+  - `POST /Counselor/CancelSession` (دلیل الزامی؛ رویداد تقویم → لغو).
+  - `POST /Counselor/RecordSession` (حضور مشاور/والد/دانش‌آموز، زمان واقعی شروع/پایان، خلاصهٔ قابل‌اشتراک، یادداشت خصوصی محرمانه `PrivateNoteFa`، توصیهٔ قابل‌اشتراک `PublicRecommendationFa`، جلسهٔ بعدی؛ حداقل یکی از خلاصه/توصیه/یادداشت الزامی؛ رویداد تقویم پس از برگزاری لغو می‌شود).
+  - **تقویم (TASK 04/05):** `CalendarEventSource.Counseling = 8` + `ICalendarSyncService.SyncCounselingSessionAsync` — عنوان عمومی «جلسهٔ مشاوره — نام دانش‌آموز» (بدون افشای موضوع محرمانه)، **مخاطب فقط `Staff`** (دانش‌آموز/والد/معلم رویداد مشاوره را نمی‌بینند)؛ Dedupe با `(Source=Counseling, SourceId=sessionId)`.
+  - **ویو `CaseDetails` تب «جلسات»**: فهرست جلسات + فرم ثبت برگزاری + تغییر زمان/لغو.
+- **محرمانگی و توصیه‌های منتشرشده (TASK 05):**
+  - `POST /Counselor/PublishRecommendation` (تابع: والد/دانش‌آموز/معلم — صریح؛ هدف والد = سرپرست اصلی دانش‌آموز در صورت نبود هدف) و `POST /Counselor/RevokeRecommendation` (لغو انتشار). تب «توصیه‌های منتشرشده» با فرم انتشار/لغو.
+  - **نمایش صریح و محدود:** والد فقط `Audience=Parent` با `TargetGuardianId==guardian.Id` (یا null) در `ParentPortal/Child`؛ دانش‌آموز فقط `Audience=Student` در `StudentPortal/Dashboard`؛ معلم فقط `Audience=Teacher` (TargetStaffId==staff.Id یا null) در `TeacherPortal/Index`. یادداشت محرمانه (`PrivateNoteFa`) هرگز برای این نقش‌ها واکشی/نمایش نمی‌شود.
+- **اقدامات پیگیری مشاوره (TASK 06) — جدا از FollowUps عمومی:**
+  - موجودیت `CounselingAction` (عنوان/شرح، مسئول مشاور/والد/دانش‌آموز/معلم، مهلت، وضعیت `Open/InProgress/Done/Cancelled`، پیشرفت، نتیجه، تاریخ انجام) + Migration افزایشی `20261224213629_AddCounselingActions` روی Test.
+  - `POST /Counselor/CreateAction` (فقط پروندهٔ فعال؛ مسئول = سرپرست/دانش‌آموز/مشاور/معلم)، `POST /Counselor/UpdateAction` (تغییر وضعیت + پیشرفت/نتیجه؛ «انجام‌شده» الزام نتیجه). تب «اقدامات پیگیری» در `CaseDetails` (تعریف + به‌روزرسانی).
+- **خاتمه/بازگشایی پرونده (TASK 07):** `POST /Counselor/CloseCase` (الزام «نتیجهٔ نهایی» و «دلیل خاتمه»؛ شمارش اقدامات باز در Audit و پیام) و `POST /Counselor/ReopenCase` (دلیل الزامی؛ سوابق قبلی حفظ می‌شود). فرم‌ها در تب خلاصه.
+- **UX (TASK 09):** تب‌های `CaseDetails` تکمیل شد؛ تاریخ شمسی و برچسب‌های فارسی؛ Empty Stateها.
+- **Build/تست:** Build تک‌کارگری `0 Error(s)`؛ نسخه `0.12.44`؛ Migration فقط روی Test (Dev دست‌نخورده)؛ Git Push نشد.
+
 ## [0.12.43] — ۱۴۰۵/۱۰/۰۵
 ### OR-08.2.1 — هستهٔ نظام مشاوره: پنل مشاور، ارجاع و تشکیل پرونده (Commit مستقل)
 

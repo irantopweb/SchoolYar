@@ -38,6 +38,13 @@ public interface ICalendarSyncService
     Task SyncParentMeetingAsync(Guid schoolId, Guid meetingId, string titleFa, Guid? teacherStaffId,
         Guid? studentId, DateTime? startUtc, DateTime? endUtc, bool active, CancellationToken ct = default,
         bool studentInvited = false);
+
+    /// <summary>
+    /// OR-08.2 TASK 04/05: همگام‌سازی جلسهٔ مشاوره در تقویم — عنوان عمومی (بدون افشای موضوع محرمانه)،
+    /// فقط برای کادر (Staff)؛ کاربر دیگری آن را نمی‌بیند. Dedupe با (Source=Counseling, SourceId=sessionId).
+    /// </summary>
+    Task SyncCounselingSessionAsync(Guid schoolId, Guid sessionId, string publicTitleFa,
+        DateTime? startUtc, DateTime? endUtc, bool active, CancellationToken ct = default);
 }
 
 public sealed class CalendarSyncService(SchoolYarDbContext db) : ICalendarSyncService
@@ -120,6 +127,20 @@ public sealed class CalendarSyncService(SchoolYarDbContext db) : ICalendarSyncSe
         await UpsertAsync(schoolId, CalendarEventSource.ParentMeeting, meetingId,
             titleFa, CalendarEventCategory.ParentMeeting,
             startUtc.Value, endUtc ?? startUtc.Value.AddHours(1), true, audience, ct);
+    }
+
+    public async Task SyncCounselingSessionAsync(Guid schoolId, Guid sessionId, string publicTitleFa,
+        DateTime? startUtc, DateTime? endUtc, bool active, CancellationToken ct = default)
+    {
+        if (!active || startUtc is null)
+        {
+            await CancelAsync(schoolId, CalendarEventSource.Counseling, sessionId, ct);
+            return;
+        }
+        // فقط کادر (Staff) — دانش‌آموز/والد/معلم رویداد جلسهٔ مشاوره را نمی‌بینند (محرمانگی موضوع).
+        await UpsertAsync(schoolId, CalendarEventSource.Counseling, sessionId,
+            publicTitleFa, CalendarEventCategory.Counseling,
+            startUtc.Value, endUtc ?? startUtc.Value.AddHours(1), true, "Staff", ct);
     }
 
     private async Task UpsertAsync(Guid schoolId, CalendarEventSource source, Guid sourceId,

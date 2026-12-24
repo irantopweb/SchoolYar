@@ -741,6 +741,8 @@ public enum CalendarEventSource
     AdmissionExam = 6,
     /// <summary>استثنای ساعت‌بندی (تعطیلی/امتحانات/تغییر موقت) — OR-06 TASK 03</summary>
     BellOverride = 7,
+    /// <summary>OR-08.2 TASK 04: جلسهٔ مشاوره — فقط برای کادر با عنوان عمومی (بدون افشای موضوع محرمانه)</summary>
+    Counseling = 8,
 }
 
 public enum CalendarEventStatus
