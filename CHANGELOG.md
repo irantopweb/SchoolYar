@@ -1,5 +1,18 @@
 # CHANGELOG
 
+## [0.12.40] — ۱۴۰۵/۱۰/۰۴
+### OR-07.2.3 زیرفاز ۲ — مستند رسمی صورت‌جلسه (PDF عمومی و داخلی) (TASK 04)
+
+- **سازندهٔ مشترک صورت‌جلسه (یک نقطهٔ تفکیک محرمانگی):** `SchoolYar.Web.Services.MeetingMinutesReportBuilder.Build(header, meeting, actions, internalVersion)` — با استفاده از `IPdfReportService`/`PersianReportInput` موجود: سربرگ و لوگوی مدرسه، عنوان، شمارهٔ جلسه، تاریخ تولید، مشخصات دانش‌آموز/کلاس/معلم، نوع برگزاری، وضعیت، وضعیت کامل بودن (سیاست واحد)، زمان واقعی برگزاری (یا اعلام «ثبت نشده»)، حضور فردی، نتیجه/صورت‌جلسه، موضوعات، مسائل، مصوبات، پیشنهادها، توافقات، خلاصهٔ قابل انتشار، جدول مصوبات (مصوبه/مسئول/مهلت/وضعیت اجرا با علامت «معوق»)، محل امضا.
+- **تفکیک در خود تولید سند:** `internalVersion=false` (نسخهٔ عمومی خانواده) هرگز یادداشت محرمانه (`InternalNoteFa`)، `ResponseNote` یا مشخصات ثبت‌کننده را شامل نمی‌شود؛ `internalVersion=true` (نسخهٔ داخلی) شامل یادداشت محرمانه، یادداشت پاسخ و هویت ثبت‌کننده است.
+- **کنترل دسترسی در خود endpoint (نه فقط UI):**
+  - `GET /MeetingsAdmin/MinutesPdf/{id}?internalVersion=true|false` — فقط کادر (`IsStaffView`)؛ معلم فقط جلسات خودش (`TeacherStaffId`)؛ لینک‌های «PDF داخلی» و «PDF عمومی» در هدر `/MeetingsAdmin/Details/{id}`.
+  - `GET /ParentPortal/MeetingMinutesPdf/{id}` — فقط جلسات متعلق به همین والد (`GuardianId` همان والد)؛ همیشه نسخهٔ عمومی (`internalVersion=false`)؛ لینک «دریافت PDF صورت‌جلسه» در `ParentPortal/MeetingDetails.cshtml`.
+  - برای نقش غیرمجاز → `Forbid` (AccessDenied)؛ جلسهٔ ناموجود → `NotFound`.
+- **تزریق وابستگی:** `IPdfReportService` و `IFileStorage` به `MeetingsAdminController` و `ParentPortalController` اضافه شد (بدون سرویس جدید — استفاده از زیرساخت PDF موجود).
+- **Build تک‌کارگری:** ۰ خطا.
+- **صادقانه — تست‌نشده/انجام‌نشده در این زیرفاز:** تولید واقعی PDF و بررسی «نبود نشانگر محرمانه در PDF عمومی» روی Test اجرا نشد؛ «نسخهٔ چاپ HTML» جداگانه پیاده نشد (چاپ مرورگر از همان PDF یا از ویو جزئیات ممکن است)؛ TASK 05/06/07/08 سناریوی پذیرش انجام نشدند.
+
 ## [0.12.39] — ۱۴۰۵/۱۰/۰۴
 ### OR-07.2.3 زیرفاز ۱ — اعتبارسنجی زمان جلسات + سیاست تفصیلی وضعیت + پیام‌های مبتنی بر داده (TASK 01/02/03)
 

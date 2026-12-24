@@ -18,6 +18,9 @@
 <div class="d-flex gap-2 mb-3">
     <a class="btn btn-sm btn-outline-secondary" href="/MeetingsAdmin"><i class="bi bi-arrow-right"></i> بازگشت به مرکز مدیریت</a>
     <a class="btn btn-sm btn-outline-info" href="/Students/Profile/@m.StudentId"><i class="bi bi-person-badge"></i> پروندهٔ ۳۶۰ دانش‌آموز</a>
+    @* OR-07.2.3 TASK 04: خروجی PDF صورت‌جلسه (نسخهٔ داخلی مدرسه شامل یادداشت محرمانه، نسخهٔ عمومی برای خانواده) *@
+    <a class="btn btn-sm btn-outline-danger" href="/MeetingsAdmin/MinutesPdf/@m.Id?internalVersion=true" title="نسخهٔ داخلی مدرسه (شامل یادداشت محرمانه)"><i class="bi bi-file-pdf"></i> PDF داخلی</a>
+    <a class="btn btn-sm btn-outline-success" href="/MeetingsAdmin/MinutesPdf/@m.Id?internalVersion=false" title="نسخهٔ قابل ارائه به خانواده (بدون یادداشت محرمانه)"><i class="bi bi-file-pdf"></i> PDF عمومی</a>
 </div>
 
 <div class="row g-3">

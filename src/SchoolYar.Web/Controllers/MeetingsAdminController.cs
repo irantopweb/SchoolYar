@@ -21,7 +21,9 @@ namespace SchoolYar.Web.Controllers;
 public class MeetingsAdminController(
     SchoolYarDbContext db,
     IAuditService auditService,
-    ICalendarSyncService calendarSync) : Controller
+    ICalendarSyncService calendarSync,
+    IPdfReportService pdfReport,
+    IFileStorage fileStorage) : Controller
 {
     private Guid? SchoolId =>
         Guid.TryParse(User.FindFirst("school_id")?.Value, out var id) ? id : null;
@@ -581,6 +583,60 @@ public class MeetingsAdminController(
             schoolId: sid);
         TempData["Success"] = "جلسهٔ برگزارشدهٔ گذشته ثبت شد و در پرونده و مرکز جلسات قابل مشاهده است.";
         return RedirectToAction(nameof(Details), new { id = entity.Id });
+    }
+
+    // ===================== OR-07.2.3 TASK 04: خروجی PDF/Picture صورت‌جلسه (عمومی/داخلی) =====================
+
+    /// <summary>OR-07.2.3 TASK 04: سربرگ مدرسه برای PDF (لوگو از فایل‌استوریج).</summary>
+    private async Task<ReportSchoolHeader> BuildSchoolHeaderAsync()
+    {
+        var school = await db.Schools.IgnoreQueryFilters().AsNoTracking()
+            .FirstOrDefaultAsync(s => s.SchoolId == SchoolId);
+        byte[]? logo = null;
+        if (!string.IsNullOrWhiteSpace(school?.LogoPath))
+        {
+            try
+            {
+                var s = await fileStorage.OpenReadAsync(school.LogoPath);
+                if (s is not null) { using (s) { var ms = new MemoryStream(); await s.CopyToAsync(ms); logo = ms.ToArray(); } }
+            }
+            catch { /* لوگوی قدیمی/نامعتبر */ }
+        }
+        return new ReportSchoolHeader(
+            school?.DisplayName ?? school?.Name ?? "مدرسه‌یار",
+            school?.SchoolCode ?? school?.ShortName,
+            school?.Address, school?.Phone, school?.Email, school?.Website, logo);
+    }
+
+    /// <summary>
+    /// OR-07.2.3 TASK 04: دانلود PDF صورت‌جلسه. کنترل دسترسی در خود تولید سند:
+    /// کادر مجاز (IsStaffView)؛ معلم فقط جلسات خودش (`TeacherStaffId`). `internalVersion=true` شامل یادداشت محرمانه است.
+    /// </summary>
+    [HttpGet]
+    public async Task<IActionResult> MinutesPdf(Guid id, bool internalVersion = true)
+    {
+        if (!IsStaffView()) return Forbid();
+        var sid = SchoolId;
+        if (sid is null) return Forbid();
+        var m = await db.ParentMeetingRequests.IgnoreQueryFilters().AsNoTracking()
+            .Include(x => x.Student).ThenInclude(s => s!.Classroom)
+            .Include(x => x.TeacherStaff)
+            .FirstOrDefaultAsync(x => x.Id == id && x.SchoolId == sid && !x.IsDeleted);
+        if (m is null) return NotFound();
+        if (IsTeacherOnly())
+        {
+            var staffId = await MyStaffIdAsync();
+            if (staffId is null || m.TeacherStaffId != staffId) return Forbid();
+        }
+        var actions = await db.MeetingFollowUpActions.IgnoreQueryFilters().AsNoTracking()
+            .Where(a => a.MeetingId == m.Id && a.SchoolId == sid && !a.IsDeleted)
+            .OrderByDescending(a => a.CreatedAt).ToListAsync();
+        var header = await BuildSchoolHeaderAsync();
+        var input = SchoolYar.Web.Services.MeetingMinutesReportBuilder.Build(header, m, actions, internalVersion,
+            User.Identity?.Name ?? "—");
+        var bytes = pdfReport.Generate(input);
+        var fileName = internalVersion ? $"meeting-minutes-internal-{m.Id:N}.pdf" : $"meeting-minutes-public-{m.Id:N}.pdf";
+        return File(bytes, "application/pdf", fileName);
     }
 
     /// <summary>OR-07.2.3 TASK 01: تک‌منبع مشترک — از PersianDateHelper.FirstSlotUtc (همان منطق یکسان در والد/معلم/مدیر).</summary>

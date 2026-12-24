@@ -16,7 +16,9 @@ public class ParentPortalController(
     SchoolYar.Infrastructure.Services.IAcademicEvaluationService evaluation,
     SchoolYar.Web.Services.IBellScheduleService bellSchedule,
     SchoolYar.Infrastructure.Services.ICalendarSyncService calendarSync,
-    SchoolYar.Infrastructure.Services.IAuditService auditService) : Controller
+    SchoolYar.Infrastructure.Services.IAuditService auditService,
+    SchoolYar.Infrastructure.Services.IPdfReportService pdfReport,
+    SchoolYar.Infrastructure.Services.IFileStorage fileStorage) : Controller
 {
     private Guid? UserId =>
         Guid.TryParse(User.FindFirst(ClaimTypes.NameIdentifier)?.Value, out var id) ? id : null;
@@ -511,6 +513,45 @@ public class ParentPortalController(
         ViewData["Completeness"] = ParentMeetingCompletenessRules.Classify(m, DateTime.UtcNow, followUps);
         ViewData["Title"] = "جزئیات جلسه";
         return View();
+    }
+
+    /// <summary>
+    /// OR-07.2.3 TASK 04: PDF عمومی صورت‌جلسه برای والد (قابل چاپ — بدون یادداشت محرمانه/داخلی).
+    /// کنترل دسترسی در خود تولید سند: فقط جلسات همین والد (GuardianId == این والد و سرپرست فرزند).
+    /// </summary>
+    [HttpGet]
+    public async Task<IActionResult> MeetingMinutesPdf(Guid id)
+    {
+        var guardian = await MyGuardianAsync();
+        if (guardian is null) return Forbid();
+        var m = await db.ParentMeetingRequests.IgnoreQueryFilters().AsNoTracking()
+            .Include(x => x.Student).ThenInclude(s => s!.Classroom)
+            .Include(x => x.TeacherStaff)
+            .FirstOrDefaultAsync(x => x.Id == id && x.GuardianId == guardian.Id && !x.IsDeleted);
+        if (m is null) return NotFound();
+        var actions = await db.MeetingFollowUpActions.IgnoreQueryFilters().AsNoTracking()
+            .Where(a => a.MeetingId == m.Id && a.SchoolId == m.SchoolId && !a.IsDeleted)
+            .OrderByDescending(a => a.CreatedAt).ToListAsync();
+        var school = await db.Schools.IgnoreQueryFilters().AsNoTracking()
+            .FirstOrDefaultAsync(s => s.SchoolId == m.SchoolId);
+        byte[]? logo = null;
+        if (!string.IsNullOrWhiteSpace(school?.LogoPath))
+        {
+            try
+            {
+                var s = await fileStorage.OpenReadAsync(school.LogoPath);
+                if (s is not null) { using (s) { var ms = new MemoryStream(); await s.CopyToAsync(ms); logo = ms.ToArray(); } }
+            }
+            catch { /* لوگوی قدیمی/نامعتبر */ }
+        }
+        var header = new SchoolYar.Infrastructure.Services.ReportSchoolHeader(
+            school?.DisplayName ?? school?.Name ?? "مدرسه‌یار",
+            school?.SchoolCode ?? school?.ShortName,
+            school?.Address, school?.Phone, school?.Email, school?.Website, logo);
+        // نسخهٔ عمومی: internalVersion=false — یادداشت محرمانه هرگز به این سند وارد نمی‌شود
+        var input = SchoolYar.Web.Services.MeetingMinutesReportBuilder.Build(header, m, actions, internalVersion: false);
+        var bytes = pdfReport.Generate(input);
+        return File(bytes, "application/pdf", $"meeting-minutes-public-{m.Id:N}.pdf");
     }
 
     public sealed class TrendPoint
