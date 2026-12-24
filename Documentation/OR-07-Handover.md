@@ -1,5 +1,24 @@
 # OR-07 — گزارش انتقال کار (Handover) برای نشست بعدی
 
+> ## OR-07.2.3 — وضعیت (۱۴۰۵/۱۰/۰۴، نسخه ۰.۱۲.۴۰، commits `2b91668` + `ae1e590`)
+>
+> ### ✅ تحویل‌شده در این نشست
+> - **SF-A `2b91668` (TASK 01/02/03):**
+>   - اعتبارسنجی زمان گذشته (سمت سرور): `PersianDateHelper.ParseSlotsCsvToUtc`/`FirstSlotUtc` (تک‌منبع مشترک؛ `FirstSlot` تکراری سه کنترلر حذف شد)؛ `ParentMeetingTimingRules.IsSlotPast`/`ValidateProposedSlotsFa`/`ValidateAcceptableSlotFa`؛ اعمال در `ParentPortal.RequestMeeting/ParentProposeTime/ConfirmMeetingTime`, `TeacherPortal.MeetingRespond (accept/propose)`, `MeetingsAdmin.Create`.
+>   - فرآیند مستقل `GET/POST /MeetingsAdmin/RecordHeld` (+ ویو `MeetingsAdmin/RecordHeld.cshtml`، لینک در هدر `/MeetingsAdmin`): ثبت جلسهٔ برگزارشدهٔ گذشته با دلیل تأخیر الزامی، زمان واقعی (گذشته)، حضور فردی/کلی، صورت‌جلسه، ثبت‌کننده، تقویم، Audit.
+>   - سیاست تفصیلی وضعیت: `ParentMeetingCompleteness` با `AwaitingConfirmation`, `PastNoOutcome`, `NotHeld`, `OpenActions`, `ActionsCompleted`؛ «کامل» حالا نیازمند `HasActualTiming` + `HasIndividualAttendance` (اصلاح ناسازگاری OR071-T7)؛ `Classify(m, now, actions)`؛ اعمال در `MeetingsAdmin Index/Details`, `ParentPortal/MeetingDetails`, `TeacherPortal/Meetings`.
+>   - پیام‌ها/گام بعدی داده-محور: `ParentMeetingWorkflow.NextStepFa(m, now, actions)` (به‌جای پیام ثابت Completed) در `MeetingsAdmin/Details`, `ParentPortal/MeetingDetails`, `ParentPortal/Child`.
+>   - تست متمرکز: **۶۴/۶۴ سبز**.
+> - **SF-B `ae1e590` (TASK 04):** `MeetingMinutesReportBuilder` + `IPdfReportService`: `GET /MeetingsAdmin/MinutesPdf/{id}?internalVersion=true|false` (کادر + معلم فقط جلسات خودش) و `GET /ParentPortal/MeetingMinutesPdf/{id}` (فقط جلسات والد خودش، همیشه عمومی). تفکیک محرمانگی در خود تولید سند (`internalVersion=false` بدون `InternalNoteFa`/`ResponseNote`/ثبت‌کننده). لینک‌ها در `MeetingsAdmin/Details` و `ParentPortal/MeetingDetails`. Build 0 خطا.
+>
+> ### ⏳ باقی‌ماندهٔ OR-07.2.3 (نشست بعدی)
+> - **TASK 05:** تبدیل مصوبات تاریخی متنی (`FollowUpActionsFa`) به `MeetingFollowUpAction` (الگو: `MeetingsAdmin`، Audit، عدم تبدیل تکراری، عدم حذف سوابق)؛ نمایش «دلیل بازگرداندن برای اصلاح» در تاریخچه نه وضعیت جاری؛ دسترسی مدیر به اصلاح نتیجه فقط با مجوز صریح + ثبت هویت/دلیل.
+> - **TASK 06:** بررسی read-only تاریخ‌های تاریخی `StudentPortal/Dashboard` (مثل OR062-Acceptance → سال شمسی ۰۷۸۴ پس از تفسیر اشتباه)؛ ابزار اصلاح با Preview/Audit؛ علامت‌گذاری «نیازمند بررسی دستی»؛ **هیچ تغییری روی Dev**.
+> - **TASK 07:** رفع لینک شکسته اعلان `OR063-AfterDue` (ID `82d3ac41-f19d-48e5-9d0c-3f482d9536fa` → `/StudentPortal/HomeworkDetails/...` → 404): سیاست «اعلان تاریخی حفظ شود، لینک شکسته نمایش داده نشود» برای تکالیف/آزمون‌ها/مصوبات/جلسات/کلاس‌های مجازی؛ از پاکسازی انبوه و درج شناسه فنی در عنوان پرهیز شود.
+> - **TASK 08:** سناریوی پذیرش سبک روی Test (داده‌های OR0722-BROWSER/MINUTES/PUBLIC/SECRET حفظ شوند): رد درخواست گذشته؛ ثبت `RecordHeld`؛ صورت‌جلسه با نشانگر عمومی/محرمانه؛ PDF عمومی/داخلی؛ رد دسترسی غیرمجاز؛ بررسی وضعیت ناقص؛ لینک اعلان فاقد منبع؛ عدم Regression چرخه مصوبات.
+> - **تست‌نشده در این نشست (صادقانه):** هیچ‌یک از تغییرات SF-A (اعتبارسنجی زمان گذشته، RecordHeld) و SF-B (تولید PDF) در مرورگر/curl روی Test اجرا نشد — فقط Build و تست واحد. «نسخهٔ چاپ HTML» جداگانه پیاده نشد.
+> - نکته: پس از تغییر «کامل بودن» (نیاز به زمان واقعی و حضور فردی)، بعضی جلسات Completed قدیمی (مثل OR071-T7) حالا «برگزارشده — صورت‌جلسه ناقص» نمایش داده می‌شوند — این عمداً مطابق TASK 02 است؛ رکوردها دست‌کاری نشدند.
+
 > ## OR-07.2.2 — وضعیت (۱۴۰۵/۱۰/۰۴، نسخه ۰.۱۲.۳۸، commits `29ee2f4` + `8276290`)
 >
 > ### ✅ تحویل‌شده در این نشست
