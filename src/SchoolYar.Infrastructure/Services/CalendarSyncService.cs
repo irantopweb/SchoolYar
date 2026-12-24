@@ -36,7 +36,8 @@ public interface ICalendarSyncService
     /// دو رویداد مستقل می‌سازند و تغییر ساعت/لغو همان رویداد را به‌روزرسانی می‌کند (بدون تکرار).
     /// </summary>
     Task SyncParentMeetingAsync(Guid schoolId, Guid meetingId, string titleFa, Guid? teacherStaffId,
-        Guid? studentId, DateTime? startUtc, DateTime? endUtc, bool active, CancellationToken ct = default);
+        Guid? studentId, DateTime? startUtc, DateTime? endUtc, bool active, CancellationToken ct = default,
+        bool studentInvited = false);
 }
 
 public sealed class CalendarSyncService(SchoolYarDbContext db) : ICalendarSyncService
@@ -104,7 +105,8 @@ public sealed class CalendarSyncService(SchoolYarDbContext db) : ICalendarSyncSe
     }
 
     public async Task SyncParentMeetingAsync(Guid schoolId, Guid meetingId, string titleFa, Guid? teacherStaffId,
-        Guid? studentId, DateTime? startUtc, DateTime? endUtc, bool active, CancellationToken ct = default)
+        Guid? studentId, DateTime? startUtc, DateTime? endUtc, bool active, CancellationToken ct = default,
+        bool studentInvited = false)
     {
         // لغو یا نبود زمان: رویداد موجود (در صورت وجود) به Cancelled تغییریافته و بازگشت
         if (!active || startUtc is null)
@@ -112,8 +114,9 @@ public sealed class CalendarSyncService(SchoolYarDbContext db) : ICalendarSyncSe
             await CancelAsync(schoolId, CalendarEventSource.ParentMeeting, meetingId, ct);
             return;
         }
-        // مخاطب: فقط خانوادهٔ همان دانش‌آموز و معلم ذی‌ربط. (درصد به کارمندها: Staff کادر مجاز هم می‌بینند)
-        var audience = "Parent,StudentRole,Teacher,Staff";
+        // OR-07.2.2 TASK 05: جلسهٔ خصوصی والد–معلم به‌صورت پیش‌فرض برای دانش‌آموز نمایش داده نمی‌شود.
+        // مخاطب: والدین، معلم و کادر (Staff)؛ دانش‌آموز فقط در صورت «دعوت صریح» (studentInvited = حضور ثبت‌شدهٔ دانش‌آموز).
+        var audience = "Parent,Teacher,Staff" + (studentInvited ? ",StudentRole" : "");
         await UpsertAsync(schoolId, CalendarEventSource.ParentMeeting, meetingId,
             titleFa, CalendarEventCategory.ParentMeeting,
             startUtc.Value, endUtc ?? startUtc.Value.AddHours(1), true, audience, ct);

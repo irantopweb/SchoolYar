@@ -73,8 +73,10 @@ public sealed class ParentMeetingWorkflowService(
         // لغو/رد → Cancelled رویداد؛ TimeProposed بدون زمان تأییدشده → بدون رویداد.
         var active = meeting.Status is ParentMeetingStatus.Accepted or ParentMeetingStatus.Completed
                      or ParentMeetingStatus.Rescheduled or ParentMeetingStatus.TimeProposed;
+        // OR-07.2.2 TASK 05: دانش‌آموز فقط در صورت «دعوت صریح» (حضور ثبت‌شدهٔ دانش‌آموز) رویداد جلسه را می‌بیند
+        var studentInvited = meeting.StudentAttendance == ParentMeetingAttendance.Present;
         await calendarSync.SyncParentMeetingAsync(meeting.SchoolId, meeting.Id, title,
             meeting.TeacherStaffId, meeting.StudentId, meeting.ScheduledStartUtc, meeting.ScheduledEndUtc,
-            active: active && meeting.ScheduledStartUtc is not null, ct);
+            active: active && meeting.ScheduledStartUtc is not null, ct, studentInvited);
     }
 }

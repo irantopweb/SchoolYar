@@ -75,6 +75,7 @@ public class SchoolCalendarController(SchoolYarDbContext db, IAuditService audit
             .Where(e => e.SchoolId == SchoolId && !e.IsDeleted && e.Status == CalendarEventStatus.Planned
                         && e.StartUtc <= rangeEnd && (e.EndUtc == null || e.EndUtc >= rangeStart))
             .OrderBy(e => e.StartUtc).ToListAsync();
+        events = await ExcludeOrphanHomeworkEventsAsync(events);
 
         var days = new List<CalendarDay>();
         for (var i = 0; i < 42; i++)
@@ -128,6 +129,22 @@ public class SchoolCalendarController(SchoolYarDbContext db, IAuditService audit
         };
     }
 
+    /// <summary>
+    /// OR-07.2.2 TASK 05: شناسایی رویدادهای «یتیم» تکلیف (رویداد برای تکلیف حذف‌شده/ناموجود) و حذف آن‌ها از
+    /// فهرست نمایش تا لینک شکسته نمایش داده نشود. رکورد تقویم حذف/دستکاری نمی‌شود (فقط نمایش داده نمی‌شود).
+    /// </summary>
+    private async Task<List<SchoolCalendarEvent>> ExcludeOrphanHomeworkEventsAsync(List<SchoolCalendarEvent> events)
+    {
+        var hwIds = events.Where(e => e.Source == CalendarEventSource.Homework && e.SourceId is not null)
+            .Select(e => e.SourceId!.Value).Distinct().ToList();
+        if (hwIds.Count == 0) return events;
+        var valid = await db.Homeworks.IgnoreQueryFilters().AsNoTracking()
+            .Where(h => hwIds.Contains(h.Id) && !h.IsDeleted)
+            .Select(h => h.Id).ToListAsync();
+        return events.Where(e => e.Source != CalendarEventSource.Homework
+                                 || (e.SourceId is Guid sid && valid.Contains(sid))).ToList();
+    }
+
     /// <summary>نمای هفتگی (شنبه تا جمعه).</summary>
     [HttpGet]
     public async Task<IActionResult> Week(string? date)
@@ -143,6 +160,7 @@ public class SchoolCalendarController(SchoolYarDbContext db, IAuditService audit
             .Where(e => e.SchoolId == SchoolId && !e.IsDeleted && e.Status == CalendarEventStatus.Planned
                         && e.StartUtc <= rangeEnd && (e.EndUtc == null || e.EndUtc >= rangeStart))
             .OrderBy(e => e.StartUtc).ToListAsync();
+        events = await ExcludeOrphanHomeworkEventsAsync(events);
 
         var days = new List<CalendarDay>();
         for (var i = 0; i < 7; i++)
@@ -198,6 +216,7 @@ public class SchoolCalendarController(SchoolYarDbContext db, IAuditService audit
             .Where(e => e.SchoolId == SchoolId && !e.IsDeleted && e.Status == CalendarEventStatus.Planned
                         && e.StartUtc <= endUtc && (e.EndUtc == null || e.EndUtc >= startUtc))
             .OrderBy(e => e.StartUtc).ToListAsync();
+        events = await ExcludeOrphanHomeworkEventsAsync(events);
         var rows = events.Where(e => CalendarRules.IsVisibleTo(e, ActiveRole) && CategoryVisibleForRole(e.Category))
             .SelectMany(e => CalendarRules.ExpandOccurrences(e, startUtc, endUtc.AddTicks(-1))
                 .Select(o => new CalendarEventRow
@@ -235,6 +254,7 @@ public class SchoolCalendarController(SchoolYarDbContext db, IAuditService audit
             .Where(e => e.SchoolId == SchoolId && !e.IsDeleted && e.Status == CalendarEventStatus.Planned
                         && e.StartUtc >= startUtc && e.StartUtc <= endUtc)
             .OrderBy(e => e.StartUtc).ToListAsync();
+        events = await ExcludeOrphanHomeworkEventsAsync(events);
         var rows = events.Where(e => CalendarRules.IsVisibleTo(e, ActiveRole) && CategoryVisibleForRole(e.Category))
             .SelectMany(e => CalendarRules.ExpandOccurrences(e, startUtc, endUtc)
                 .Select(o => new CalendarEventRow
