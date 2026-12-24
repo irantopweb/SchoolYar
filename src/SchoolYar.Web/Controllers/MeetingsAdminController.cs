@@ -239,6 +239,11 @@ public class MeetingsAdminController(
             .Where(s => s.SchoolId == sid && !s.IsDeleted && s.IsActive)
             .OrderBy(s => s.LastName).ThenBy(s => s.FirstName)
             .Select(s => new Microsoft.AspNetCore.Mvc.Rendering.SelectListItem(s.FirstName + " " + s.LastName, s.Id.ToString())).ToListAsync();
+        // OR-07.2.1 TASK 04: اقدامات پیگیری این جلسه (چند اقدام مستقل)
+        ViewData["FollowUpActions"] = await db.MeetingFollowUpActions.IgnoreQueryFilters().AsNoTracking()
+            .Include(a => a.OwnerStaff).Include(a => a.OwnerGuardian).Include(a => a.OwnerStudent)
+            .Where(a => a.MeetingId == m.Id && a.SchoolId == sid && !a.IsDeleted)
+            .OrderByDescending(a => a.CreatedAt).ToListAsync();
         return View();
     }
 
@@ -309,6 +314,84 @@ public class MeetingsAdminController(
             schoolId: sid);
         TempData["Success"] = "درخواست جلسه ثبت شد و برای والد ارسال می‌شود تا زمان را تأیید کند.";
         return RedirectToAction(nameof(Details), new { id = entity.Id });
+    }
+
+    /// <summary>
+    /// OR-07.2.1 TASK 04: تعریف یک اقدام پیگیری جدید برای جلسه (مدیر/کادر یا معلم ذی‌ربط).
+    /// عنوان، شرح، مسئول (کادر/والد/دانش‌آموز)، اولویت، مهلت شمسی.
+    /// </summary>
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> AddFollowUpAction(Guid meetingId, string titleFa, string? descriptionFa,
+        FollowUpOwnerKind ownerKind = FollowUpOwnerKind.Staff, Guid? ownerStaffId = null,
+        FollowUpPriority priority = FollowUpPriority.Normal, string? dueJalali = null, string? dueTime = null)
+    {
+        if (!IsStaffView()) return Forbid();
+        var sid = SchoolId;
+        if (sid is null) return Forbid();
+        var meeting = await db.ParentMeetingRequests.IgnoreQueryFilters().AsNoTracking()
+            .Include(m => m.Student).FirstOrDefaultAsync(m => m.Id == meetingId && m.SchoolId == sid && !m.IsDeleted);
+        if (meeting is null) return NotFound();
+        if (IsTeacherOnly())
+        {
+            var myId = await MyStaffIdAsync();
+            if (myId is null || meeting.TeacherStaffId != myId) return Forbid();
+        }
+        if (string.IsNullOrWhiteSpace(titleFa))
+        { TempData["Error"] = "عنوان اقدام پیگیری الزامی است."; return RedirectToAction(nameof(Details), new { id = meetingId }); }
+
+        // تعیین مسئول بر اساس نوع
+        Guid? ownerGuardianId = null, ownerStudentId = null;
+        if (ownerKind == FollowUpOwnerKind.Parent)
+        {
+            var guardian = await db.StudentGuardians.IgnoreQueryFilters().AsNoTracking()
+                .Where(g => g.StudentId == meeting.StudentId).OrderBy(g => g.IsPrimary ? 0 : 1)
+                .Select(g => (Guid?)g.GuardianId).FirstOrDefaultAsync();
+            if (guardian is null)
+            { TempData["Error"] = "برای این دانش‌آموز سرپرستی ثبت نشده؛ مسئول والد ممکن نیست."; return RedirectToAction(nameof(Details), new { id = meetingId }); }
+            ownerGuardianId = guardian;
+            ownerStaffId = null;
+        }
+        else if (ownerKind == FollowUpOwnerKind.Student)
+        {
+            ownerStudentId = meeting.StudentId;
+            ownerStaffId = null;
+        }
+        else
+        {
+            // کادر/معلم — پیش‌فرض معلم جلسه یا انتخاب مدیر
+            ownerStaffId = ownerStaffId ?? meeting.TeacherStaffId;
+            if (ownerStaffId is null)
+            { TempData["Error"] = "برای مسئول از کادر، تعیین معلم یا کادر مسئول الزامی است."; return RedirectToAction(nameof(Details), new { id = meetingId }); }
+            var st = await db.StaffMembers.IgnoreQueryFilters().AsNoTracking()
+                .FirstOrDefaultAsync(s => s.Id == ownerStaffId && s.SchoolId == sid && !s.IsDeleted && s.IsActive);
+            if (st is null)
+            { TempData["Error"] = "مسئول انتخاب‌شده معتبر نیست."; return RedirectToAction(nameof(Details), new { id = meetingId }); }
+        }
+
+        DateTime? dueUtc = null;
+        if (!string.IsNullOrWhiteSpace(dueJalali))
+        {
+            if (!PersianDateHelper.TryJalaliDateTimeToUtc(dueJalali, dueTime, out var d))
+            { TempData["Error"] = "مهلت انجام معتبر نیست؛ قالب شمسی مثل 1405/10/25 و ساعت 10:00."; return RedirectToAction(nameof(Details), new { id = meetingId }); }
+            dueUtc = d;
+        }
+
+        var entity = new MeetingFollowUpAction
+        {
+            SchoolId = sid.Value, MeetingId = meetingId,
+            TitleFa = titleFa.Trim(), DescriptionFa = string.IsNullOrWhiteSpace(descriptionFa) ? null : descriptionFa.Trim(),
+            OwnerKind = ownerKind, OwnerStaffId = ownerStaffId, OwnerGuardianId = ownerGuardianId, OwnerStudentId = ownerStudentId,
+            Priority = priority, DueAtUtc = dueUtc,
+            Status = FollowUpActionStatus.Pending,
+        };
+        db.MeetingFollowUpActions.Add(entity);
+        await db.SaveChangesAsync();
+        await auditService.LogAsync(nameof(MeetingFollowUpAction), entity.Id.ToString(), AuditAction.Create,
+            summaryFa: $"تعریف اقدام پیگیری «{entity.TitleFa}» برای جلسهٔ «{meeting.Student?.FirstName ?? "دانش‌آموز"}» — مسئول: {MeetingFollowUpAction.OwnerKindFa(ownerKind)} — اولویت: {MeetingFollowUpAction.PriorityFa(priority)}.",
+            schoolId: sid);
+        TempData["Success"] = "اقدام پیگیری ثبت شد.";
+        return RedirectToAction(nameof(Details), new { id = meetingId });
     }
 
     /// <summary>OR-07.1: اولین زمان پیشنهادی معتبر شمسی → UTC (زیرساخت مشترک تاریخ).</summary>

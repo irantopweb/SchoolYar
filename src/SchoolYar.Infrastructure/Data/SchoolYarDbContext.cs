@@ -102,6 +102,7 @@ public class SchoolYarDbContext(
 
     // Phase 3.2: پرتال‌های نقش‌محور
     public DbSet<ParentMeetingRequest> ParentMeetingRequests => Set<ParentMeetingRequest>();
+    public DbSet<MeetingFollowUpAction> MeetingFollowUpActions => Set<MeetingFollowUpAction>();
     public DbSet<GradebookConfig> GradebookConfigs => Set<GradebookConfig>();
 
     // Phase 6: سلامت و انضباط (داده حساس — دسترسی مستقل)

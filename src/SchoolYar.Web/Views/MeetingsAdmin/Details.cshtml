@@ -118,3 +118,101 @@
         </div>
     </div>
 </div>
+
+@* OR-07.2.1 TASK 04: اقدامات پیگیری جلسه + فرم تعریف اقدام جدید *@
+@{
+    var followUpActions = ViewData["FollowUpActions"] as List<SchoolYar.Domain.Entities.MeetingFollowUpAction> ?? new();
+    var ownerStaffOptions = ViewData["FollowUpOwnerOptions"] as List<Microsoft.AspNetCore.Mvc.Rendering.SelectListItem> ?? new();
+}
+<div class="card-sy p-3 mt-3">
+    <h6 class="mb-2"><i class="bi bi-list-check"></i> اقدامات پیگیری (@followUpActions.Count)</h6>
+    @if (followUpActions.Count == 0)
+    {
+        <p class="text-muted small mb-2">اقدام پیگیری‌ای تعریف نشده است.</p>
+    }
+    else
+    {
+        <div class="table-responsive mb-3">
+            <table class="table table-sy align-middle small mb-0">
+                <thead>
+                    <tr><th>عنوان</th><th>مسئول</th><th>اولویت</th><th>مهلت</th><th>وضعیت</th><th>نتیجه</th><th>تأییدکننده</th></tr>
+                </thead>
+                <tbody>
+                    @foreach (var fa in followUpActions)
+                    {
+                        var owner = fa.OwnerKind switch
+                        {
+                            SchoolYar.Domain.Entities.FollowUpOwnerKind.Parent => fa.OwnerGuardian is null ? "—" : fa.OwnerGuardian.FirstName + " " + fa.OwnerGuardian.LastName,
+                            SchoolYar.Domain.Entities.FollowUpOwnerKind.Student => fa.OwnerStudent is null ? "—" : fa.OwnerStudent.FirstName + " " + fa.OwnerStudent.LastName,
+                            _ => fa.OwnerStaff is null ? "—" : fa.OwnerStaff.FirstName + " " + fa.OwnerStaff.LastName,
+                        };
+                        <tr>
+                            <td><strong>@fa.TitleFa</strong>@(string.IsNullOrWhiteSpace(fa.DescriptionFa) ? "" : " — " + fa.DescriptionFa)</td>
+                            <td>@owner (@SchoolYar.Domain.Entities.MeetingFollowUpAction.OwnerKindFa(fa.OwnerKind))</td>
+                            <td>@SchoolYar.Domain.Entities.MeetingFollowUpAction.PriorityFa(fa.Priority)</td>
+                            <td>@(fa.DueAtUtc is DateTime dd ? PersianDateHelper.ToJalaliDateTimeString(dd) : "—")</td>
+                            <td>
+                                <span class="status-badge @SchoolYar.Domain.Entities.MeetingFollowUpAction.BadgeClass(fa.Status)">@SchoolYar.Domain.Entities.MeetingFollowUpAction.ToFa(fa.Status)</span>
+                                @if (fa.IsOverdue(DateTime.UtcNow)) { <span class="badge text-bg-danger">معوق</span> }
+                            </td>
+                            <td>@(fa.ResultFa ?? "—")</td>
+                            <td>@(fa.ReviewedByUserId is null ? "—" : "ثبت شد")</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+
+    <form method="post" action="/MeetingsAdmin/AddFollowUpAction" class="row g-2 align-items-end">
+        @Html.AntiForgeryToken()
+        <input type="hidden" name="meetingId" value="@m.Id" />
+        <div class="col-md-4">
+            <label class="form-label small mb-1">عنوان اقدام پیگیری</label>
+            <input type="text" name="titleFa" class="form-control form-control-sm" required placeholder="مثلاً: تشویق دانش‌آموز برای حل تمرین‌های تکمیلی ریاضی" />
+        </div>
+        <div class="col-md-3">
+            <label class="form-label small mb-1">شرح (اختیاری)</label>
+            <input type="text" name="descriptionFa" class="form-control form-control-sm" />
+        </div>
+        <div class="col-md-2">
+            <label class="form-label small mb-1">مسئول</label>
+            <select name="ownerKind" class="form-select form-select-sm">
+                <option value="0">کادر/معلم</option>
+                <option value="1">والد</option>
+                <option value="2">دانش‌آموز</option>
+            </select>
+        </div>
+        <div class="col-md-2">
+            <label class="form-label small mb-1">معلم/کادر مسئول</label>
+            <select name="ownerStaffId" class="form-select form-select-sm">
+                <option value="">— معلم جلسه —</option>
+                @foreach (var o in ownerStaffOptions)
+                {
+                    <option value="@o.Value">@o.Text</option>
+                }
+            </select>
+        </div>
+        <div class="col-md-1">
+            <label class="form-label small mb-1">اولویت</label>
+            <select name="priority" class="form-select form-select-sm">
+                <option value="0">پایین</option>
+                <option value="1" selected>عادی</option>
+                <option value="2">بالا</option>
+                <option value="3">فوری</option>
+            </select>
+        </div>
+        <div class="col-md-2">
+            <label class="form-label small mb-1">مهلت (شمسی)</label>
+            <input type="text" name="dueJalali" class="form-control form-control-sm" placeholder="1405/10/25" />
+        </div>
+        <div class="col-md-1">
+            <label class="form-label small mb-1">ساعت</label>
+            <input type="text" name="dueTime" class="form-control form-control-sm" placeholder="10:00" />
+        </div>
+        <div class="col-12">
+            <button class="btn btn-primary btn-sm"><i class="bi bi-plus-lg"></i> تعریف اقدام پیگیری</button>
+            <a class="btn btn-outline-secondary btn-sm" href="/FollowUps">فهرست همهٔ اقدامات پیگیری</a>
+        </div>
+    </form>
+</div>

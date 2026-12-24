@@ -1,0 +1,129 @@
+@using SchoolYar.Domain.Entities
+@using SchoolYar.Domain.Services
+@{
+    ViewData["Title"] = ViewData["Title"] as string ?? "اقدامات پیگیری";
+    var rows = ViewData["Rows"] as List<SchoolYar.Web.Controllers.FollowUpsController.FollowUpRow> ?? new();
+    var isReviewer = ViewData["IsReviewer"] is bool rv && rv;
+    var statusOptions = ViewData["StatusOptions"] as List<Microsoft.AspNetCore.Mvc.Rendering.SelectListItem> ?? new();
+    var q = Context.Request.Query;
+}
+
+<div class="d-flex flex-wrap gap-2 align-items-center mb-3">
+    <h5 class="mb-0"><i class="bi bi-list-check"></i> @ViewData["Title"]</h5>
+    @if (isReviewer)
+    {
+        <a class="btn btn-sm btn-outline-primary ms-auto" href="/MeetingsAdmin"><i class="bi bi-people"></i> مرکز جلسات</a>
+    }
+</div>
+
+<form method="get" class="card-sy p-3 mb-3 row g-2 align-items-end">
+    <div class="col-md-3">
+        <label class="form-label small mb-1">وضعیت</label>
+        <select name="status" class="form-select form-select-sm">
+            <option value="">همه</option>
+            @foreach (var o in statusOptions)
+            {
+                <option value="@o.Value" selected="@(q["status"] == o.Value)">@o.Text</option>
+            }
+        </select>
+    </div>
+    <div class="col-auto d-flex gap-2 align-items-center">
+        <button class="btn btn-primary btn-sm"><i class="bi bi-funnel"></i> اعمال</button>
+        <label class="small d-inline-flex align-items-center gap-1">
+            <input type="checkbox" name="overdueOnly" value="true" @(q["overdueOnly"] == "true" ? "checked" : "") />
+            فقط معوق
+        </label>
+    </div>
+</form>
+
+@if (rows.Count == 0)
+{
+    <div class="card-sy p-3 text-muted small">اقدام پیگیری‌ای با این فیلتر یافت نشد.</div>
+}
+else
+{
+    <div class="row g-2">
+        @foreach (var a in rows)
+        {
+            <div class="col-lg-6">
+                <div class="card-sy p-3 h-100">
+                    <div class="d-flex flex-wrap gap-2 align-items-center mb-2">
+                        <strong class="small">@a.TitleFa</strong>
+                        <span class="status-badge @a.Badge">@a.StatusFa</span>
+                        <span class="badge text-bg-light">@a.PriorityFa</span>
+                        @if (a.IsOverdue) { <span class="badge text-bg-danger">معوق</span> }
+                        <span class="ms-auto small text-muted">دانش‌آموز: @a.StudentNameFa</span>
+                    </div>
+                    @if (!string.IsNullOrWhiteSpace(a.DescriptionFa)) { <div class="small text-muted mb-1">@a.DescriptionFa</div> }
+                    <div class="small">
+                        <span class="text-muted">مسئول:</span> @a.OwnerFa — <span class="text-muted">مهلت:</span> @a.DueFa
+                    </div>
+                    @if (!string.IsNullOrWhiteSpace(a.ResultFa))
+                    {
+                        <div class="mt-2 p-2 border rounded small"><strong>نتیجه:</strong> @a.ResultFa
+                            @if (!string.IsNullOrWhiteSpace(a.EvidenceFa)) { <div class="text-muted">مستندات: @a.EvidenceFa</div> }
+                        </div>
+                    }
+                    @if (!string.IsNullOrWhiteSpace(a.RevisionReasonFa))
+                    {
+                        <div class="mt-1 small text-danger">دلیل نیازمند اصلاح: @a.RevisionReasonFa</div>
+                    }
+                    @if (!string.IsNullOrWhiteSpace(a.ReviewNoteFa) && a.Status == FollowUpActionStatus.Approved)
+                    {
+                        <div class="mt-1 small text-success">یادداشت تأیید: @a.ReviewNoteFa</div>
+                    }
+                    @if (!string.IsNullOrWhiteSpace(a.CancellationReasonFa))
+                    {
+                        <div class="mt-1 small text-muted">دلیل لغو: @a.CancellationReasonFa</div>
+                    }
+
+                    <div class="d-flex flex-wrap gap-2 mt-2 align-items-end">
+                        @if (SchoolYar.Domain.Entities.FollowUpWorkflow.CanStart(a.Status))
+                        {
+                            <form method="post" action="/FollowUps/Start" class="d-inline">
+                                @Html.AntiForgeryToken()
+                                <input type="hidden" name="id" value="@a.Id" />
+                                <button class="btn btn-sm btn-outline-primary"><i class="bi bi-play"></i> شروع انجام</button>
+                            </form>
+                        }
+                        @if (SchoolYar.Domain.Entities.FollowUpWorkflow.CanSubmit(a.Status))
+                        {
+                            <form method="post" action="/FollowUps/Submit" class="d-flex gap-1 mt-1" style="flex-wrap:wrap">
+                                @Html.AntiForgeryToken()
+                                <input type="hidden" name="id" value="@a.Id" />
+                                <input type="text" name="resultFa" class="form-control form-control-sm" style="min-width:200px" placeholder="نتیجهٔ انجام" value="@a.ResultFa" />
+                                <input type="text" name="evidenceFa" class="form-control form-control-sm" style="min-width:130px" placeholder="مستندات" />
+                                <button class="btn btn-sm btn-success"><i class="bi bi-send"></i> ارسال برای تأیید</button>
+                            </form>
+                        }
+                        @if (isReviewer && SchoolYar.Domain.Entities.FollowUpWorkflow.CanReview(a.Status))
+                        {
+                            <form method="post" action="/FollowUps/Approve" class="d-inline d-flex gap-1">
+                                @Html.AntiForgeryToken()
+                                <input type="hidden" name="id" value="@a.Id" />
+                                <input type="text" name="reviewNoteFa" class="form-control form-control-sm" placeholder="یادداشت تأیید (اختیاری)" style="min-width:150px" />
+                                <button class="btn btn-sm btn-success"><i class="bi bi-check2"></i> تأیید نهایی</button>
+                            </form>
+                            <form method="post" action="/FollowUps/RequestRevision" class="d-flex gap-1 mt-1">
+                                @Html.AntiForgeryToken()
+                                <input type="hidden" name="id" value="@a.Id" />
+                                <input type="text" name="reasonFa" class="form-control form-control-sm" style="min-width:160px" placeholder="دلیل بازگرداندن برای اصلاح" />
+                                <button class="btn btn-sm btn-outline-danger"><i class="bi bi-arrow-counterclockwise"></i> بازگرداندن برای اصلاح</button>
+                            </form>
+                        }
+                        @if (isReviewer && SchoolYar.Domain.Entities.FollowUpWorkflow.CanTransition(a.Status, FollowUpActionStatus.Cancelled))
+                        {
+                            <form method="post" action="/FollowUps/Cancel" class="d-flex gap-1 mt-1">
+                                @Html.AntiForgeryToken()
+                                <input type="hidden" name="id" value="@a.Id" />
+                                <input type="text" name="reasonFa" class="form-control form-control-sm" style="min-width:140px" placeholder="دلیل لغو" />
+                                <button class="btn btn-sm btn-outline-secondary">لغو اقدام</button>
+                            </form>
+                        }
+                        <a class="btn btn-sm btn-link p-0 ms-auto" href="/MeetingsAdmin/Details/@a.MeetingId">جزئیات جلسه</a>
+                    </div>
+                </div>
+            </div>
+        }
+    </div>
+}

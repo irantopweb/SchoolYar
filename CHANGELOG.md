@@ -1,5 +1,21 @@
 # CHANGELOG
 
+## [0.12.36] — ۱۴۰۵/۱۰/۰۴
+### OR-07.2.1 زیرفاز ۳ — گردش اجرایی اقدامات پیگیری (TASK 04)
+
+- **موجودیت جدید `MeetingFollowUpAction`** (چند اقدام مستقل برای هر جلسه): عنوان/شرح، اولویت (`FollowUpPriority`: پایین/عادی/بالا/فوری)، مهلت UTC، مسئول (`FollowUpOwnerKind`: کادر/معلم، والد/سرپرست، دانش‌آموز + FK برای هر سه)، وضعیت (`FollowUpActionStatus`: Pending/InProgress/SubmittedForApproval/Approved/NeedsRevision/Cancelled)، نتیجه (`ResultFa`), مستندات (`EvidenceFa`)، تاریخ ارسال/تکمیل، `ReviewedByUserId`/`ReviewedAtUtc`/`ReviewNoteFa` (تأییدکننده)، `RevisionReasonFa`، `CancellationReasonFa`، `IsOverdue(now)` و `IsOpen`.
+- **ماشین حالت خالص `FollowUpWorkflow`** (Domain): گذارهای مجاز «در انتظار انجام ← در حال انجام ← ارسال برای تأیید ← تأیید نهایی»؛ بازگرداندن برای اصلاح (NeedsRevision) و لغو از وضعیت‌های باز؛ `CanStart`/`CanSubmit`/`CanReview`/`IsFinal`.
+- **Migration افزایشی `20261224145221_AddMeetingFollowUpActions`** (جدول `MeetingFollowUpActions` + ایندکس‌ها + FKها) روی Test و Dev اعمال شد.
+- **کنترلر `FollowUpsController`** (مشترک برای همه نقش‌ها):
+  - `GET /FollowUps` — «اقدامات پیگیری من»: مسئول فقط اقدامات خودش (معلم با `StaffMember`، والد با `Guardian`، دانش‌آموز با `Student`)؛ مدیر (`SchoolAdmin`/`Principal`/`DeputyEducation`) همه را برای بازبینی می‌بیند؛ فیلتر وضعیت و «فقط معوق».
+  - `POST /FollowUps/Start` (مسئول → در حال انجام)، `POST /FollowUps/Submit` (مسئول + الزام نتیجه → در انتظار تأیید مدیر).
+  - `POST /FollowUps/Approve` (مدیر → تأیید نهایی + یادداشت)، `POST /FollowUps/RequestRevision` (مدیر + الزام دلیل → نیازمند اصلاح)، `POST /FollowUps/Cancel` (مدیر یا مسئول + الزام دلیل → لغو).
+  - همهٔ عملیات: کنترل مالکیت سمت سرور (`IsActionOwnerAsync`) / کنترل نقش بازبین (`IsReviewer`)، گذار طبق `FollowUpWorkflow`، `AuditLog` (EntityType=`MeetingFollowUpAction`) با وضعیت قبل/بعد و دلیل.
+- **`MeetingsAdminController.AddFollowUpAction`** + فرم «تعریف اقدام پیگیری» در `/MeetingsAdmin/Details/{id}` (مدیر/کادر یا معلم ذی‌ربط؛ عنوان الزامی؛ مسئول بر اساس نوع (برای والد: اولین سرپرست دانش‌آموز)، اولویت، مهلت شمسی با `PersianDateHelper`).
+- **نمایش فهرست** اقدامات پیگیری در `MeetingsAdmin/Details` (عنوان/مسئول/اولویت/مهلت/وضعیت (با badge معوق)/نتیجه/تأییدکننده).
+- **تست‌ها:** `FollowUpWorkflowTests` (۱۹ تست جدید: گذارها/CanReview/CanSubmit/IsOverdue/برچسب‌ها) → سوئیت فیلترشده **۳۹۴/۳۹۴ سبز**؛ Build تک‌کارگری ۰ خطا.
+- **صادقانه — تست‌نشده در این زیرفاز:** تأیید عملیات واقعی گردش اقدامات (تعریف، شروع، ارسال، تأیید/بازگرداندن) روی Test در سناریوی TASK 06 انجام می‌شود؛ لینک «اقدامات پیگیری من» به منو/پنل‌های نقش‌ها (والد/دانش‌آموز/معلم) اضافه نشد — فعلاً فقط از مسیر `/FollowUps` و از لینک صفحهٔ جزئیات جلسهٔ مدیر در دسترس است.
+
 ## [0.12.35] — ۱۴۰۵/۱۰/۰۴
 ### OR-07.2.1 زیرفاز ۲ — میز کار واقعی مدیر مدرسه (TASK 02)
 

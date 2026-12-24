@@ -3064,6 +3064,123 @@ namespace SchoolYar.Infrastructure.Migrations
                     b.ToTable("LessonAttendanceRecords", (string)null);
                 });
 
+            modelBuilder.Entity("SchoolYar.Domain.Entities.MeetingFollowUpAction", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("CancellationReasonFa")
+                        .HasMaxLength(1000)
+                        .HasColumnType("nvarchar(1000)");
+
+                    b.Property<DateTime?>("CompletedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<Guid?>("CreatedBy")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTime?>("DeletedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<Guid?>("DeletedBy")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("DescriptionFa")
+                        .HasMaxLength(2000)
+                        .HasColumnType("nvarchar(2000)");
+
+                    b.Property<DateTime?>("DueAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("EvidenceFa")
+                        .HasMaxLength(1000)
+                        .HasColumnType("nvarchar(1000)");
+
+                    b.Property<bool>("IsDeleted")
+                        .HasColumnType("bit");
+
+                    b.Property<Guid>("MeetingId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid?>("OwnerGuardianId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<int>("OwnerKind")
+                        .HasColumnType("int");
+
+                    b.Property<Guid?>("OwnerStaffId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid?>("OwnerStudentId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<int>("Priority")
+                        .HasColumnType("int");
+
+                    b.Property<string>("ResultFa")
+                        .HasMaxLength(4000)
+                        .HasColumnType("nvarchar(4000)");
+
+                    b.Property<string>("ReviewNoteFa")
+                        .HasMaxLength(1000)
+                        .HasColumnType("nvarchar(1000)");
+
+                    b.Property<DateTime?>("ReviewedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<Guid?>("ReviewedByUserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("RevisionReasonFa")
+                        .HasMaxLength(1000)
+                        .HasColumnType("nvarchar(1000)");
+
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
+
+                    b.Property<Guid>("SchoolId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<int>("Status")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime?>("SubmittedForApprovalAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("TitleFa")
+                        .IsRequired()
+                        .HasMaxLength(300)
+                        .HasColumnType("nvarchar(300)");
+
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<Guid?>("UpdatedBy")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("MeetingId");
+
+                    b.HasIndex("OwnerGuardianId");
+
+                    b.HasIndex("OwnerStaffId");
+
+                    b.HasIndex("OwnerStudentId");
+
+                    b.HasIndex("SchoolId", "MeetingId", "Status");
+
+                    b.HasIndex("SchoolId", "Status", "DueAtUtc");
+
+                    b.ToTable("MeetingFollowUpActions", (string)null);
+                });
+
             modelBuilder.Entity("SchoolYar.Domain.Entities.ParentMeetingRequest", b =>
                 {
                     b.Property<Guid>("Id")
@@ -6549,6 +6666,38 @@ namespace SchoolYar.Infrastructure.Migrations
                     b.Navigation("Classroom");
 
                     b.Navigation("Student");
+                });
+
+            modelBuilder.Entity("SchoolYar.Domain.Entities.MeetingFollowUpAction", b =>
+                {
+                    b.HasOne("SchoolYar.Domain.Entities.ParentMeetingRequest", "Meeting")
+                        .WithMany()
+                        .HasForeignKey("MeetingId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("SchoolYar.Domain.Entities.Guardian", "OwnerGuardian")
+                        .WithMany()
+                        .HasForeignKey("OwnerGuardianId")
+                        .OnDelete(DeleteBehavior.NoAction);
+
+                    b.HasOne("SchoolYar.Domain.Entities.StaffMember", "OwnerStaff")
+                        .WithMany()
+                        .HasForeignKey("OwnerStaffId")
+                        .OnDelete(DeleteBehavior.NoAction);
+
+                    b.HasOne("SchoolYar.Domain.Entities.Student", "OwnerStudent")
+                        .WithMany()
+                        .HasForeignKey("OwnerStudentId")
+                        .OnDelete(DeleteBehavior.NoAction);
+
+                    b.Navigation("Meeting");
+
+                    b.Navigation("OwnerGuardian");
+
+                    b.Navigation("OwnerStaff");
+
+                    b.Navigation("OwnerStudent");
                 });
 
             modelBuilder.Entity("SchoolYar.Domain.Entities.ParentMeetingRequest", b =>

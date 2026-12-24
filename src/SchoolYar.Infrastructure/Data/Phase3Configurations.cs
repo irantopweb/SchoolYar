@@ -41,6 +41,29 @@ public class ParentMeetingRequestConfiguration : IEntityTypeConfiguration<Parent
     }
 }
 
+/// <summary>OR-07.2.1 TASK 04: پیکربندی اقدام پیگیری جلسه (چند اقدام مستقل برای هر جلسه).</summary>
+public class MeetingFollowUpActionConfiguration : IEntityTypeConfiguration<MeetingFollowUpAction>
+{
+    public void Configure(EntityTypeBuilder<MeetingFollowUpAction> b)
+    {
+        b.ToTable("MeetingFollowUpActions");
+        b.Property(x => x.TitleFa).HasMaxLength(300).IsRequired();
+        b.Property(x => x.DescriptionFa).HasMaxLength(2000);
+        b.Property(x => x.ResultFa).HasMaxLength(4000);
+        b.Property(x => x.EvidenceFa).HasMaxLength(1000);
+        b.Property(x => x.ReviewNoteFa).HasMaxLength(1000);
+        b.Property(x => x.RevisionReasonFa).HasMaxLength(1000);
+        b.Property(x => x.CancellationReasonFa).HasMaxLength(1000);
+        b.HasIndex(x => new { x.SchoolId, x.MeetingId, x.Status });
+        b.HasIndex(x => new { x.SchoolId, x.Status, x.DueAtUtc });
+        b.HasOne(x => x.Meeting).WithMany().HasForeignKey(x => x.MeetingId).OnDelete(DeleteBehavior.Cascade);
+        b.HasOne(x => x.OwnerStaff).WithMany().HasForeignKey(x => x.OwnerStaffId).OnDelete(DeleteBehavior.NoAction);
+        b.HasOne(x => x.OwnerGuardian).WithMany().HasForeignKey(x => x.OwnerGuardianId).OnDelete(DeleteBehavior.NoAction);
+        b.HasOne(x => x.OwnerStudent).WithMany().HasForeignKey(x => x.OwnerStudentId).OnDelete(DeleteBehavior.NoAction);
+        b.Property(x => x.RowVersion).IsRowVersion();
+    }
+}
+
 public class GradebookConfigConfiguration : IEntityTypeConfiguration<GradebookConfig>
 {
     public void Configure(EntityTypeBuilder<GradebookConfig> b)
