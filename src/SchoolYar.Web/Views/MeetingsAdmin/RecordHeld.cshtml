@@ -1,0 +1,124 @@
+@using SchoolYar.Domain.Entities
+@{
+    ViewData["Title"] = "ثبت جلسهٔ برگزارشده (گذشته)";
+    var studentOptions = ViewData["StudentOptions"] as List<Microsoft.AspNetCore.Mvc.Rendering.SelectListItem> ?? new();
+    var teacherOptions = ViewData["TeacherOptions"] as List<Microsoft.AspNetCore.Mvc.Rendering.SelectListItem> ?? new();
+}
+
+<div class="d-flex flex-wrap gap-2 align-items-center mb-3">
+    <a class="btn btn-sm btn-outline-secondary" href="/MeetingsAdmin"><i class="bi bi-arrow-right"></i> بازگشت به مرکز جلسات</a>
+</div>
+
+<div class="alert alert-info py-2 small">
+    <i class="bi bi-info-circle"></i>
+    این فرم فقط برای <strong>جلساتی که واقعاً در گذشته برگزار شده‌اند</strong> است (درخواست عادی برای زمان گذشته رد می‌شود).
+    ثبت نیازمند دلیل، زمان واقعی، حضور شرکت‌کنندگان و صورت‌جلسه است و هویت ثبت‌کننده در Audit ثبت می‌شود.
+</div>
+
+<form method="post" action="/MeetingsAdmin/RecordHeld" class="row g-3">
+    @Html.AntiForgeryToken()
+    <div class="col-md-6">
+        <label class="form-label small">دانش‌آموز</label>
+        <select name="studentId" class="form-select form-select-sm" required>
+            <option value="">انتخاب کنید…</option>
+            @foreach (var o in studentOptions) { <option value="@o.Value">@o.Text</option> }
+        </select>
+    </div>
+    <div class="col-md-6">
+        <label class="form-label small">معلم</label>
+        <select name="teacherStaffId" class="form-select form-select-sm" required>
+            <option value="">انتخاب کنید…</option>
+            @foreach (var o in teacherOptions) { <option value="@o.Value">@o.Text</option> }
+        </select>
+    </div>
+    <div class="col-md-6">
+        <label class="form-label small">موضوع جلسه</label>
+        <input type="text" name="reasonFa" class="form-control form-control-sm" placeholder="مثلاً: پیگیری افت تحصیلی" />
+    </div>
+    <div class="col-md-6">
+        <label class="form-label small">نوع برگزاری</label>
+        <select name="mode" class="form-select form-select-sm">
+            <option value="0">حضوری</option>
+            <option value="1">آنلاین</option>
+        </select>
+    </div>
+    <div class="col-md-3">
+        <label class="form-label small">تاریخ واقعی شروع (شمسی)</label>
+        <input type="text" name="actualStartJalali" class="form-control form-control-sm" placeholder="1405/10/02" required />
+    </div>
+    <div class="col-md-3">
+        <label class="form-label small">ساعت واقعی شروع</label>
+        <input type="text" name="actualStartTime" class="form-control form-control-sm" placeholder="17:00" required />
+    </div>
+    <div class="col-md-3">
+        <label class="form-label small">تاریخ واقعی پایان (شمسی)</label>
+        <input type="text" name="actualEndJalali" class="form-control form-control-sm" placeholder="1405/10/02" required />
+    </div>
+    <div class="col-md-3">
+        <label class="form-label small">ساعت واقعی پایان</label>
+        <input type="text" name="actualEndTime" class="form-control form-control-sm" placeholder="18:00" required />
+    </div>
+    <div class="col-12">
+        <label class="form-label small">دلیل ثبت با تأخیر <span class="text-danger">*</span></label>
+        <input type="text" name="delayReasonFa" class="form-control form-control-sm" placeholder="مثلاً: جلسه بدون هماهنگی قبلی در دفتر مدرسه برگزار شد" required />
+    </div>
+    <div class="col-md-4">
+        <label class="form-label small">حضور معلم</label>
+        <select name="teacherAttendance" class="form-select form-select-sm">
+            <option value="0">ثبت نشده</option>
+            <option value="1">حاضر</option>
+            <option value="2">غایب</option>
+        </select>
+    </div>
+    <div class="col-md-4">
+        <label class="form-label small">حضور والد</label>
+        <select name="parentAttendance" class="form-select form-select-sm">
+            <option value="0">ثبت نشده</option>
+            <option value="1">حاضر</option>
+            <option value="2">غایب</option>
+        </select>
+    </div>
+    <div class="col-md-4">
+        <label class="form-label small">حضور دانش‌آموز</label>
+        <select name="studentAttendance" class="form-select form-select-sm">
+            <option value="0">ثبت نشده</option>
+            <option value="1">حاضر</option>
+            <option value="2">غایب</option>
+        </select>
+    </div>
+    <div class="col-md-4">
+        <label class="form-label small">حضور کلی جلسه</label>
+        <select name="overallAttendance" class="form-select form-select-sm">
+            <option value="1">حاضر</option>
+            <option value="2">غایب</option>
+            <option value="0">ثبت نشده</option>
+        </select>
+    </div>
+    <div class="col-12">
+        <label class="form-label small">نتیجه/صورتجلسه</label>
+        <textarea name="outcomeFa" rows="2" class="form-control form-control-sm"></textarea>
+    </div>
+    <div class="col-md-6">
+        <label class="form-label small">موضوعات مطرح‌شده</label>
+        <textarea name="minutesTopicsFa" rows="2" class="form-control form-control-sm"></textarea>
+    </div>
+    <div class="col-md-6">
+        <label class="form-label small">مصوبات و تصمیمات</label>
+        <textarea name="minutesDecisionsFa" rows="2" class="form-control form-control-sm"></textarea>
+    </div>
+    <div class="col-md-6">
+        <label class="form-label small">توافقات مدرسه و خانواده</label>
+        <textarea name="minutesAgreementsFa" rows="2" class="form-control form-control-sm"></textarea>
+    </div>
+    <div class="col-md-6">
+        <label class="form-label small">خلاصهٔ قابل انتشار برای خانواده</label>
+        <textarea name="sharedSummaryFa" rows="2" class="form-control form-control-sm"></textarea>
+    </div>
+    <div class="col-12">
+        <label class="form-label small">یادداشت محرمانه مدرسه (برای خانواده نمایش داده نمی‌شود)</label>
+        <textarea name="internalNoteFa" rows="2" class="form-control form-control-sm"></textarea>
+    </div>
+    <div class="col-12">
+        <button class="btn btn-success btn-sm"><i class="bi bi-check2"></i> ثبت جلسهٔ برگزارشده</button>
+    </div>
+</form>

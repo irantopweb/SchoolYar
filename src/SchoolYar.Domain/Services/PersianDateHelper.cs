@@ -238,4 +238,36 @@ public static class PersianDateHelper
     /// </summary>
     public static string UtcToLocalTime(DateTime utcDate, string? timeZoneId = null)
         => UtcToLocal(utcDate, timeZoneId).ToString("HH:mm", CultureInfo.InvariantCulture);
+
+    /// <summary>
+    /// OR-07.2.3 TASK 01: پارس «زمان‌های پیشنهادی» (CSV چندخطی شمسی: هر خط «yyyy/MM/dd HH:mm» یا «yyyy/MM/dd اینجا;ساعت»).
+    /// خروجی: فهرست زمان‌های معتبر به UTC؛ خط‌های نامعتبر نادیده گرفته می‌شوند (تشخیص غلط زمان ممنوع است).
+    /// اگر یک خط «تاریخ بدون ساعت» باشد، نیمه‌شب محلی در نظر گرفته می‌شود (رفتار موجود PersianDateHelper).
+    /// </summary>
+    public static List<DateTime> ParseSlotsCsvToUtc(string? csv, string? timeZoneId = null)
+    {
+        var result = new List<DateTime>();
+        if (string.IsNullOrWhiteSpace(csv)) return result;
+        foreach (var raw in csv.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+        {
+            var line = raw.Trim();
+            var semi = line.IndexOf(';');
+            var part = semi >= 0 ? line[..semi].Trim() : line;
+            if (string.IsNullOrWhiteSpace(part)) continue;
+            var tokens = part.Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+            var datePart = tokens.Length > 0 ? tokens[0] : null;
+            var timePart = tokens.Length > 1 ? tokens[1] : null;
+            if (TryJalaliDateTimeToUtc(datePart, timePart, out var utc, timeZoneId)) result.Add(utc);
+        }
+        return result;
+    }
+
+    /// <summary>
+    /// OR-07.2.3 TASK 01: اولین زمان معتبر از CSV پیشنهادی (رفتار مشترک یکسان در والد/معلم/مدیر).
+    /// </summary>
+    public static DateTime? FirstSlotUtc(string? csv, string? timeZoneId = null)
+    {
+        var all = ParseSlotsCsvToUtc(csv, timeZoneId);
+        return all.Count > 0 ? all[0] : null;
+    }
 }

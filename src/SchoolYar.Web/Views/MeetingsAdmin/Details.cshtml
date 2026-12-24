@@ -26,7 +26,11 @@
             <div class="d-flex flex-wrap gap-2 align-items-center mb-2">
                 <h6 class="mb-0"><i class="bi bi-people"></i> @student — @staff</h6>
                 <span class="status-badge @ParentMeetingRequest.BadgeClass(m.Status)">@ParentMeetingRequest.ToFa(m.Status)</span>
-                <span class="status-badge @ParentMeetingCompletenessRules.BadgeClass(ParentMeetingCompletenessRules.Classify(m, DateTime.UtcNow))">@ParentMeetingCompletenessRules.ToFa(ParentMeetingCompletenessRules.Classify(m, DateTime.UtcNow))</span>
+                @{
+                    var adminCompleteness = ViewData["Completeness"] is ParentMeetingCompleteness acc
+                        ? acc : ParentMeetingCompletenessRules.Classify(m, DateTime.UtcNow);
+                }
+                <span class="status-badge @ParentMeetingCompletenessRules.BadgeClass(adminCompleteness)">@ParentMeetingCompletenessRules.ToFa(adminCompleteness)</span>
                 <span class="badge text-bg-light">@ParentMeetingRequest.ModeFa(m.Mode)</span>
                 <span class="badge text-bg-light">@(m.RequestedByStaff ? "درخواست مدرسه" : "درخواست والد")</span>
             </div>
@@ -39,7 +43,12 @@
             <div class="small mb-1"><i class="bi bi-calendar-week"></i> <strong>زمان‌های پیشنهادی والد:</strong> @(string.IsNullOrWhiteSpace(m.ProposedSlotsFaCsv) ? "—" : m.ProposedSlotsFaCsv.Replace("\n", "، "))</div>
             <div class="small mb-2"><i class="bi bi-calendar-week"></i> <strong>زمان‌های پیشنهادی معلم:</strong> @(string.IsNullOrWhiteSpace(m.TeacherProposedSlotsFaCsv) ? "—" : m.TeacherProposedSlotsFaCsv.Replace("\n", "، "))</div>
             <div class="alert alert-light border small mb-2">
-                <strong>گام بعدی:</strong> @ParentMeetingWorkflow.NextStepFa(m.Status)
+                @{
+                    // OR-07.2.3 TASK 03: گام بعدی بر اساس دادهٔ واقعی (ناقص بودن صورت‌جلسه / اقدامات پیگیری)
+                    var detailFollowUps = ViewData["FollowUpActions"] as List<MeetingFollowUpAction>;
+                    var detailNow = DateTime.UtcNow;
+                }
+                <strong>گام بعدی:</strong> @ParentMeetingWorkflow.NextStepFa(m, detailNow, detailFollowUps)
             </div>
             @if (!string.IsNullOrWhiteSpace(m.OutcomeFa))
             {

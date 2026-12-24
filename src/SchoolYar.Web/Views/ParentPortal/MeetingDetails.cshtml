@@ -22,7 +22,10 @@
         <h5 class="mb-0">@(m.TitleFa ?? m.ReasonFa ?? "جلسهٔ اولیا و معلم")</h5>
         <span class="status-badge @ParentMeetingRequest.BadgeClass(m.Status)">@ParentMeetingRequest.ToFa(m.Status)</span>
         <span class="badge text-bg-light">@ParentMeetingRequest.ModeFa(m.Mode)</span>
-        <span class="status-badge @ParentMeetingCompletenessRules.BadgeClass(ParentMeetingCompletenessRules.Classify(m, now))">@ParentMeetingCompletenessRules.ToFa(ParentMeetingCompletenessRules.Classify(m, now))</span>
+        @{
+            var completeness = ViewData["Completeness"] is ParentMeetingCompleteness cc ? cc : ParentMeetingCompletenessRules.Classify(m, now);
+        }
+        <span class="status-badge @ParentMeetingCompletenessRules.BadgeClass(completeness)">@ParentMeetingCompletenessRules.ToFa(completeness)</span>
     </div>
     <div class="row g-2 small">
         <div class="col-md-4"><strong>دانش‌آموز:</strong> @(m.Student is null ? "—" : m.Student.FirstName + " " + m.Student.LastName)</div>
@@ -42,7 +45,8 @@
         @if (m.Subject is not null) { <div class="col-md-4"><strong>درس:</strong> @m.Subject.Name</div> }
     </div>
     <div class="alert alert-light border small mt-2 mb-0">
-        <strong>گام بعدی:</strong> @ParentMeetingWorkflow.NextStepFa(m.Status)
+        @* OR-07.2.3 TASK 03: گام بعدی مبتنی بر دادهٔ واقعی (اقدامات پیگیری/ناقص بودن) *@
+        <strong>گام بعدی:</strong> @ParentMeetingWorkflow.NextStepFa(m, now, followUps)
     </div>
 </div>
 

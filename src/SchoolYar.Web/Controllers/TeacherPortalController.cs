@@ -787,6 +787,13 @@ public class TeacherPortalController(
             var acceptedSlot = FirstSlot(teacherSlotsFa) ?? FirstSlot(meeting.TeacherProposedSlotsFaCsv) ?? FirstSlot(meeting.ProposedSlotsFaCsv);
             if (acceptedSlot is DateTime slotUtc)
             {
+                // OR-07.2.3 TASK 01: پذیرش زمان منقضی‌شده (گذشته) مجاز نیست — اعتبارسنجی سمت سرور
+                var slotPastErr = ParentMeetingTimingRules.ValidateAcceptableSlotFa(slotUtc, DateTime.UtcNow);
+                if (slotPastErr is not null)
+                {
+                    TempData["Error"] = slotPastErr;
+                    return RedirectToAction(nameof(Meetings));
+                }
                 // OR-07.1 TASK 02: کنترل تداخل با سایر جلسات معلم/دانش‌آموز و برنامهٔ تدریس معلم
                 var conflictError = await MeetingConflictAsync(meeting, slotUtc, slotUtc.AddHours(1));
                 if (conflictError is not null)
@@ -809,6 +816,13 @@ public class TeacherPortalController(
             if (string.IsNullOrWhiteSpace(teacherSlotsFa) || FirstSlot(teacherSlotsFa) is null)
             {
                 TempData["Error"] = "برای پیشنهاد زمان جایگزین، تاریخ و ساعت شمسی معتبر (مثل 1405/10/12 14:30) وارد کنید.";
+                return RedirectToAction(nameof(Meetings));
+            }
+            // OR-07.2.3 TASK 01: پیشنهاد زمان جایگزینِ گذشته مجاز نیست
+            var proposePastErr = ParentMeetingTimingRules.ValidateProposedSlotsFa(teacherSlotsFa, DateTime.UtcNow);
+            if (proposePastErr is not null)
+            {
+                TempData["Error"] = proposePastErr;
                 return RedirectToAction(nameof(Meetings));
             }
             meeting.TeacherProposedSlotsFaCsv = teacherSlotsFa.Trim();
@@ -1071,24 +1085,8 @@ public class TeacherPortalController(
     /// OR-07.1 TASK 02: اولین زمان پیشنهادی معتبر از CSV شمسی («1405/10/12 14:30» → UTC واقعی).
     /// از زیرساخت مشترک PersianDateHelper استفاده می‌کند — واردکردن تاریخ میلادی اشتباه نمی‌سازد.
     /// </summary>
-    private static DateTime? FirstSlot(string? csv)
-    {
-        if (string.IsNullOrWhiteSpace(csv)) return null;
-        foreach (var raw in csv.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
-        {
-            var line = raw.Trim();
-            var semi = line.IndexOf(';'); // نمایش چندگانه «از;تا» در یک خط
-            var part = semi >= 0 ? line[..semi].Trim() : line;
-            if (string.IsNullOrWhiteSpace(part)) continue;
-            // قالب ورودی: «yyyy/MM/dd HH:mm» یا «yyyy/MM/dd»
-            var tokens = part.Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
-            var datePart = tokens.Length > 0 ? tokens[0] : null;
-            var timePart = tokens.Length > 1 ? tokens[1] : null;
-            if (PersianDateHelper.TryJalaliDateTimeToUtc(datePart, timePart, out var utc))
-                return utc;
-        }
-        return null;
-    }
+    // OR-07.2.3 TASK 01: تک‌منبع مشترک — از PersianDateHelper.FirstSlotUtc (همان منطق یکسان در والد/معلم/مدیر)
+    private static DateTime? FirstSlot(string? csv) => PersianDateHelper.FirstSlotUtc(csv);
 
     /// <summary>
     /// OR-07.1 TASK 02: همگام‌سازی رویداد تقویم جلسهٔ تأییدشده برای والد و معلم.

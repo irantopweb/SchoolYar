@@ -1,5 +1,22 @@
 # CHANGELOG
 
+## [0.12.39] — ۱۴۰۵/۱۰/۰۴
+### OR-07.2.3 زیرفاز ۱ — اعتبارسنجی زمان جلسات + سیاست تفصیلی وضعیت + پیام‌های مبتنی بر داده (TASK 01/02/03)
+
+- **TASK 01 — زمان گذشته مجاز نیست (اعتبارسنجی سمت سرور):**
+  - زیرساخت مشترک جدید در `PersianDateHelper`: `ParseSlotsCsvToUtc` و `FirstSlotUtc` (تک‌منبع برای والد/معلم/مدیر — `FirstSlot` تکراری در هر سه کنترلر به آن واگذار شد).
+  - قواعد خالص جدید در `ParentMeetingTimingRules`: `IsSlotPast`، `ValidateProposedSlotsFa(csv, now)` (زمان‌های نامعتبر نادیده؛ اگر هیچ معتبر نبود پیام «نامعتبر»؛ اگر همه گذشته → «زمان پیشنهادی در گذشته است…») و `ValidateAcceptableSlotFa(slotUtc, now)`.
+  - اعمال در `ParentPortalController.RequestMeeting` (درخواست عادی)، `ParentPortalController.ParentProposeTime`، `ParentPortalController.ConfirmMeetingTime` (تأیید زمان منقضی‌شده)، `TeacherPortalController.MeetingRespond` (accept/propose/reschedule) و `MeetingsAdminController.Create` (حتی مدیر).
+- **TASK 01 — فرآیند مستقل «ثبت جلسهٔ برگزارشدهٔ گذشته»:** `GET/POST /MeetingsAdmin/RecordHeld` (ویو `MeetingsAdmin/RecordHeld.cshtml`، لینک در هدر `/MeetingsAdmin`): مخصوص کادر مجاز؛ الزام دلیل ثبت با تأخیر (`delayReasonFa`)، زمان واقعی شروع/پایان با `PersianDateHelper` و در گذشته، حضور کلی/فردی، صورت‌جلسه (موضوعات/مصوبات/توافقات/نتیجه/مشکلات/پیشنهادها/خلاصه قابل انتشار/یادداشت محرمانه)؛ ثبت `RequestedByUserId`+`RespondedByUserId`، `ResponseNote` حاوی دلیل؛ همگام‌سازی تقویم؛ Audit با هویت ثبت‌کننده — «راه میان‌بر» برای درخواست عادی گذشته نیست.
+- **TASK 02 — سیاست تفصیلی وضعیت زمان‌بندی/برگزاری (سیاست مشترک همه نقش‌ها):**
+  - `ParentMeetingCompleteness` گسترش یافت: `AwaitingConfirmation` (در انتظار تأیید طرفین = TimeProposed/Rescheduled)، `PastNoOutcome` (موعد گذشته؛ وضعیت برگزاری مشخص نشده)، `NotHeld` (برگزار نشده/عدم حضور)، `OpenActions` (صورت‌جلسه تکمیل‌شده با مصوبات باز)، `ActionsCompleted` (همه اقدامات تأیید نهایی).
+  - «کامل» سخت‌گیرانه: `HasActualTiming` (زمان واقعی شروع/پایان) و `HasIndividualAttendance` (حضور فردی) نیز لازم‌اند → `IsMinutesIncomplete` برای نمونهٔ OR071-T7 (صورت‌جلسه پر ولی بدون زمان واقعی/حضور فردی) حالا «برگزارشده — صورت‌جلسه ناقص» می‌دهد.
+  - `Classify(m, now, actions)` اختیاری: تفکیک «دارای مصوبات باز» / «مصوبات تکمیل‌شده» با داده `MeetingFollowUpAction`؛ اعمال در `MeetingsAdmin/Index` (به همتای `actionsByMeeting`)، `MeetingsAdmin/Details` و `ParentPortal/MeetingDetails` (`ViewData["Completeness"]`)، `TeacherPortal/Meetings`.
+  - `IsNoShow(m, now)` برای «برگزار نشده / عدم حضور» (زمان گذشته + عدم حضور).
+- **TASK 03 — پیام‌ها و گام بعدی مبتنی بر دادهٔ واقعی:** اورلود جدید `ParentMeetingWorkflow.NextStepFa(m, now, actions)` (به‌جای پیام ثابت «جلسه برگزار شد — نتیجه و پیگیری‌ها ثبت شد»): ناقص بودن صورت‌جلسه با ذکر موارد ناقص (صورت‌جلسه/زمان واقعی/حضور فردی/حضور کلی)، نبود اقدام پیگیری، اقدامات در انتظار تأیید مدیر، اقدامات باز، تکمیل همه اقدامات، موعد گذشته بدون برگزاری، عدم حضور، در انتظار تأیید طرفین. اعمال در `MeetingsAdmin/Details`، `ParentPortal/MeetingDetails` و `ParentPortal/Child` (MyMeetings).
+- **تست‌ها:** `ParentMeetingCompletenessRulesTests` به‌روزرسانی و گسترش یافت (Classify با actions، اعتبارسنجی زمان گذشته، عدم حضور، Awaiting/PastNoOutcome)؛ اجرای متمرکز: **۶۴/۶۴ سبز** (Completeness + Timing + FollowUp + DateAndTime). Build تک‌کارگری ۰ خطا.
+- **صادقانه — انجام‌نشده در این زیرفاز:** TASK 04 (PDF/چاپ صورت‌جلسه)، TASK 05 (تبدیل مصوبات تاریخی + دلیل بازگرداندن در تاریخچه + دسترسی مدیر به اصلاح)، TASK 06 (یکپارچگی تاریخ‌های تاریخی)، TASK 07 (لینک شکسته اعلان HomeworkDetails 404)، TASK 08 (سناریوی پذیرش) — در نشست/زیرفازهای بعد. تمرین روی Test برای این زیرفاز اجرا نشد.
+
 ## [0.12.38] — ۱۴۰۵/۱۰/۰۴
 ### OR-07.2.2 زیرفاز ۲ — محرمانگی تقویم جلسات + حذف لینک شکستهٔ رویدادهای یتیم (TASK 05)
 

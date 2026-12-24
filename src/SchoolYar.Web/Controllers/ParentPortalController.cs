@@ -257,11 +257,26 @@ public class ParentPortalController(
         ViewData["Subjects"] = subjectOptions;
 
         // OR-07.2.2 TASK 01: مصوبات (اقدامات پیگیری) مرتبط با جلسات این فرزند — برای نمایش در جزئیات پروندهٔ فرزند
-        ViewData["StudentFollowUps"] = await db.MeetingFollowUpActions.IgnoreQueryFilters().AsNoTracking()
+        var studentFollowUpsForChild = await db.MeetingFollowUpActions.IgnoreQueryFilters().AsNoTracking()
             .Include(a => a.Meeting)
             .Where(a => a.Meeting!.StudentId == id && a.Meeting.SchoolId == student.SchoolId && !a.IsDeleted)
             .OrderByDescending(a => a.CreatedAt)
             .ToListAsync();
+        ViewData["StudentFollowUps"] = studentFollowUpsForChild;
+
+        // OR-07.2.3 TASK 03: «گام بعدی» والد را بر اساس دادهٔ واقعی (اقدامات پیگیری و ناقص بودن صورت‌جلسه) بازنویسی کن
+        if (ViewData["MyMeetings"] is List<ParentMeetingSummaryRow> mmRows)
+        {
+            var mmEntities = await db.ParentMeetingRequests.IgnoreQueryFilters().AsNoTracking()
+                .Where(x => x.StudentId == id && x.GuardianId == guardian.Id && !x.IsDeleted)
+                .OrderByDescending(x => x.RequestedAtUtc).Take(8).ToListAsync();
+            var byId = mmEntities.ToDictionary(x => x.Id);
+            foreach (var row in mmRows)
+            {
+                if (byId.TryGetValue(row.Id, out var ent))
+                    row.NextStepFa = ParentMeetingWorkflow.NextStepFa(ent, DateTime.UtcNow, studentFollowUpsForChild);
+            }
+        }
 
         // ---------- Phase 6 §7: رویدادهای انضباطی/تشویقی — فقط مواردی که مدرسه صریحاً قابل مشاهدهٔ والدین علامت زده ----------
         var discRecords = await db.StudentDisciplineRecords.IgnoreQueryFilters().AsNoTracking()
@@ -308,6 +323,14 @@ public class ParentPortalController(
         if (!allowed) return NotFound();
         var student = await db.Students.FirstOrDefaultAsync(s => s.Id == studentId);
         if (student is null) return NotFound();
+
+        // OR-07.2.3 TASK 01: درخواست عادی جلسه برای زمان گذشته مجاز نیست (اعتبارسنجی سمت سرور با زیرساخت مشترک شمسی/UTC).
+        var slotPastErr = ParentMeetingTimingRules.ValidateProposedSlotsFa(slotsFa, DateTime.UtcNow);
+        if (slotPastErr is not null)
+        {
+            TempData["Error"] = slotPastErr;
+            return RedirectToAction(nameof(Child), new { id = studentId });
+        }
 
         var entity = new ParentMeetingRequest
         {
@@ -357,6 +380,13 @@ public class ParentPortalController(
             TempData["Error"] = "زمان پیشنهادی معتبری برای تأیید یافت نشد؛ لطفاً از معلم بخواهید زمان پیشنهادی ثبت کند.";
             return RedirectToAction(nameof(Child), new { id = studentId });
         }
+        // OR-07.2.3 TASK 01: تأیید زمان منقضی‌شده (گذشته) مجاز نیست.
+        var expiredErr = ParentMeetingTimingRules.ValidateAcceptableSlotFa(slot.Value, DateTime.UtcNow);
+        if (expiredErr is not null)
+        {
+            TempData["Error"] = expiredErr;
+            return RedirectToAction(nameof(Child), new { id = studentId });
+        }
         var before = meeting.Status;
         meeting.Status = ParentMeetingStatus.Accepted;
         meeting.ScheduledStartUtc = slot;
@@ -396,6 +426,13 @@ public class ParentPortalController(
             TempData["Error"] = "زمان پیشنهادی نامعتبر است؛ لطفاً تاریخ شمسی معتبر مانند 1405/10/12 14:30 وارد کنید.";
             return RedirectToAction(nameof(Child), new { id = studentId });
         }
+        // OR-07.2.3 TASK 01: پیشنهاد زمان جایگزینِ گذشته نیز مجاز نیست.
+        var pastErr = ParentMeetingTimingRules.ValidateProposedSlotsFa(slotsFa, DateTime.UtcNow);
+        if (pastErr is not null)
+        {
+            TempData["Error"] = pastErr;
+            return RedirectToAction(nameof(Child), new { id = studentId });
+        }
         var before = meeting.Status;
         meeting.ProposedSlotsFaCsv = slotsFa.Trim();
         meeting.Status = ParentMeetingStatus.TimeProposed;
@@ -408,22 +445,8 @@ public class ParentPortalController(
     }
 
     /// <summary>OR-07.1 TASK 03: اولین زمان پیشنهادی معتبر شمسی → UTC (زیرساخت مشترک تاریخ).</summary>
-    private static DateTime? FirstSlot(string? csv)
-    {
-        if (string.IsNullOrWhiteSpace(csv)) return null;
-        foreach (var raw in csv.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
-        {
-            var line = raw.Trim();
-            var semi = line.IndexOf(';');
-            var part = semi >= 0 ? line[..semi].Trim() : line;
-            if (string.IsNullOrWhiteSpace(part)) continue;
-            var tokens = part.Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
-            var datePart = tokens.Length > 0 ? tokens[0] : null;
-            var timePart = tokens.Length > 1 ? tokens[1] : null;
-            if (PersianDateHelper.TryJalaliDateTimeToUtc(datePart, timePart, out var utc)) return utc;
-        }
-        return null;
-    }
+    // OR-07.2.3 TASK 01: تک‌منبع مشترک — از PersianDateHelper.FirstSlotUtc (همان منطق یکسان در معلم/والد/مدیر)
+    private static DateTime? FirstSlot(string? csv) => PersianDateHelper.FirstSlotUtc(csv);
 
     /// <summary>لغو درخواست توسط والد (در وضعیت‌های قابل لغو) + دلیل اختیاری (OR-07.1).</summary>
     [HttpPost]
@@ -484,6 +507,8 @@ public class ParentPortalController(
 
         ViewData["Meeting"] = m;
         ViewData["FollowUps"] = followUps;
+        // OR-07.2.3 TASK 02: وضعیت کامل‌بودن یکپارچه با در نظر گرفتن اقدامات پیگیری
+        ViewData["Completeness"] = ParentMeetingCompletenessRules.Classify(m, DateTime.UtcNow, followUps);
         ViewData["Title"] = "جزئیات جلسه";
         return View();
     }

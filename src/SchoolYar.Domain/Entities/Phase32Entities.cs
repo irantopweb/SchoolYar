@@ -228,6 +228,60 @@ public static class ParentMeetingWorkflow
         ParentMeetingStatus.Cancelled => "جلسه لغو شد (پایان).",
         _ => "",
     };
+
+    /// <summary>
+    /// OR-07.2.3 TASK 03: «گام بعدی» مبتنی بر دادهٔ واقعی جلسه و اقدامات پیگیری آن (به‌جای پیام ثابت وضعیت‌محور).
+    /// نمونه‌های مهم: صورت‌جلسهٔ ناقص، اطلاعات حضور ناقص، جلسهٔ موعدگذشته بدون برگزاری، بدون اقدام پیگیری،
+    /// اقدامات باز، در انتظار تأیید مصوبات، تکمیل تمام اقدامات.
+    /// </summary>
+    public static string NextStepFa(ParentMeetingRequest m, DateTime nowUtc,
+        IEnumerable<MeetingFollowUpAction>? actions = null)
+    {
+        if (m.Status == ParentMeetingStatus.Cancelled) return "جلسه لغو شد (پایان).";
+        if (m.Status == ParentMeetingStatus.Rejected) return "درخواست رد شد (پایان).";
+
+        if (m.Status == ParentMeetingStatus.Completed)
+        {
+            var list = actions?.Where(a => a.MeetingId == m.Id && !a.IsDeleted).ToList();
+            var incomplete = ParentMeetingCompletenessRules.IsMinutesIncomplete(m);
+            var missing = new List<string>();
+            if (!ParentMeetingCompletenessRules.HasMinutesContent(m)) missing.Add("صورت‌جلسه");
+            if (!ParentMeetingCompletenessRules.HasActualTiming(m)) missing.Add("زمان واقعی برگزاری");
+            if (!ParentMeetingCompletenessRules.HasIndividualAttendance(m)) missing.Add("حضور فردی شرکت‌کنندگان");
+            if (!ParentMeetingCompletenessRules.HasAttendance(m)) missing.Add("حضور کلی جلسه");
+            if (incomplete)
+                return "جلسه برگزار شده اما اطلاعات ناقص است (" + string.Join("، ", missing) +
+                       ") — تکمیل صورت‌جلسه و حضور لازم است.";
+            if (list is null || list.Count == 0)
+                return "صورت‌جلسه ثبت شده است — هنوز اقدام پیگیری‌ای برای این جلسه تعریف نشده است.";
+            var pending = list.Count(a => a.Status == FollowUpActionStatus.SubmittedForApproval);
+            var open = list.Count(a => !FollowUpWorkflow.IsFinal(a.Status));
+            if (pending > 0)
+                return $"مصوبات ثبت شده — {pending} اقدام در انتظار تأیید مدیر است.";
+            if (open > 0)
+                return $"صورت‌جلسه کامل است — {open} اقدام پیگیری باز است (در انتظار انجام/تأیید).";
+            return "همهٔ اقدامات پیگیری تأیید نهایی شده‌اند — جلسه و مصوبات تکمیل‌شده است.";
+        }
+
+        if (m.Status == ParentMeetingStatus.Accepted)
+        {
+            if (!ParentMeetingTimingRules.HasElapsed(m, nowUtc))
+                return "زمان تأییدشده — جلسه در تقویم طرفین ثبت شده و هنوز برگزار نشده است.";
+            if (ParentMeetingCompletenessRules.IsNoShow(m, nowUtc))
+                return "زمان جلسه گذشته و عدم حضور ثبت شده است — جلسه برگزار نشد.";
+            return "موعد جلسه گذشته اما وضعیت برگزاری مشخص نشده — ثبت برگزاری (صورت‌جلسه و حضور) یا ثبت عدم حضور لازم است.";
+        }
+
+        if (m.Status is ParentMeetingStatus.TimeProposed or ParentMeetingStatus.Rescheduled)
+            return "در انتظار تأیید زمان توسط طرف مقابل (والد/معلم).";
+
+        if (m.Status == ParentMeetingStatus.UnderReview)
+            return "مدرسه در حال بررسی درخواست است.";
+        if (m.Status == ParentMeetingStatus.Requested)
+            return "در انتظار بررسی معلم/مدرسه — می‌توانید زمان پیشنهاد دهید، بپذیرید یا رد کنید.";
+
+        return "";
+    }
 }
 
 /// <summary>
@@ -268,6 +322,40 @@ public static class ParentMeetingTimingRules
             return $"جلسه برای {SchoolYar.Domain.Services.PersianDateHelper.ToJalaliDateTimeString(s)} زمان‌بندی شده و هنوز برگزار نشده است؛ خاتمهٔ جلسهٔ آینده مجاز نیست.";
         return "";
     }
+
+    // ===================== OR-07.2.3 TASK 01: اعتبارسنجی زمان جلسات (گذشته مجاز نیست) =====================
+
+    /// <summary>آیا این زمان (UTC) در گذشته است؟ (زمان‌های دقیقاً برابر «حال» مجاز تلقی می‌شوند)</summary>
+    public static bool IsSlotPast(DateTime slotUtc, DateTime nowUtc) => slotUtc < nowUtc;
+
+    /// <summary>
+    /// اعتبارسنجی «زمان‌های پیشنهادی» برای درخواست عادی جلسه یا پیشنهاد زمان جایگزین:
+    /// - اگر CSV خالی باشد → NULL (اختیاری).
+    /// - خط‌های نامعتبر نادیده گرفته می‌شوند (تشخیص غلط ممنوع)؛ اگر هیچ زمان معتبری نباشد → خطای «نامعتبر».
+    /// - اگر «همهٔ» زمان‌های معتبر در گذشته باشند → خطای «زمان گذشته مجاز نیست».
+    /// خروجی: پیام خطا (null = مجاز).
+    /// </summary>
+    public static string? ValidateProposedSlotsFa(string? slotsFaCsv, DateTime nowUtc)
+    {
+        if (string.IsNullOrWhiteSpace(slotsFaCsv)) return null; // اختیاری در فرم
+        var slots = SchoolYar.Domain.Services.PersianDateHelper.ParseSlotsCsvToUtc(slotsFaCsv);
+        if (slots.Count == 0)
+            return "زمان‌های پیشنهادی معتبر نیستند؛ لطفاً تاریخ شمسی معتبر مانند 1405/10/12 14:30 وارد کنید.";
+        if (slots.All(s => IsSlotPast(s, nowUtc)))
+            return "زمان پیشنهادی در گذشته است؛ برای درخواست عادی جلسه، زمان باید در آینده باشد.";
+        return null;
+    }
+
+    /// <summary>
+    /// اعتبارسنجی «زمان انتخاب‌شده برای پذیرش/تأیید جلسه» (مثلاً معلم زمان می‌پذیرد یا والد تأیید می‌کند):
+    /// زمان باید در آینده باشد. خروجی: پیام خطا (null = مجاز).
+    /// </summary>
+    public static string? ValidateAcceptableSlotFa(DateTime slotUtc, DateTime nowUtc)
+    {
+        if (IsSlotPast(slotUtc, nowUtc))
+            return $"زمان انتخاب‌شده ({SchoolYar.Domain.Services.PersianDateHelper.ToJalaliDateTimeString(slotUtc)}) در گذشته است و نمی‌توان جلسهٔ جدید را برای آن زمان پذیرفت/تأیید کرد.";
+        return null;
+    }
 }
 
 /// <summary>
@@ -276,16 +364,26 @@ public static class ParentMeetingTimingRules
 /// </summary>
 public enum ParentMeetingCompleteness
 {
-    /// <summary>جلسه هنوز زمان‌بندی/پذیرش شده و برگزار نشده (Accepted و موعد نرسیده یا بی‌زمان)</summary>
+    /// <summary>جلسه زمان‌بندی شده و موعدش نرسیده (Accepted و آینده)</summary>
     Scheduled = 0,
-    /// <summary>جلسه برگزارشده اما صورت‌جلسه/حضور معتبر ندارد (رکورد ناقص)</summary>
+    /// <summary>برگزارشده اما صورت‌جلسه/حضور/زمان واقعی معتبر ندارد (رکورد ناقص)</summary>
     HeldIncomplete = 1,
-    /// <summary>جلسه برگزارشده و صورت‌جلسه (نتیجه/موضوع و حضور) کامل است</summary>
+    /// <summary>جلسه برگزارشده و صورت‌جلسه کامل است (نتیجه/موضوعات، حضور، زمان واقعی)</summary>
     HeldComplete = 2,
     /// <summary>لغوشده یا ردشده</summary>
     Cancelled = 3,
-    /// <summary>در حال گردش (درخواست/بررسی/پیشنهاد زمان/در انتظار تأیید)</summary>
+    /// <summary>در حال گردش (درخواست/بررسی/پیشنهاد زمان)</summary>
     InProgress = 4,
+    /// <summary>OR-07.2.3: «در انتظار تأیید طرفین» — زمان پیشنهاد شده و منتظر تأیید والد/معلم</summary>
+    AwaitingConfirmation = 5,
+    /// <summary>OR-07.2.3: «موعد گذشته؛ وضعیت برگزاری مشخص نشده» — زمان جلسه گذشته اما برگزاری ثبت نشده</summary>
+    PastNoOutcome = 6,
+    /// <summary>OR-07.2.3: «برگزار نشده / عدم حضور»</summary>
+    NotHeld = 7,
+    /// <summary>OR-07.2.3: «صورت‌جلسه تکمیل‌شده — دارای مصوبات باز»</summary>
+    OpenActions = 8,
+    /// <summary>OR-07.2.3: «مصوبات تکمیل‌شده (همهٔ اقدامات تأیید نهایی)»</summary>
+    ActionsCompleted = 9,
 }
 
 public static class ParentMeetingCompletenessRules
@@ -297,44 +395,93 @@ public static class ParentMeetingCompletenessRules
     public static bool HasAttendance(ParentMeetingRequest m) =>
         m.Attendance != ParentMeetingAttendance.NotRecorded;
 
-    /// <summary>صورت‌جلسه ناقص است؟ (خاتمه‌یافته اما بدون محتوای صورت‌جلسه یا بدون حضور)</summary>
+    /// <summary>OR-07.2.3: زمان واقعی شروع/پایان ثبت شده است؟</summary>
+    public static bool HasActualTiming(ParentMeetingRequest m) => m.ActualStartUtc is not null && m.ActualEndUtc is not null;
+
+    /// <summary>OR-07.2.3: حضور فردی حداقل یکی از شرکت‌کنندگان ثبت شده است؟</summary>
+    public static bool HasIndividualAttendance(ParentMeetingRequest m) =>
+        m.TeacherAttendance != ParentMeetingAttendance.NotRecorded
+        || m.ParentAttendance != ParentMeetingAttendance.NotRecorded
+        || m.StudentAttendance != ParentMeetingAttendance.NotRecorded;
+
+    /// <summary>صورت‌جلسه ناقص است؟ (خاتمه‌یافته اما بدون محتوای صورت‌جلسه/حضور/زمان واقعی/حضور فردی)</summary>
     public static bool IsMinutesIncomplete(ParentMeetingRequest m) =>
-        m.Status == ParentMeetingStatus.Completed && (!HasMinutesContent(m) || !HasAttendance(m));
+        m.Status == ParentMeetingStatus.Completed
+        && (!HasMinutesContent(m) || !HasAttendance(m) || !HasActualTiming(m) || !HasIndividualAttendance(m));
 
-    /// <summary>صورت‌جلسه کامل است؟ (خاتمه‌یافته و دارای نتیجه/موضوعات و حضور)</summary>
+    /// <summary>صورت‌جلسه کامل است؟ (خاتمه‌یافته و دارای محتوا، حضور کلی، زمان واقعی و حضور فردی)</summary>
     public static bool HasCompleteMinutes(ParentMeetingRequest m) =>
-        m.Status == ParentMeetingStatus.Completed && HasMinutesContent(m) && HasAttendance(m);
+        m.Status == ParentMeetingStatus.Completed && HasMinutesContent(m) && HasAttendance(m)
+        && HasActualTiming(m) && HasIndividualAttendance(m);
 
-    /// <summary>وضعیت کامل‌بودن یکپارچه (برای نمایش صحیح در همهٔ صفحات).</summary>
-    public static ParentMeetingCompleteness Classify(ParentMeetingRequest m, DateTime nowUtc)
+    /// <summary>
+    /// وضعیت کامل‌بودن یکپارچه (برای نمایش صحیح در همهٔ صفحات).
+    /// ورودی اختیاری `actions`: اقدامات پیگیری همان جلسه — برای تفکیک «مصوبات باز» / «مصوبات تکمیل‌شده».
+    /// </summary>
+    public static ParentMeetingCompleteness Classify(ParentMeetingRequest m, DateTime nowUtc,
+        IEnumerable<MeetingFollowUpAction>? actions = null)
     {
         if (m.Status == ParentMeetingStatus.Cancelled || m.Status == ParentMeetingStatus.Rejected)
             return ParentMeetingCompleteness.Cancelled;
+
         if (m.Status == ParentMeetingStatus.Completed)
-            return IsMinutesIncomplete(m) ? ParentMeetingCompleteness.HeldIncomplete : ParentMeetingCompleteness.HeldComplete;
+        {
+            if (IsMinutesIncomplete(m)) return ParentMeetingCompleteness.HeldIncomplete;
+            var list = actions?.Where(a => a.MeetingId == m.Id && !a.IsDeleted).ToList();
+            if (list is { Count: > 0 })
+                return list.All(a => FollowUpWorkflow.IsFinal(a.Status))
+                    ? ParentMeetingCompleteness.ActionsCompleted : ParentMeetingCompleteness.OpenActions;
+            return ParentMeetingCompleteness.HeldComplete;
+        }
+
+        if (m.Status is ParentMeetingStatus.TimeProposed or ParentMeetingStatus.Rescheduled)
+            return ParentMeetingCompleteness.AwaitingConfirmation;
+
         if (m.Status == ParentMeetingStatus.Accepted)
-            return ParentMeetingTimingRules.HasElapsed(m, nowUtc)
-                ? ParentMeetingCompleteness.HeldIncomplete // زمان گذشته اما هنوز خاتمه/صورت‌جلسه ثبت نشده
-                : ParentMeetingCompleteness.Scheduled;
+        {
+            if (!ParentMeetingTimingRules.HasElapsed(m, nowUtc))
+                return ParentMeetingCompleteness.Scheduled;
+            return IsNoShow(m, nowUtc)
+                ? ParentMeetingCompleteness.NotHeld
+                : ParentMeetingCompleteness.PastNoOutcome;
+        }
+
         return ParentMeetingCompleteness.InProgress;
     }
+
+    /// <summary>
+    /// OR-07.2.3 TASK 02: آیا جلسه «برگزار نشده / عدم حضور» است؟ (زمان گذشته + عدم حضور ثبت شده)
+    /// </summary>
+    public static bool IsNoShow(ParentMeetingRequest m, DateTime nowUtc) =>
+        m.Status == ParentMeetingStatus.Accepted && ParentMeetingTimingRules.HasElapsed(m, nowUtc)
+        && (m.Attendance == ParentMeetingAttendance.Absent
+            || (m.Attendance == ParentMeetingAttendance.NotRecorded
+                && m.ParentAttendance == ParentMeetingAttendance.Absent
+                && m.TeacherAttendance == ParentMeetingAttendance.Absent));
 
     /// <summary>برچسب فارسی یکپارچه برای نمایش (همهٔ صفحات مدیر/معلم/والد از همین استفاده کنند).</summary>
     public static string ToFa(ParentMeetingCompleteness c) => c switch
     {
-        ParentMeetingCompleteness.Scheduled => "جلسه برنامه‌ریزی‌شده (برگزار نشده)",
+        ParentMeetingCompleteness.Scheduled => "زمان‌بندی شده (برگزار نشده)",
         ParentMeetingCompleteness.HeldIncomplete => "برگزارشده — صورت‌جلسه ناقص",
         ParentMeetingCompleteness.HeldComplete => "صورت‌جلسه تکمیل‌شده",
         ParentMeetingCompleteness.Cancelled => "لغوشده / ردشده",
+        ParentMeetingCompleteness.AwaitingConfirmation => "در انتظار تأیید طرفین",
+        ParentMeetingCompleteness.PastNoOutcome => "موعد گذشته؛ وضعیت برگزاری مشخص نشده",
+        ParentMeetingCompleteness.NotHeld => "برگزار نشده / عدم حضور",
+        ParentMeetingCompleteness.OpenActions => "صورت‌جلسه تکمیل‌شده — دارای مصوبات باز",
+        ParentMeetingCompleteness.ActionsCompleted => "مصوبات تکمیل‌شده",
         _ => "در حال گردش",
     };
 
     public static string BadgeClass(ParentMeetingCompleteness c) => c switch
     {
-        ParentMeetingCompleteness.HeldComplete => "status-active",
-        ParentMeetingCompleteness.HeldIncomplete => "status-danger",
-        ParentMeetingCompleteness.Cancelled => "status-muted",
+        ParentMeetingCompleteness.HeldComplete or ParentMeetingCompleteness.ActionsCompleted => "status-active",
+        ParentMeetingCompleteness.HeldIncomplete or ParentMeetingCompleteness.PastNoOutcome => "status-danger",
+        ParentMeetingCompleteness.Cancelled or ParentMeetingCompleteness.NotHeld => "status-muted",
         ParentMeetingCompleteness.Scheduled => "status-info",
+        ParentMeetingCompleteness.AwaitingConfirmation => "status-warning",
+        ParentMeetingCompleteness.OpenActions => "status-warning",
         _ => "status-pending",
     };
 }
