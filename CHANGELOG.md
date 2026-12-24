@@ -1,5 +1,22 @@
 ﻿# CHANGELOG
 
+## [0.12.31] — ۱۴۰۵/۱۰/۰۴
+### OR-07.1 (زیرفاز ۱) — رفع ایرادات تقویم/زمان‌بندی جلسات + چند ایراد تکلیف و DbSeeder
+
+- **TASK 02 — `FirstSlot` با زیرساخت مشترک تاریخ:** `TeacherPortalController.FirstSlot` از `DateTime.TryParse` (میلادی) به `PersianDateHelper.TryJalaliDateTimeToUtc` منتقل شد؛ «زمان‌های پیشنهادی» شمسی درست تفسیر می‌شوند.
+- **TASK 02 — کلید همگام‌سازی تقویم جلسه = `Meeting.Id`:** متد مشترک جدید `ICalendarSyncService.SyncParentMeetingAsync` با Dedupe `(Source=ParentMeeting, SourceId=meeting.Id)` اضافه شد. سایر نکات: دو جلسهٔ متفاوت برای یک دانش‌آموز → دو رویداد مستقل؛ تغییر ساعت → به‌روزرسانی همان رویداد بدون تکرار؛ لغو/رد → Cancelled.
+- **TASK 02 — کنترل تداخل جلسه:** `MeetingConflictAsync` در `TeacherPortalController` پیش از پذیرش: تداخل با جلسات دیگر همان معلم، جلسات دیگر همان دانش‌آموز، و هم‌پوشانی با زنگ‌های تدریس معلم (از `IBellScheduleService`) را بر اساس `LocalToUtc` بررسی می‌کند (پیام فارسی صریح).
+- **TASK 02/05 — Audit عملیات جلسه:** `MeetingRespond` (وضعیت قبلی→جدید در `AuditLogs`) و `ParentPortalController.CancelMeeting` (لغو توسط والد + همگام‌سازی تقویم) به Audit و `SyncParentMeetingAsync` متصل شدند. محدودیت دسترسی معلم به جلسات خودش (نقش Teacher → `Forbid` برای جلسات معلم دیگر).
+- **TASK 01 — تکرار رویداد تکلیف در تقویم والد:** `ParentPortalController.Child` اکنون از سیاست مشترک `CalendarRules.IsVisibleTo + CategoryVisibleForRole` استفاده می‌کند؛ `HomeworkDeadline` برای والد حذف می‌شود (چون تکالیف در بخش «Homework» جدا نمایش داده می‌شوند) — منبع مشترک جدید `CalendarRules.CategoryVisibleForRole` در Domain (استفاده در `SchoolCalendarController` و `ParentPortalController` با یک سیاست).
+- **TASK 01 — مرتب‌سازی اولویت‌دار تکالیف دانش‌آموز:** قواعد خالص `HomeworkRules.NeedsStudentAction` / `IsSubmittedOrDone` / `StudentOrderingKey` / `SortForStudent` (باز-فوری → باز آینده → انجام‌شده؛ در هر گروه، مهلت نزدیک‌تر اول). اعمال در `StudentPortal/Dashboard` (بخش‌های جدا: «در انتظار اقدام شما» و «تحویل‌شده/تکمیل‌شده») و `StudentPortal/Subject` (مرتب‌سازی).
+- **TASK 01 — سیاست یکپارچهٔ پیش‌نویس/تحویل:** `HomeworkRules.CanSaveDraft` در Domain؛ `SubmitHomework` دیگر پیش‌نویس را «همیشه مجاز» نمی‌داند؛ `HomeworkDetails` هم `CanSubmit` و هم `CanSaveDraft` را رندر می‌کند (دکمهٔ «تحویل نهایی» با CanSubmit؛ دکمهٔ «ذخیره پیش‌نویس» با CanSaveDraft + هشدار فارسی برای وضعیت مهلت‌گذشتهٔ بدون مجاز تأخیر).
+- **TASK 01 — ابزار شناسایی/اصلاح مهلت‌های نامعتبر:** قواعد `HomeworkRules.IsSuspiciousDueDate`/`SuspiciousDueDateReason` (سال شمسی در میلادی یا سال‌های ناممکن)؛ صفحهٔ `/Homework/DueDateRepair` (فقط `Permissions.SchoolManage`) با پیش‌نمایش و دلیل، و `RepairDueDate` (ورود تاریخ شمسی معتبر یا حذف مهلت؛ بدون حدس‌زدن خودکار؛ Audit با قبل→بعد؛ همگام‌سازی تقویم). لینک برای مدیر در `/Homework` (تست: ۵ تکلیف مشکوک در `SchoolYar_Test` پیدا شد).
+- **TASK 01 — جدول تفویض تصحیح:** ستون‌های «صادرکننده» (`DelegatedByUserId` → نام از AspNetUsers) و «تاریخ ابطال» (`UpdatedAtUtc` وقتی `IsActive=false`)، به‌همراه «تاریخ انقضا» و «وضعیت مؤثر».
+- **TASK 01 — دکمهٔ انتشار نتایج در میز تصحیح معلم:** از بخش «دانش‌آموز انتخاب‌شده» به هدر صفحه (مستقل از انتخاب دانش‌آموز) منتقل شد؛ شمارش «آمادهٔ انتشار» (`Status=Graded && Score != null`) در دکمه و نمایش داده می‌شود (`ViewData["ReadyToPublishCount"]`).
+- **TASK 01 — ریشهٔ DbSeeder (اتصال حساب‌های نمایشی):** به‌جای `OrderBy(FileNumber).Take(12)` با شمارش اندیس (که دانش‌آموز جدید با نام غیراستاندارد می‌توانست `student01` را بدزدد)، شمارهٔ پایدار از `FileNumber` استاندارد `S####` استخراج می‌شود (`S1001 → student01`); دانش‌آموزان با FileNumber غیراستاندارد هرگز حساب نمایشی نمی‌گیرند (`TryStudentNumberFromFileNumber`).
+- **تست‌ها:** `HomeworkStudentOrderingTests` — ۱۰ تست جدید (مرتب‌سازی، CanSaveDraft، IsSuspiciousDueDate، SuspiciousDueDateReason)؛ سوئیت کامل فیلترشده **۳۵۲/۳۵۲ سبز**؛ Build تک‌کارگری ۰ خطا.
+- **صادقانه — تست‌نشده در این زیرفاز:** سناریوی واقعی جلسات (تداخل/همگام‌سازی تقویم/لغو) در محیط Test اجرا نشد (به زیرفاز بعدی/آزمون پذیرش TASK 07 موکول شد)؛ ابزار DueDateRepair اصلاح واقعی روی دادهٔ Test را انجام نداد (پیش‌نمایش ۵ مورد دیده شد). رفع ابزار جریانی در این زیرفاز تغییر نکرد.
+
 ## [0.12.30] — ۱۴۰۵/۱۰/۰۳
 ### OR-06.3 TASK 02 — تکمیل تفویض تصحیح (HomeworkGradingDelegation)
 

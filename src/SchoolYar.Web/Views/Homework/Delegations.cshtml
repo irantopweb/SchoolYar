@@ -77,8 +77,11 @@
                         <tr>
                             <th>معلم</th>
                             <th>دلیل</th>
+                            <th>صادرکننده</th>
                             <th>تاریخ ثبت</th>
-                            <th>وضعیت</th>
+                            <th>تاریخ انقضا</th>
+                            <th>وضعیت مؤثر</th>
+                            <th>تاریخ ابطال</th>
                             <th></th>
                         </tr>
                     </thead>
@@ -88,7 +91,9 @@
                             <tr>
                                 <td>@d.TeacherName</td>
                                 <td class="small">@d.ReasonFa</td>
+                                <td class="small">@d.IssuedByNameFa</td>
                                 <td class="small">@SchoolYar.Domain.Services.PersianDateHelper.ToJalaliDateTimeString(d.CreatedAtUtc)</td>
+                                <td class="small">@(d.ExpiresAtUtc is DateTime ex ? SchoolYar.Domain.Services.PersianDateHelper.ToJalaliDateTimeString(ex) : "بدون انقضا")</td>
                                 <td>
                                     @if (d.IsEffective)
                                     {
@@ -103,6 +108,7 @@
                                         <span class="status-badge status-muted">ابطال‌شده</span>
                                     }
                                 </td>
+                                <td class="small">@(d.RevokedAtUtc is DateTime rev ? SchoolYar.Domain.Services.PersianDateHelper.ToJalaliDateTimeString(rev) : "—")</td>
                                 <td>
                                     @if (d.IsActive)
                                     {

@@ -525,6 +525,11 @@ public class HomeworkController(
         public bool IsActive { get; set; }
         public bool IsEffective { get; set; }
         public DateTime CreatedAtUtc { get; set; }
+        // OR-07.1 TASK 01: نمایش صادرکننده و تاریخ ابطال در جدول تفویض
+        /// <summary>صادرکنندهٔ تفویض (نام کاربری化管理ی).</summary>
+        public string IssuedByNameFa { get; set; } = "—";
+        /// <summary>تاریخ ابطال (UTC) — وقتی تفویض غیرفعال شده باشد.</summary>
+        public DateTime? RevokedAtUtc { get; set; }
     }
 
     /// <summary>
@@ -542,19 +547,30 @@ public class HomeworkController(
         if (!await CanManageHomeworkAsync(hw)) return Forbid();
 
         var now = DateTime.UtcNow;
-        var delegs = await db.HomeworkGradingDelegations.IgnoreQueryFilters().AsNoTracking()
+        var raw = await db.HomeworkGradingDelegations.IgnoreQueryFilters().AsNoTracking()
+            .Include(x => x.DelegateStaff)
             .Where(x => x.HomeworkId == id && x.SchoolId == SchoolId && !x.IsDeleted)
             .OrderByDescending(x => x.IsActive).ThenByDescending(x => x.CreatedAt)
-            .Select(x => new DelegationRow
-            {
-                Id = x.Id,
-                TeacherName = x.DelegateStaff == null ? "—" : x.DelegateStaff.FirstName + " " + x.DelegateStaff.LastName,
-                ReasonFa = x.ReasonFa,
-                ExpiresAtUtc = x.ExpiresAtUtc,
-                IsActive = x.IsActive,
-                IsEffective = x.IsActive && (x.ExpiresAtUtc == null || x.ExpiresAtUtc > now),
-                CreatedAtUtc = x.CreatedAt,
-            }).ToListAsync();
+            .ToListAsync();
+        // OR-07.1 TASK 01: نام صادرکننده از AspNetUsers (یک درخواست تجمیعی — بدون N+1)
+        var issuerIds = raw.Select(x => x.DelegatedByUserId).Distinct().ToList();
+        var issuerNames = issuerIds.Count == 0 ? new Dictionary<Guid, string>()
+            : (await db.Users.AsNoTracking().Where(u => issuerIds.Contains(u.Id))
+                .Select(u => new { u.Id, Name = (u.FirstName ?? "") + " " + (u.LastName ?? "") }).ToListAsync())
+                .Where(x => !string.IsNullOrWhiteSpace(x.Name))
+                .ToDictionary(x => x.Id, x => x.Name.Trim());
+        var delegs = raw.Select(x => new DelegationRow
+        {
+            Id = x.Id,
+            TeacherName = x.DelegateStaff == null ? "—" : x.DelegateStaff.FirstName + " " + x.DelegateStaff.LastName,
+            ReasonFa = x.ReasonFa,
+            ExpiresAtUtc = x.ExpiresAtUtc,
+            IsActive = x.IsActive,
+            IsEffective = x.IsActive && (x.ExpiresAtUtc == null || x.ExpiresAtUtc > now),
+            CreatedAtUtc = x.CreatedAt,
+            IssuedByNameFa = issuerNames.TryGetValue(x.DelegatedByUserId, out var nm) ? nm : "—",
+            RevokedAtUtc = x.IsActive ? null : x.UpdatedAt,
+        }).ToList();
 
         var teachers = await db.StaffMembers.IgnoreQueryFilters().AsNoTracking()
             .Where(s => s.SchoolId == SchoolId && !s.IsDeleted && s.IsActive && s.Position == StaffPosition.Teacher)
@@ -672,6 +688,106 @@ public class HomeworkController(
             TempData["Warning"] = "این تفویض از قبل ابطال شده است.";
         }
         return RedirectToAction(nameof(Delegations), new { id = deleg.HomeworkId });
+    }
+
+    // ===================== OR-07.1 TASK 01: ابزار شناسایی و اصلاح تاریخ‌های نامعتبر تکالیف =====================
+
+    /// <summary>ردیف نمایش یک تکلیف با مهلت مشکوک (برای ابزار اصلاح مدیر).</summary>
+    public sealed class DueDateIssueRow
+    {
+        public Guid Id { get; set; }
+        public string Title { get; set; } = string.Empty;
+        public string SubjectName { get; set; } = string.Empty;
+        public DateTime? RawDueAtUtc { get; set; }
+        public string RawDueDisplayFa { get; set; } = string.Empty;
+        public string ReasonFa { get; set; } = string.Empty;
+        public HomeworkStatus Status { get; set; }
+        public string StatusFa { get; set; } = string.Empty;
+        /// <summary>پیش‌نمایش کاندیدای تبدیل: اگر سال شمسی بود → میلادی معقول پیشنهادی (فقط برای نمایش، بدون اعمال خودکار).</summary>
+        public string? SuggestedFromJalaliGuess { get; set; }
+    }
+
+    /// <summary>
+    /// OR-07.1 TASK 01: صفحهٔ ابزار شناسایی تکالیف با مهلت نامعتبر (شناسهٔ سال شمسی به‌جای میلادی).
+    /// فقط مدیر مدرسه (مجوز SchoolManage). بدون حدس‌زدن تاریخ صحیح — مدیر باید تاریخ معتبر وارد کند.
+    /// </summary>
+    [HttpGet]
+    [HasPermission(Permissions.SchoolManage)]
+    public async Task<IActionResult> DueDateRepair()
+    {
+        var sid = SchoolId;
+        if (sid is null) return NotFound();
+        var raws = await db.Homeworks.IgnoreQueryFilters().AsNoTracking()
+            .Include(h => h.Subject)
+            .Where(h => h.SchoolId == sid && !h.IsDeleted && h.DueAtUtc != null)
+            .OrderByDescending(h => h.CreatedAt)
+            .Select(h => new { h.Id, h.Title, SubjectName = h.Subject != null ? h.Subject.Name : "", h.DueAtUtc, h.Status })
+            .ToListAsync();
+        var issues = raws.Where(x => HomeworkRules.IsSuspiciousDueDate(x.DueAtUtc))
+            .Select(x => new DueDateIssueRow
+            {
+                Id = x.Id, Title = x.Title, SubjectName = x.SubjectName,
+                RawDueAtUtc = x.DueAtUtc,
+                RawDueDisplayFa = x.DueAtUtc?.ToString("yyyy-MM-dd HH:mm") ?? "—",
+                ReasonFa = HomeworkRules.SuspiciousDueDateReason(x.DueAtUtc),
+                Status = x.Status, StatusFa = HomeworkRules.ToFa(x.Status),
+                // پیش‌نمایش کمکی (فقط نمایش): اگر سال در بازهٔ شمسی بود، تاریخ شمسیِ همان مقدار میلادی را نشان می‌دهد
+                SuggestedFromJalaliGuess = x.DueAtUtc is DateTime d && d.Year >= 1300 && d.Year <= 1500
+                    ? $"اگر مدیر تأیید کند که «{d:yyyy/MM/dd HH:mm}» به‌عنوان تاریخ شمسی مدنظر بوده: " +
+                      $"با وارد کردن همان تاریخ در فیلد شمسی، میلادی معقول متناظر ثبت می‌شود."
+                    : null,
+            }).ToList();
+        ViewData["Issues"] = issues;
+        ViewData["Title"] = "اصلاح تاریخ‌های نامعتبر تکالیف";
+        return View();
+    }
+
+    /// <summary>
+    /// OR-07.1 TASK 01: اصلاح کنترل‌شدهٔ مهلت یک تکلیف مشکوک — با وارد کردن تاریخ شمسی معتبر یا «حذف مهلت».
+    /// ورودی نامعتبر رد پیام‌دار؛ Audit با قبل → بعد؛ بدون حدس‌زدن خودکار.
+    /// </summary>
+    [HttpPost]
+    [HasPermission(Permissions.SchoolManage)]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> RepairDueDate(Guid id, string? newDueJalali, string? newDueTime, string? noteFa)
+    {
+        var sid = SchoolId;
+        if (sid is null) return NotFound();
+        var hw = await db.Homeworks.IgnoreQueryFilters()
+            .FirstOrDefaultAsync(h => h.Id == id && h.SchoolId == sid && !h.IsDeleted);
+        if (hw is null) return NotFound();
+        if (!HomeworkRules.IsSuspiciousDueDate(hw.DueAtUtc))
+        {
+            TempData["Error"] = "مهلت این تکلیف مشکوک/نامعتبر نیست؛ نیازی به اصلاح این ابزار نیست.";
+            return RedirectToAction(nameof(DueDateRepair));
+        }
+
+        var beforeUtc = hw.DueAtUtc;
+        DateTime? newUtc = null;
+        if (!string.IsNullOrWhiteSpace(newDueJalali))
+        {
+            if (!PersianDateHelper.TryJalaliDateTimeToUtc(newDueJalali, newDueTime, out var parsed))
+            {
+                TempData["Error"] = "تاریخ/ساعت اصلاحی معتبر نیست. لطفاً تاریخ شمسی مثل 1405/10/12 و ساعت مثل 14:30 وارد کنید (یا برای حذف مهلت، فیلد را خالی بگذارید).";
+                return RedirectToAction(nameof(DueDateRepair));
+            }
+            newUtc = parsed;
+        }
+
+        hw.DueAtUtc = newUtc;
+        await db.SaveChangesAsync();
+        // انعکاس در تقویم (همگام‌سازی همان رویداد — بدون تکرار)
+        await calendarSync.SyncHomeworkDeadlineAsync(hw.SchoolId, hw.Id, hw.Title, hw.DueAtUtc,
+            hw.Status is HomeworkStatus.Published or HomeworkStatus.Closed, "Student,Parent");
+        var beforeText = beforeUtc is DateTime bd ? bd.ToString("yyyy-MM-dd HH:mm") : "—";
+        var afterText = newUtc is DateTime nd ? nd.ToString("yyyy-MM-dd HH:mm") : "— (مهلت حذف شد)";
+        await audit.LogAsync(nameof(Homework), hw.Id.ToString(), AuditAction.Update,
+            summaryFa: $"OR-07.1: اصلاح مهلت مشکوک تکلیف «{hw.Title}» از «{beforeText}» به «{afterText}»" +
+                       (string.IsNullOrWhiteSpace(noteFa) ? "" : $" — یادداشت مدیر: {noteFa.Trim()}") +
+                       (beforeUtc is DateTime b2 ? $" (نشانهٔ قبلی: {HomeworkRules.SuspiciousDueDateReason(b2)})" : ""),
+            schoolId: sid);
+        TempData["Success"] = "مهلت تکلیف اصلاح شد (Audit ثبت شد) و در تقویم همگام‌سازی شد.";
+        return RedirectToAction(nameof(DueDateRepair));
     }
 
     // ===================== کمک‌ها =====================

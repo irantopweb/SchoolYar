@@ -229,6 +229,84 @@ public static class HomeworkRules
     public static bool IsLate(Homework hw, DateTime nowUtc) =>
         hw.DueAtUtc is DateTime due && nowUtc > due;
 
+    /// <summary>
+    /// OR-07.1 TASK 01: سیاست یکپارچهٔ «ذخیرهٔ پیش‌نویس» (UI و سرور از همین استفاده کنند).
+    /// وقتی که دانش‌آموز در وضعیتی قابل اقدام است (تحویل نهایی نشده): NotSubmitted / Draft / ReturnedForRevision / Late.
+    /// پس از تحویل نهایی (Submitted/UnderReview/Graded/PublishedResult) ذخیرهٔ پیش‌نویس مجاز نیست.
+    /// این مکمل <see cref="CanSubmit"/> است — به‌جای «همیشه مجاز» بودن پیش‌نویس در سرور.
+    /// </summary>
+    public static bool CanSaveDraft(Homework hw, SubmissionStatus current)
+    {
+        if (hw.Status != HomeworkStatus.Published && hw.Status != HomeworkStatus.Closed) return false;
+        return current is SubmissionStatus.NotSubmitted or SubmissionStatus.Draft
+            or SubmissionStatus.ReturnedForRevision or SubmissionStatus.Late;
+    }
+
+    /// <summary>
+    /// OR-07.1 TASK 01: آیا این وضعیت «نیازمند اقدام دانش‌آموز» است؟ (در بخش «تکالیف باز» نمایش داده می‌شود)
+    /// NotSubmitted / Draft / ReturnedForRevision → نیازمند اقدام؛ Late هم باز است (تحویل دیرهنگام مجاز).
+    /// </summary>
+    public static bool NeedsStudentAction(SubmissionStatus status) =>
+        status is SubmissionStatus.NotSubmitted or SubmissionStatus.Draft
+            or SubmissionStatus.ReturnedForRevision or SubmissionStatus.Late;
+
+    /// <summary>
+    /// OR-07.1 TASK 01: آیا این وضعیت «انجام‌شده» محسوب می‌شود؟ (بخش جدا از «باز»)
+    /// Submitted / UnderReview / Graded / PublishedResult.
+    /// </summary>
+    public static bool IsSubmittedOrDone(SubmissionStatus status) =>
+        status is SubmissionStatus.Submitted or SubmissionStatus.UnderReview
+            or SubmissionStatus.Graded or SubmissionStatus.PublishedResult;
+
+    /// <summary>
+    /// OR-07.1 TASK 01: کلید مرتب‌سازی یک ردیف تکلیف دانش‌آموز (کوچک‌تر = اولویت بیشتر).
+    /// اولویت: (0) نیازمند اقدام با مهلت گذشته (فوری) → (1) نیازمند اقدام با مهلت نزدیک/آینده →
+    /// (2) انجام‌شده‌ها)؛ در هر گروه، مهلت نزدیک‌تر اول، و بدون مهلت آخر. وضعیت‌های ناشناخته در دستهٔ ۲.
+    /// </summary>
+    public static (int Bucket, DateTime DueSortKey) StudentOrderingKey(SubmissionStatus status, DateTime? dueAtUtc, DateTime nowUtc)
+    {
+        // دسته‌بندی: 0 = فوری (باز و گذشته از مهلت)، 1 = باز آینده، 2 = انجام‌شده/سایر
+        int bucket;
+        if (NeedsStudentAction(status))
+            bucket = dueAtUtc is DateTime due && due < nowUtc ? 0 : 1;
+        else bucket = 2;
+        // مهلت نزدیک‌تر اول؛ بدون مهلت در انتهای دستهٔ خودش (DateTime.MaxValue)
+        var dueKey = dueAtUtc ?? DateTime.MaxValue;
+        return (bucket, dueKey);
+    }
+
+    /// <summary>
+    /// OR-07.1 TASK 01: مرتب‌سازی فهرست (id, status, dueUtc) بر اساس اولویت واقعی (باز-فوری، باز آینده، انجام‌شده).
+    /// خالص و قابل تست؛ در StudentPortal برای داشبورد/درس/تکالیف استفاده می‌شود.
+    /// </summary>
+    public static List<(Guid Id, SubmissionStatus Status, DateTime? DueAtUtc)> SortForStudent(
+        IEnumerable<(Guid Id, SubmissionStatus Status, DateTime? DueAtUtc)> rows, DateTime nowUtc)
+        => rows.OrderBy(r => StudentOrderingKey(r.Status, r.DueAtUtc, nowUtc).Bucket)
+               .ThenBy(r => StudentOrderingKey(r.Status, r.DueAtUtc, nowUtc).DueSortKey)
+               .ToList();
+
+    /// <summary>
+    /// OR-07.1 TASK 01: آیا مهلت این تکلیف «نامعتبر/مشکوک» است؟ (برای ابزار شناسایی و اصلاح کنترل‌شده)
+    /// نشانه‌ها: سال بیرون از بازهٔ معقول ۱۹۰۰–۲۱۰۰ میلادی (مثلاً ۰۷۸۴ یا ۱۴۰۵ میلادی که نتیجهٔ تفسیر سال شمسی
+    /// به‌جای میلادی است). بدون حدس‌زدن: صرفاً پرچم‌گذاری می‌کند.
+    /// </summary>
+    public static bool IsSuspiciousDueDate(DateTime? dueUtc)
+    {
+        if (dueUtc is null) return false;
+        var y = dueUtc.Value.Year;
+        return y < 1900 || y > 2100;
+    }
+
+    /// <summary>OR-07.1 TASK 01: توضیح فارسی علت مشکوک‌بودن مهلت (برای نمایش در ابزار اصلاح).</summary>
+    public static string SuspiciousDueDateReason(DateTime? dueUtc)
+    {
+        if (!IsSuspiciousDueDate(dueUtc)) return "";
+        var y = dueUtc!.Value.Year;
+        return y is >= 1300 and <= 1500
+            ? $"سال {y} شبیه سال شمسی است که به‌جای میلادی ثبت شده — بدون تأیید مدیر نباید تاریخ صحیح حدس زده شود."
+            : $"سال {y} بیرون از بازهٔ معقول ۱۹۰۰–۲۱۰۰ میلادی است.";
+    }
+
     public static string ToFa(HomeworkStatus s) => s switch
     {
         HomeworkStatus.Draft => "پیش‌نویس",
@@ -693,6 +771,37 @@ public static class CalendarRules
         Security.AppRoles.PlatformAdmin or Security.AppRoles.SchoolAdmin or Security.AppRoles.Principal
         or Security.AppRoles.DeputyEducation or Security.AppRoles.DeputyDisciplinary or Security.AppRoles.Teacher
         or Security.AppRoles.Counselor or Security.AppRoles.FinancialOfficer or Security.AppRoles.ExecutiveStaff;
+
+    /// <summary>
+    /// OR-07.1 TASK 01: سیاست مشترک «دستهٔ رویداد مجاز برای نقش» — یک منبع برای تقویم مدرسه و پرتال‌ها.
+    /// دانش‌آموز: کلاس/تکلیف/آزمون/رویداد مدرسه — معلم: تدریس/مجازی/مهلت/جلسات — والد: فرزند/جلسات/اطلاعیه.
+    /// کادر و مدیر: همهٔ دسته‌ها (null).
+    /// </summary>
+    public static bool CategoryVisibleForRole(CalendarEventCategory category, string roleName)
+    {
+        CalendarEventCategory[]? allowed = roleName switch
+        {
+            Security.AppRoles.Student => new[]
+            {
+                CalendarEventCategory.ClassSchedule, CalendarEventCategory.VirtualClass, CalendarEventCategory.Exam,
+                CalendarEventCategory.HomeworkDeadline, CalendarEventCategory.Occasion, CalendarEventCategory.Trip,
+                CalendarEventCategory.Competition, CalendarEventCategory.ParentMeeting, CalendarEventCategory.Counseling,
+            },
+            Security.AppRoles.Teacher => new[]
+            {
+                CalendarEventCategory.ClassSchedule, CalendarEventCategory.VirtualClass, CalendarEventCategory.Exam,
+                CalendarEventCategory.HomeworkDeadline, CalendarEventCategory.StaffMeeting, CalendarEventCategory.ParentMeeting,
+                CalendarEventCategory.Occasion, CalendarEventCategory.Counseling,
+            },
+            Security.AppRoles.Parent => new[]
+            {
+                CalendarEventCategory.ParentMeeting, CalendarEventCategory.Occasion, CalendarEventCategory.Holiday,
+                CalendarEventCategory.Exam, CalendarEventCategory.Trip, CalendarEventCategory.Competition,
+            },
+            _ => null, // کادر آموزشی/اداری — همهٔ دسته‌ها
+        };
+        return allowed is null || allowed.Contains(category);
+    }
 
     public static string ToFa(CalendarEventCategory c) => c switch
     {

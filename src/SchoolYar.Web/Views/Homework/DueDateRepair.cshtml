@@ -1,0 +1,84 @@
+@using SchoolYar.Domain.Entities
+@using SchoolYar.Domain.Services
+@using SchoolYar.Web.Controllers
+@{
+    var issues = ViewData["Issues"] as List<HomeworkController.DueDateIssueRow> ?? new();
+    ViewData["Title"] = "اصلاح تاریخ‌های نامعتبر تکالیف";
+    ViewData["PageDescription"] = "شناسایی مهلت‌های مشکوک (مثل سال شمسی به‌جای میلادی) و اصلاح کنترل‌شده با Audit";
+}
+
+<div class="d-flex gap-2 mb-3">
+    <a class="btn btn-sm btn-outline-secondary" href="/Homework">
+        <i class="bi bi-arrow-right"></i> بازگشت به تکالیف
+    </a>
+</div>
+
+<div class="alert alert-info py-2 small">
+    <i class="bi bi-info-circle"></i>
+    این ابزار <strong>فقط تکالیف با مهلت مشکوک</strong> (مثلاً سال شمسی «۱۴۰۵» به‌جای میلادی یا سال‌های ناممکن مثل ۰۷۸۴) را فهرست می‌کند.
+    تاریخ صحیح <strong>حدس زده نمی‌شود</strong> — مدیر باید تاریخ شمسی معتبر وارد کند یا مهلت را حذف کند. هر اصلاح در Audit ثبت می‌شود.
+</div>
+
+@if (issues.Count == 0)
+{
+    <div class="card-sy p-3 text-muted small">
+        <i class="bi bi-check2-circle text-success"></i> هیچ تکلیفی با مهلت مشکوک در این مدرسه یافت نشد.
+    </div>
+}
+else
+{
+    <div class="card-sy p-0">
+        <div class="p-3 pb-0"><h6 class="mb-0"><i class="bi bi-exclamation-triangle text-warning"></i> @issues.Count مهلت مشکوک</h6></div>
+        <div class="table-responsive">
+            <table class="table table-sy align-middle mb-0">
+                <thead>
+                    <tr>
+                        <th>تکلیف</th>
+                        <th>درس</th>
+                        <th>مهلت ثبت‌شده (خام)</th>
+                        <th>وضعیت</th>
+                        <th>علت مشکوک‌بودن</th>
+                        <th>اصلاح</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var it in issues)
+                    {
+                        <tr>
+                            <td class="small fw-bold">@it.Title</td>
+                            <td class="small">@it.SubjectName</td>
+                            <td class="small ltr-inline">@it.RawDueDisplayFa</td>
+                            <td><span class="badge @HomeworkRules.BadgeClass(it.Status)">@it.StatusFa</span></td>
+                            <td class="small text-danger">@it.ReasonFa</td>
+                            <td>
+                                <form method="post" action="/Homework/RepairDueDate" class="row g-1 align-items-end">
+                                    @Html.AntiForgeryToken()
+                                    <input type="hidden" name="id" value="@it.Id" />
+                                    <div class="col-5">
+                                        <input type="text" name="newDueJalali" class="form-control form-control-sm" data-pdatepicker placeholder="1405/10/12" title="تاریخ شمسی معتبر (خالی = حذف مهلت)" />
+                                    </div>
+                                    <div class="col-3">
+                                        <input type="text" name="newDueTime" class="form-control form-control-sm" placeholder="14:30" inputmode="numeric" />
+                                    </div>
+                                    <div class="col-4">
+                                        <input type="text" name="noteFa" class="form-control form-control-sm" placeholder="یادداشت/دلیل" />
+                                    </div>
+                                    <div class="col-12 mt-1">
+                                        <button class="btn btn-sm btn-primary">
+                                            <i class="bi bi-wrench-adjustable"></i> ثبت اصلاح
+                                        </button>
+                                        <span class="small text-muted">خالی گذاشتن تاریخ = حذف مهلت</span>
+                                    </div>
+                                    @if (!string.IsNullOrEmpty(it.SuggestedFromJalaliGuess))
+                                    {
+                                        <div class="col-12 small text-muted mt-1">@it.SuggestedFromJalaliGuess</div>
+                                    }
+                                </form>
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    </div>
+}

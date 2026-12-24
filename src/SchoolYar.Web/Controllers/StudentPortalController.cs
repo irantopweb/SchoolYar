@@ -64,11 +64,17 @@ public class StudentPortalController(SchoolYarDbContext db, SchoolYar.Web.Servic
             ? todaySlots.FirstOrDefault(s => s.PeriodIndex > currentPeriod)
             : (bellNow.NextPeriod is int np ? todaySlots.FirstOrDefault(s => s.PeriodIndex >= np) : null);
 
-        var homeworks = await (from sub in db.HomeworkSubmissions.AsNoTracking()
-                               join hw in db.Homeworks.AsNoTracking() on sub.HomeworkId equals hw.Id
-                               where sub.StudentId == student.Id && (hw.Status == HomeworkStatus.Published || hw.Status == HomeworkStatus.Closed) && !hw.IsDeleted
-                               orderby hw.DueAtUtc
-                               select new HomeworkRow { Id = hw.Id, Title = hw.Title, Subject = hw.Subject!.Name, DueAtUtc = hw.DueAtUtc, Status = sub.Status, StatusFa = HomeworkRules.ToFa(sub.Status), Score = sub.Status == SubmissionStatus.PublishedResult ? sub.Score : null }).Take(10).ToListAsync();
+        var homeworksRaw = await (from sub in db.HomeworkSubmissions.AsNoTracking()
+                                  join hw in db.Homeworks.AsNoTracking() on sub.HomeworkId equals hw.Id
+                                  where sub.StudentId == student.Id && (hw.Status == HomeworkStatus.Published || hw.Status == HomeworkStatus.Closed) && !hw.IsDeleted
+                                  select new HomeworkRow { Id = hw.Id, Title = hw.Title, Subject = hw.Subject!.Name, DueAtUtc = hw.DueAtUtc, Status = sub.Status, StatusFa = HomeworkRules.ToFa(sub.Status), Score = sub.Status == SubmissionStatus.PublishedResult ? sub.Score : null }).ToListAsync();
+        // OR-07.1 TASK 01: اولویت واقعی (باز فوری → باز آینده → انجام‌شده) به‌جای mere مهلت؛ انجام‌شده‌ها در انتها
+        var nowUtcForOrder = DateTime.UtcNow;
+        var orderMap = HomeworkRules.SortForStudent(homeworksRaw.Select(h => (h.Id, h.Status, h.DueAtUtc)), nowUtcForOrder)
+            .Select((r, idx) => (r.Id, idx)).ToDictionary(x => x.Id, x => x.idx);
+        var homeworks = homeworksRaw.OrderBy(h => orderMap.TryGetValue(h.Id, out var ord) ? ord : int.MaxValue).Take(10).ToList();
+        ViewData["HomeworksOpen"] = homeworks.Where(h => HomeworkRules.NeedsStudentAction(h.Status)).ToList();
+        ViewData["HomeworksDone"] = homeworks.Where(h => HomeworkRules.IsSubmittedOrDone(h.Status)).ToList();
 
         var announcements = await db.Messages.AsNoTracking()
             .Where(m => m.RecipientUserId == uid)
@@ -200,22 +206,25 @@ public class StudentPortalController(SchoolYarDbContext db, SchoolYar.Web.Servic
         }
 
         var subjectName = subject.Name;
-        ViewData["Homeworks"] = await (from hw in db.Homeworks.IgnoreQueryFilters().AsNoTracking()
-                                       join sub in db.HomeworkSubmissions.IgnoreQueryFilters().AsNoTracking()
-                                           on hw.Id equals sub.HomeworkId into subs
-                                       from sub in subs.DefaultIfEmpty()
-                                       where hw.SubjectId == id && !hw.IsDeleted
-                                             && hw.Status != HomeworkStatus.Draft && hw.Status != HomeworkStatus.Scheduled
-                                             && (sub == null || sub.StudentId == student.Id)
-                                       orderby hw.DueAtUtc
-                                       select new SubjectHomeworkRow
-                                       {
-                                           Id = hw.Id, Title = hw.Title,
-                                           DueAtJalali = hw.DueAtUtc.HasValue ? PersianDateHelper.ToJalaliDateTimeString(hw.DueAtUtc.Value) : "—",
-                                           Status = sub == null ? SubmissionStatus.NotSubmitted : sub.Status,
-                                           StatusFa = sub == null ? HomeworkRules.ToFa(SubmissionStatus.NotSubmitted) : HomeworkRules.ToFa(sub.Status),
-                                           Score = sub != null && sub.Status == SubmissionStatus.PublishedResult ? sub.Score : null,
-                                       }).Take(15).ToListAsync();
+        var subjectHwRaw = await (from hw in db.Homeworks.IgnoreQueryFilters().AsNoTracking()
+                                  join sub in db.HomeworkSubmissions.IgnoreQueryFilters().AsNoTracking()
+                                      on hw.Id equals sub.HomeworkId into subs
+                                  from sub in subs.DefaultIfEmpty()
+                                  where hw.SubjectId == id && !hw.IsDeleted
+                                        && hw.Status != HomeworkStatus.Draft && hw.Status != HomeworkStatus.Scheduled
+                                        && (sub == null || sub.StudentId == student.Id)
+                                  select new SubjectHomeworkRow
+                                  {
+                                      Id = hw.Id, Title = hw.Title, DueAtUtc = hw.DueAtUtc,
+                                      DueAtJalali = hw.DueAtUtc.HasValue ? PersianDateHelper.ToJalaliDateTimeString(hw.DueAtUtc.Value) : "—",
+                                      Status = sub == null ? SubmissionStatus.NotSubmitted : sub.Status,
+                                      StatusFa = sub == null ? HomeworkRules.ToFa(SubmissionStatus.NotSubmitted) : HomeworkRules.ToFa(sub.Status),
+                                      Score = sub != null && sub.Status == SubmissionStatus.PublishedResult ? sub.Score : null,
+                                  }).ToListAsync();
+        // OR-07.1 TASK 01: مرتب‌سازی اولویت‌دار (باز-فوری → باز آینده → انجام‌شده)
+        var subjectOrder = HomeworkRules.SortForStudent(subjectHwRaw.Select(h => (h.Id, h.Status, h.DueAtUtc)), DateTime.UtcNow)
+            .Select((r, idx) => (r.Id, idx)).ToDictionary(x => x.Id, x => x.idx);
+        ViewData["Homeworks"] = subjectHwRaw.OrderBy(h => subjectOrder.TryGetValue(h.Id, out var so) ? so : int.MaxValue).Take(15).ToList();
 
         ViewData["Contents"] = await db.LearningContents.IgnoreQueryFilters().AsNoTracking()
             .Where(c => c.SubjectId == id && !c.IsDeleted && c.Status == LearningContentStatus.Published
@@ -267,6 +276,8 @@ public class StudentPortalController(SchoolYarDbContext db, SchoolYar.Web.Servic
     {
         public Guid Id { get; set; }
         public string Title { get; set; } = string.Empty;
+        /// <summary>OR-07.1 TASK 01: مهلت واقعی (UTC) برای مرتب‌سازی اولویت‌دار (نمایش به DueAtJalali).</summary>
+        public DateTime? DueAtUtc { get; set; }
         public string DueAtJalali { get; set; } = string.Empty;
         public SubmissionStatus Status { get; set; }
         public string StatusFa { get; set; } = string.Empty;
@@ -373,6 +384,8 @@ public class StudentPortalController(SchoolYarDbContext db, SchoolYar.Web.Servic
         ViewData["ClassroomName"] = classroomName;
         ViewData["TeacherName"] = teacherName;
         ViewData["CanSubmit"] = HomeworkRules.CanSubmit(hw, sub.Status, DateTime.UtcNow);
+        // OR-07.1 TASK 01: سیاست یکپارچهٔ «ذخیرهٔ پیش‌نویس» (UI و سرور از یک قاعده)
+        ViewData["CanSaveDraft"] = HomeworkRules.CanSaveDraft(hw, sub.Status);
         return View();
     }
 
@@ -390,7 +403,16 @@ public class StudentPortalController(SchoolYarDbContext db, SchoolYar.Web.Servic
             .FirstOrDefaultAsync(s => s.HomeworkId == id && s.StudentId == student.Id);
         if (hw is null || sub is null) return NotFound();
 
-        if (!isDraft && !HomeworkRules.CanSubmit(hw, sub.Status, DateTime.UtcNow))
+        // OR-07.1 TASK 01: سیاست یکپارچهٔ UI و سرور — پیش‌نویس هم قاعدهٔ خودش را دارد (نه «همیشه مجاز»)
+        if (isDraft)
+        {
+            if (!HomeworkRules.CanSaveDraft(hw, sub.Status))
+            {
+                TempData["Error"] = "در وضعیت فعلی امکان ذخیرهٔ پیش‌نویس وجود ندارد (پس از تحویل نهایی، تغییر پاسخ فقط با درخواست اصلاح معلم ممکن است).";
+                return RedirectToAction(nameof(HomeworkDetails), new { id });
+            }
+        }
+        else if (!HomeworkRules.CanSubmit(hw, sub.Status, DateTime.UtcNow))
         {
             TempData["Error"] = "در وضعیت فعلی امکان تحویل وجود ندارد.";
             return RedirectToAction(nameof(HomeworkDetails), new { id });

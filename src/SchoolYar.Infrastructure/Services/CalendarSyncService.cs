@@ -29,6 +29,14 @@ public interface ICalendarSyncService
     /// <summary>همگام‌سازی استثنای ساعت‌بندی (تعطیلی/امتحانات/تغییر موقت) در تقویم مدرسه (OR-06 TASK 03).</summary>
     Task SyncBellOverrideAsync(Guid schoolId, Guid overrideId, string titleFa, BellScheduleOverrideKind kind,
         DateTime fromDate, DateTime toDate, bool active, CancellationToken ct = default);
+
+    /// <summary>
+    /// OR-07.1 TASK 02: همگام‌سازی جلسهٔ والد–معلم در تقویم مدرسه.
+    /// Dedupe با کلید یکتای (Source=ParentMeeting, SourceId=meeting.Id) — دو جلسهٔ متفاوت برای یک دانش‌آموز
+    /// دو رویداد مستقل می‌سازند و تغییر ساعت/لغو همان رویداد را به‌روزرسانی می‌کند (بدون تکرار).
+    /// </summary>
+    Task SyncParentMeetingAsync(Guid schoolId, Guid meetingId, string titleFa, Guid? teacherStaffId,
+        Guid? studentId, DateTime? startUtc, DateTime? endUtc, bool active, CancellationToken ct = default);
 }
 
 public sealed class CalendarSyncService(SchoolYarDbContext db) : ICalendarSyncService
@@ -91,6 +99,22 @@ public sealed class CalendarSyncService(SchoolYarDbContext db) : ICalendarSyncSe
         var title = $"{BellScheduleOverrideKindFa.ToFa(kind)}: {titleFa}";
         await UpsertAsync(schoolId, CalendarEventSource.BellOverride, overrideId, title, category,
             startUtc, endUtc, active, "All", ct);
+    }
+
+    public async Task SyncParentMeetingAsync(Guid schoolId, Guid meetingId, string titleFa, Guid? teacherStaffId,
+        Guid? studentId, DateTime? startUtc, DateTime? endUtc, bool active, CancellationToken ct = default)
+    {
+        // لغو یا نبود زمان: رویداد موجود (در صورت وجود) به Cancelled تغییریافته و بازگشت
+        if (!active || startUtc is null)
+        {
+            await CancelAsync(schoolId, CalendarEventSource.ParentMeeting, meetingId, ct);
+            return;
+        }
+        // مخاطب: فقط خانوادهٔ همان دانش‌آموز و معلم ذی‌ربط. (درصد به کارمندها: Staff کادر مجاز هم می‌بینند)
+        var audience = "Parent,StudentRole,Teacher,Staff";
+        await UpsertAsync(schoolId, CalendarEventSource.ParentMeeting, meetingId,
+            titleFa, CalendarEventCategory.ParentMeeting,
+            startUtc.Value, endUtc ?? startUtc.Value.AddHours(1), true, audience, ct);
     }
 
     private async Task UpsertAsync(Guid schoolId, CalendarEventSource source, Guid sourceId,

@@ -7,6 +7,7 @@
     var selected = ViewData["Selected"] as SchoolYar.Web.Controllers.TeacherPortalController.GradingRow;
     var gradedCount = ViewData["GradedCount"] is int g ? g : 0;
     var totalCount = ViewData["TotalCount"] is int t ? t : 0;
+    var readyToPublish = ViewData["ReadyToPublishCount"] is int rtp ? rtp : 0;
     ViewData["Title"] = "میز تصحیح — " + (homework?.Title ?? "");
     var selectedIdx = selected is null ? -1 : submissions.FindIndex(s => s.StudentId == selected.StudentId);
     var prev = selectedIdx > 0 ? submissions[selectedIdx - 1] : null;
@@ -25,13 +26,20 @@
             <span class="small text-muted">@gradedCount/@totalCount</span>
         </div>
     </div>
-    <div class="d-flex flex-wrap gap-2 mt-2">
+    <div class="d-flex flex-wrap gap-2 mt-2 align-items-center">
         <a href="/TeacherPortal/Grading/@homework?.Id" class="btn btn-outline-secondary btn-sm"><i class="bi bi-funnel"></i> همه</a>
         @foreach (var u in ungraded.Take(8))
         {
             <a href="/TeacherPortal/Grading/@homework?.Id?studentId=@u.StudentId" class="btn btn-outline-warning btn-sm">@u.StudentName</a>
         }
         @if (ungraded.Count == 0) { <span class="small text-success"><i class="bi bi-check-all"></i> همه تصحیح شده‌اند</span> }
+        @* OR-07.1 TASK 01: دکمهٔ انتشار نتایج بالای صفحه و مستقل از انتخاب دانش‌آموز + شمارش آمادهٔ انتشار *@
+        <form method="post" action="/Homework/PublishResults/@homework?.Id" class="ms-auto">
+            @Html.AntiForgeryToken()
+            <button class="btn btn-outline-success btn-sm" @(readyToPublish > 0 ? "" : "disabled")>
+                <i class="bi bi-megaphone"></i> انتشار نتایج (@readyToPublish)
+            </button>
+        </form>
     </div>
 </div>
 
@@ -106,11 +114,7 @@
                     <input type="text" name="reason" placeholder="دلیل درخواست اصلاح" class="form-control form-control-sm mb-2" />
                     <button class="btn btn-outline-warning btn-sm w-100 mb-2"><i class="bi bi-arrow-counterclockwise"></i> درخواست اصلاح</button>
                 </form>
-                <form method="post" action="/Homework/PublishResults">
-                    @Html.AntiForgeryToken()
-                    <input type="hidden" name="id" value="@homework?.Id" />
-                    <button class="btn btn-outline-success btn-sm w-100"><i class="bi bi-megaphone"></i> انتشار نتایج</button>
-                </form>
+                @* OR-07.1 TASK 01: دکمهٔ «انتشار نتایج» به هدر صفحه (مستقل از انتخاب دانش‌آموز) منتقل شد *@
             }
             else
             {

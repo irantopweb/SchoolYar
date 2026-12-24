@@ -21,7 +21,8 @@ public class TeacherPortalController(
     SchoolYarDbContext db,
     IAuditService auditService,
     SchoolYar.Web.Services.IEducationAccessService access,
-    SchoolYar.Web.Services.IBellScheduleService bellSchedule) : Controller
+    SchoolYar.Web.Services.IBellScheduleService bellSchedule,
+    ICalendarSyncService calendarSync) : Controller
 {
     private Guid? SchoolId =>
         Guid.TryParse(User.FindFirst("school_id")?.Value, out var id) ? id : null;
@@ -302,6 +303,8 @@ public class TeacherPortalController(
             }).ToListAsync();
 
         var graded = submissions.Count(s => s.Status == SubmissionStatus.Graded || s.Status == SubmissionStatus.PublishedResult);
+        // OR-07.1 TASK 01: تعداد «آمادهٔ انتشار» — نمره‌دارِ Graded که هنوز منتشر نشده (همان شرط PublishResults)
+        var readyToPublish = submissions.Count(s => s.Status == SubmissionStatus.Graded && s.Score is not null);
         var selected = studentId is Guid sid
             ? submissions.FirstOrDefault(s => s.StudentId == sid)
             : submissions.FirstOrDefault(s => s.Score is null && s.Status is SubmissionStatus.Submitted or SubmissionStatus.Late or SubmissionStatus.UnderReview);
@@ -311,6 +314,7 @@ public class TeacherPortalController(
         ViewData["Selected"] = selected;
         ViewData["GradedCount"] = graded;
         ViewData["TotalCount"] = submissions.Count;
+        ViewData["ReadyToPublishCount"] = readyToPublish;
         return View();
     }
 
@@ -719,9 +723,15 @@ public class TeacherPortalController(
     public async Task<IActionResult> MeetingRespond(Guid id, string action, string? note, string? teacherSlotsFa)
     {
         if (!IsStaffView()) return Forbid();
-        var meeting = await db.ParentMeetingRequests.IgnoreQueryFilters().FirstOrDefaultAsync(m => m.Id == id && !m.IsDeleted);
+        var meeting = await db.ParentMeetingRequests.IgnoreQueryFilters().Include(m => m.Student)
+            .FirstOrDefaultAsync(m => m.Id == id && !m.IsDeleted);
         if (meeting is null) return NotFound();
+        // OR-07.1 TASK 05: معلم صرفاً به جلسات مرتبط با مسئولیت خود دسترسی دارد (مدیر/کادر همه)
         var staff = await MyStaffAsync();
+        var isTeacherOnly = ActiveRole == AppRoles.Teacher;
+        if (isTeacherOnly && staff is not null && meeting.TeacherStaffId is Guid own && own != staff.Id)
+            return Forbid();
+        var before = meeting.Status;
 
         switch (action)
         {
@@ -730,13 +740,24 @@ public class TeacherPortalController(
                 break;
             case "accept":
                 meeting.Status = ParentMeetingStatus.Accepted;
-                // زمان‌بندی با اولین زمان پیشنهادی معلم یا والد
+                // زمان‌بندی با اولین زمان پیشنهادی معلم یا والد (با زیرساخت تاریخ مشترک)
                 var acceptedSlot = FirstSlot(teacherSlotsFa) ?? FirstSlot(meeting.ProposedSlotsFaCsv);
                 if (acceptedSlot is DateTime slotUtc)
                 {
+                    // OR-07.1 TASK 02: کنترل تداخل با سایر جلسات معلم/دانش‌آموز و برنامهٔ تدریس معلم
+                    var conflictError = await MeetingConflictAsync(meeting, slotUtc, slotUtc.AddHours(1));
+                    if (conflictError is not null)
+                    {
+                        TempData["Error"] = conflictError;
+                        return RedirectToAction(nameof(Meetings));
+                    }
                     meeting.ScheduledStartUtc = slotUtc;
                     meeting.ScheduledEndUtc = slotUtc.AddHours(1);
-                    await UpsertMeetingCalendarEventAsync(meeting); // رویداد تقویم طرفین (بدون تکرار)
+                }
+                else
+                {
+                    TempData["Error"] = "زمان معتبری برای جلسه یافت نشد؛ لطفاً «زمان پیشنهادی معلم» را با قالب شمسی مانند 1405/10/12 14:30 وارد کنید.";
+                    return RedirectToAction(nameof(Meetings));
                 }
                 break;
             case "reschedule":
@@ -763,55 +784,104 @@ public class TeacherPortalController(
         meeting.RespondedAtUtc = DateTime.UtcNow;
         if (staff is not null) meeting.TeacherStaffId ??= staff.Id;
         await db.SaveChangesAsync();
+        // OR-07.1 TASK 02: همگام‌سازی تقویم (کلید meeting.Id) — تغییر ساعت به‌روزرسانی، لغو → Cancelled، بدون تکرار
+        await UpsertMeetingCalendarEventAsync(meeting);
+        await auditService.LogAsync(nameof(ParentMeetingRequest), meeting.Id.ToString(), AuditAction.StatusChange,
+            summaryFa: $"جلسهٔ والد–معلم «{meeting.Student?.FirstName ?? "دانش‌آموز"}»: وضعیت {ParentMeetingRequest.ToFa(before)} → {ParentMeetingRequest.ToFa(meeting.Status)}" +
+                       (string.IsNullOrWhiteSpace(note) ? "" : $" — یادداشت: {note}"),
+            schoolId: SchoolId);
         TempData["Success"] = "وضعیت درخواست جلسه به‌روزرسانی شد.";
         return RedirectToAction(nameof(Meetings));
     }
 
-    /// <summary>اولین زمان پیشنهادی معتبر («yyyy/MM/dd HH:mm» → UTC واقعی).</summary>
+    /// <summary>
+    /// OR-07.1 TASK 02: بررسی تداخل جلسه با سایر جلسات همان معلم/دانش‌آموز و با برنامهٔ تدریس معلم.
+    /// خروجی: پیام فارسی در صورت تداخل، وگرنه null. جلسات لغو/تمام‌شده و همین جلسه استثنا هستند.
+    /// </summary>
+    private async Task<string?> MeetingConflictAsync(ParentMeetingRequest meeting, DateTime startUtc, DateTime endUtc)
+    {
+        var otherActiveStatuses = new[] { ParentMeetingStatus.Accepted, ParentMeetingStatus.UnderReview, ParentMeetingStatus.Rescheduled };
+        if (meeting.TeacherStaffId is Guid tid)
+        {
+            var teacherConflict = await db.ParentMeetingRequests.IgnoreQueryFilters().AsNoTracking()
+                .Where(m => m.Id != meeting.Id && m.SchoolId == meeting.SchoolId && !m.IsDeleted
+                            && m.TeacherStaffId == tid && otherActiveStatuses.Contains(m.Status)
+                            && m.ScheduledStartUtc != null && m.ScheduledEndUtc != null
+                            && m.ScheduledStartUtc < endUtc && startUtc < m.ScheduledEndUtc)
+                .Select(m => new { m.Id, Start = m.ScheduledStartUtc!.Value })
+                .FirstOrDefaultAsync();
+            if (teacherConflict is not null)
+                return $"تداخل: این معلم در این بازه جلسهٔ دیگری دارد ({PersianDateHelper.ToJalaliDateTimeString(teacherConflict.Start)}).";
+        }
+        var studentConflict = await db.ParentMeetingRequests.IgnoreQueryFilters().AsNoTracking()
+            .Where(m => m.Id != meeting.Id && m.SchoolId == meeting.SchoolId && !m.IsDeleted
+                        && m.StudentId == meeting.StudentId && otherActiveStatuses.Contains(m.Status)
+                        && m.ScheduledStartUtc != null && m.ScheduledEndUtc != null
+                        && m.ScheduledStartUtc < endUtc && startUtc < m.ScheduledEndUtc)
+            .Select(m => new { m.Id, Start = m.ScheduledStartUtc!.Value })
+            .FirstOrDefaultAsync();
+        if (studentConflict is not null)
+            return $"تداخل: برای این دانش‌آموز در این بازه جلسهٔ دیگری وجود دارد ({PersianDateHelper.ToJalaliDateTimeString(studentConflict.Start)}).";
+        if (meeting.TeacherStaffId is Guid tid2)
+        {
+            var localStart = PersianDateHelper.UtcToLocal(startUtc);
+            var engineDay = ((int)localStart.DayOfWeek + 1) % 7;
+            var dayPattern = await bellSchedule.GetDayPatternAsync(meeting.SchoolId, null, engineDay, localStart.Date);
+            var slots = await db.ScheduleSlots.IgnoreQueryFilters().AsNoTracking()
+                .Where(s => s.TeacherStaffId == tid2 && s.DayOfWeek == engineDay && !s.IsDeleted)
+                .Select(s => s.PeriodIndex).ToListAsync();
+            foreach (var p in slots)
+            {
+                var w = BellScheduleResolver.LessonWindow(dayPattern.Rows, p);
+                if (w is null) continue;
+                var lessonStart = PersianDateHelper.LocalToUtc(localStart.Date + w.Value.Start);
+                var lessonEnd = PersianDateHelper.LocalToUtc(localStart.Date + w.Value.End);
+                if (lessonStart < endUtc && startUtc < lessonEnd)
+                    return $"تداخل: این زمان با زنگ تدریس معلم (زنگ {p}: {w.Value.Start:hh\\:mm}–{w.Value.End:hh\\:mm}) هم‌پوشانی دارد.";
+            }
+        }
+        return null;
+    }
+
+    /// <summary>
+    /// OR-07.1 TASK 02: اولین زمان پیشنهادی معتبر از CSV شمسی («1405/10/12 14:30» → UTC واقعی).
+    /// از زیرساخت مشترک PersianDateHelper استفاده می‌کند — واردکردن تاریخ میلادی اشتباه نمی‌سازد.
+    /// </summary>
     private static DateTime? FirstSlot(string? csv)
     {
         if (string.IsNullOrWhiteSpace(csv)) return null;
         foreach (var raw in csv.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
         {
-            var part = raw.Split(';', StringSplitOptions.TrimEntries).FirstOrDefault();
+            var line = raw.Trim();
+            var semi = line.IndexOf(';'); // نمایش چندگانه «از;تا» در یک خط
+            var part = semi >= 0 ? line[..semi].Trim() : line;
             if (string.IsNullOrWhiteSpace(part)) continue;
-            if (DateTime.TryParse(part.Replace(" ", "T"), out var local))
-                return PersianDateHelper.LocalToUtc(DateTime.SpecifyKind(local, DateTimeKind.Unspecified));
+            // قالب ورودی: «yyyy/MM/dd HH:mm» یا «yyyy/MM/dd»
+            var tokens = part.Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+            var datePart = tokens.Length > 0 ? tokens[0] : null;
+            var timePart = tokens.Length > 1 ? tokens[1] : null;
+            if (PersianDateHelper.TryJalaliDateTimeToUtc(datePart, timePart, out var utc))
+                return utc;
         }
         return null;
     }
 
-    /// <summary>رویداد تقویم جلسهٔ تأییدشده برای والد و معلم — Dedupe با (Source,SourceId).</summary>
+    /// <summary>
+    /// OR-07.1 TASK 02: همگام‌سازی رویداد تقویم جلسهٔ تأییدشده برای والد و معلم.
+    /// از سرویس مشترک CalendarSyncService (کلید Dedupe = (Source=ParentMeeting, SourceId=meeting.Id)) استفاده می‌کند؛
+    /// دو جلسهٔ متفاوت برای یک دانش‌آموز دو رویداد مستقل می‌سازند؛ تغییر ساعت همان رویداد را به‌روزرسانی می‌کند (بدون تکرار).
+    /// </summary>
     private async Task UpsertMeetingCalendarEventAsync(ParentMeetingRequest meeting)
     {
-        if (meeting.ScheduledStartUtc is not DateTime start) return;
-        var sid = meeting.StudentId.ToString();
-        var existing = await db.SchoolCalendarEvents.IgnoreQueryFilters()
-            .FirstOrDefaultAsync(e => e.Source == CalendarEventSource.ParentMeeting && e.SourceId == meeting.StudentId && !e.IsDeleted);
-        var title = $"جلسه والد–معلم: {meeting.Student!.FirstName} {meeting.Student.LastName}";
-        if (existing is null)
-        {
-            db.SchoolCalendarEvents.Add(new SchoolCalendarEvent
-            {
-                SchoolId = meeting.SchoolId,
-                Title = title,
-                Category = CalendarEventCategory.ParentMeeting,
-                StartUtc = start,
-                EndUtc = meeting.ScheduledEndUtc,
-                Location = "مدرسه",
-                Source = CalendarEventSource.ParentMeeting,
-                SourceId = meeting.StudentId,
-                AudienceCsv = "Parent,Teacher",
-                Status = CalendarEventStatus.Planned,
-            });
-        }
-        else
-        {
-            existing.Title = title;
-            existing.StartUtc = start;
-            existing.EndUtc = meeting.ScheduledEndUtc;
-        }
-        await db.SaveChangesAsync();
+        var studentName = meeting.Student is not null
+            ? meeting.Student.FirstName + " " + meeting.Student.LastName
+            : "دانش‌آموز";
+        var title = $"جلسه والد–معلم: {studentName}";
+        var active = meeting.Status is ParentMeetingStatus.Accepted or ParentMeetingStatus.Rescheduled
+                     or ParentMeetingStatus.Completed or ParentMeetingStatus.UnderReview;
+        await calendarSync.SyncParentMeetingAsync(meeting.SchoolId, meeting.Id, title,
+            meeting.TeacherStaffId, meeting.StudentId, meeting.ScheduledStartUtc, meeting.ScheduledEndUtc,
+            active: active && meeting.ScheduledStartUtc is not null);
     }
 
     public sealed class GradingRow

@@ -1,8 +1,16 @@
 @model List<SchoolYar.Web.Controllers.HomeworkController.HomeworkRow>
 @using SchoolYar.Domain.Entities
+@using SchoolYar.Domain.Security
+@inject SchoolYar.Infrastructure.Services.IPermissionEvaluator PermEval
 @{
     ViewData["Title"] = "تکالیف";
     ViewData["PageDescription"] = "تعریف، انتشار و پیگیری تکالیف درسی";
+    // OR-07.1 TASK 01: لینک ابزار اصلاح تاریخ‌های نامعتبر فقط برای مدیر مدرسه (SchoolManage)
+    var _uid = User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value;
+    var _role = User.FindFirst("active_role")?.Value;
+    var _perms = Guid.TryParse(_uid, out var _pid) ? await PermEval.GetEffectivePermissionsAsync(_pid, _role) : new HashSet<string>();
+    bool Can(string p) => _perms.Contains("*") || _perms.Contains(p);
+    var canRepairDueDates = Can(Permissions.SchoolManage);
 }
 
 <div class="card-sy p-3 mb-3">
@@ -25,6 +33,12 @@
             <button class="btn btn-primary btn-sm">اعمال</button>
         </div>
         <div class="col-auto ms-auto">
+            @if (canRepairDueDates)
+            {
+                <a href="/Homework/DueDateRepair" class="btn btn-outline-warning btn-sm" title="شناسایی و اصلاح مهلت‌های نامعتبر (مثل سال شمسی به‌جای میلادی)">
+                    <i class="bi bi-wrench-adjustable"></i> اصلاح تاریخ‌های نامعتبر
+                </a>
+            }
             <a href="/Homework/Create" class="btn btn-success btn-sm"><i class="bi bi-plus-lg"></i> تکلیف جدید</a>
         </div>
     </form>

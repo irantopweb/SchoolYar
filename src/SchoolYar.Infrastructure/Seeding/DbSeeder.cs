@@ -1076,14 +1076,16 @@ public class DbSeeder(
                 db.UserSchoolRoles.Add(new UserSchoolRole { SchoolId = school.SchoolId, UserId = user.Id, Role = AppRoles.Parent, IsActive = true });
         }
 
+        // OR-07.1 TASK 01: اتصال حساب‌های نمایشی دانش‌آموز با «شناسهٔ پایدار» — نه ترتیب نام/شماره پرونده.
+        // سیاست: دانش‌آموزانی که FileNumber آن‌ها قالب استاندارد «S####» دارد (S1001 → student01) با شمارهٔ
+        // خودشان حساب می‌گیرند (مستقل از حضور دانش‌آموزان دیگر با FileNumber متفاوت). FileNumber غیراستاندارد
+        // (مثل موارد آزمون OR062/OR063) هرگز حساب نمایشی نمی‌گیرند تا حساب student01 به شخص اشتباه نچسبد.
         var students = await db.Students.IgnoreQueryFilters()
-            .Where(s => s.SchoolId == school.SchoolId && s.Status == StudentStatus.Active)
-            .OrderBy(s => s.FileNumber).Take(12).ToListAsync();
-        int si = 0;
+            .Where(s => s.SchoolId == school.SchoolId && s.Status == StudentStatus.Active && s.UserId == null)
+            .ToListAsync();
         foreach (var st in students)
         {
-            if (st.UserId is not null) continue;
-            si++;
+            if (!TryStudentNumberFromFileNumber(st.FileNumber, out var si)) continue; // غیراستاندارد → بدون حساب
             var uname = $"student{si:00}";
             var user = await EnsureUserAsync(uname, $"{uname}@demo-school.example",
                 st.FirstName, st.LastName, AppRoles.Student, school.SchoolId, demoPassword);
@@ -1095,5 +1097,20 @@ public class DbSeeder(
         }
 
         await db.SaveChangesAsync();
+    }
+
+    /// <summary>
+    /// OR-07.1 TASK 01: شمارهٔ پایدار دانش‌آموز از FileNumber استاندارد «S####» (S1001 → 1).
+    /// خروجی false برای هر FileNumber غیراستاندارد → آن دانش‌آموز حساب نمایشی نمی‌گیرد (جلوگیری از اتصال اشتباه student01).
+    /// </summary>
+    private static bool TryStudentNumberFromFileNumber(string? fileNumber, out int number)
+    {
+        number = 0;
+        if (string.IsNullOrWhiteSpace(fileNumber)) return false;
+        var fn = fileNumber.Trim().ToUpperInvariant();
+        if (fn.Length < 5 || fn[0] != 'S') return false;
+        if (!int.TryParse(fn[1..], out var n) || n < 1000) return false;
+        number = n - 1000; // S1001 → 1
+        return number >= 1 && number <= 99;
     }
 }

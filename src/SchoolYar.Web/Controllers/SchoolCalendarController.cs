@@ -29,34 +29,10 @@ public class SchoolCalendarController(SchoolYarDbContext db, IAuditService audit
 
     /// <summary>
     /// فیلتر دسته‌بندی رویدادها بر اساس نقش فعال (§8 Phase 3.2):
-    /// دانش‌آموز: کلاس/تکلیف/آزمون/رویداد مدرسه — معلم: تدریس/مجازی/مهلت/جلسات — والد: فرزند/جلسات/اطلاعیه.
-    /// کادر و مدیر: همهٔ دسته‌ها.
+    /// OR-07.1 TASK 01: به منبع مشترک CalendarRules.CategoryVisibleForRole منتقل شد (تقویم مدرسه و پرتال‌ها یک سیاست).
     /// </summary>
     private bool CategoryVisibleForRole(CalendarEventCategory category)
-    {
-        var allowed = ActiveRole switch
-        {
-            Domain.Security.AppRoles.Student => new[]
-            {
-                CalendarEventCategory.ClassSchedule, CalendarEventCategory.VirtualClass, CalendarEventCategory.Exam,
-                CalendarEventCategory.HomeworkDeadline, CalendarEventCategory.Occasion, CalendarEventCategory.Trip,
-                CalendarEventCategory.Competition, CalendarEventCategory.ParentMeeting, CalendarEventCategory.Counseling,
-            },
-            Domain.Security.AppRoles.Teacher => new[]
-            {
-                CalendarEventCategory.ClassSchedule, CalendarEventCategory.VirtualClass, CalendarEventCategory.Exam,
-                CalendarEventCategory.HomeworkDeadline, CalendarEventCategory.StaffMeeting, CalendarEventCategory.ParentMeeting,
-                CalendarEventCategory.Occasion, CalendarEventCategory.Counseling,
-            },
-            Domain.Security.AppRoles.Parent => new[]
-            {
-                CalendarEventCategory.ParentMeeting, CalendarEventCategory.Occasion, CalendarEventCategory.Holiday,
-                CalendarEventCategory.Exam, CalendarEventCategory.Trip, CalendarEventCategory.Competition,
-            },
-            _ => null, // کادر آموزشی/اداری — همهٔ دسته‌ها
-        };
-        return allowed is null || allowed.Contains(category);
-    }
+        => CalendarRules.CategoryVisibleForRole(category, ActiveRole);
 
     public sealed class CalendarEventRow
     {

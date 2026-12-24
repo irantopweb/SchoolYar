@@ -14,7 +14,9 @@ namespace SchoolYar.Web.Controllers;
 public class ParentPortalController(
     SchoolYarDbContext db,
     SchoolYar.Infrastructure.Services.IAcademicEvaluationService evaluation,
-    SchoolYar.Web.Services.IBellScheduleService bellSchedule) : Controller
+    SchoolYar.Web.Services.IBellScheduleService bellSchedule,
+    SchoolYar.Infrastructure.Services.ICalendarSyncService calendarSync,
+    SchoolYar.Infrastructure.Services.IAuditService auditService) : Controller
 {
     private Guid? UserId =>
         Guid.TryParse(User.FindFirst(ClaimTypes.NameIdentifier)?.Value, out var id) ? id : null;
@@ -145,9 +147,14 @@ public class ParentPortalController(
         var (evStart, evEnd) = (PersianDateHelper.JalaliToUtc(todayP), PersianDateHelper.JalaliToUtc(todayP.AddDays(14)));
         var evList = await db.SchoolCalendarEvents.AsNoTracking()
             .Where(e => e.SchoolId == student.SchoolId && !e.IsDeleted && e.Status == CalendarEventStatus.Planned
-                        && e.StartUtc >= evStart && e.StartUtc <= evEnd
-                        && (string.IsNullOrEmpty(e.AudienceCsv) || e.AudienceCsv.Contains("Parent") || e.AudienceCsv.Contains("All")))
-            .OrderBy(e => e.StartUtc).Take(6).ToListAsync();
+                        && e.StartUtc >= evStart && e.StartUtc <= evEnd)
+            .OrderBy(e => e.StartUtc).ToListAsync();
+        // OR-07.1 TASK 01: همان سیاست مشترک تقویم (CalendarRules.IsVisibleTo + CategoryVisibleForRole)
+        // رویدادهای HomeworkDeadline حذف می‌شوند چون تکالیف در فهرست «Homework» همین صفحه جدا نمایش داده می‌شوند
+        // (پیش‌تر رویداد مهلت تکلیف در Events هم می‌آمد و برای والد «تکراری» به‌نظر می‌رسید).
+        evList = evList.Where(e => CalendarRules.IsVisibleTo(e, Domain.Security.AppRoles.Parent)
+                                   && CalendarRules.CategoryVisibleForRole(e.Category, Domain.Security.AppRoles.Parent))
+            .Take(6).ToList();
         ViewData["Events"] = evList.Select(e => new EventParentRow
         {
             Title = e.Title, StartUtc = e.StartUtc,
@@ -293,7 +300,7 @@ public class ParentPortalController(
     {
         var guardian = await MyGuardianAsync();
         if (guardian is null) return View("NoProfile");
-        var meeting = await db.ParentMeetingRequests.FirstOrDefaultAsync(m =>
+        var meeting = await db.ParentMeetingRequests.Include(m => m.Student).FirstOrDefaultAsync(m =>
             m.Id == id && m.GuardianId == guardian!.Id && !m.IsDeleted);
         if (meeting is null) return NotFound();
         if (meeting.Status is ParentMeetingStatus.Completed or ParentMeetingStatus.Rejected)
@@ -301,8 +308,21 @@ public class ParentPortalController(
             TempData["Error"] = "امکان لغو این درخواست وجود ندارد.";
             return RedirectToAction(nameof(Child), new { id = studentId });
         }
+        var beforeStatus = meeting.Status;
         meeting.Status = ParentMeetingStatus.Cancelled;
+        meeting.ResponseNote = meeting.ResponseNote;
+        meeting.RespondedAtUtc = DateTime.UtcNow;
+        meeting.RespondedByUserId = UserId;
         await db.SaveChangesAsync();
+        // OR-07.1 TASK 02: لغو جلسه → رویداد تقویم مرتبط (با کلید meeting.Id) به Cancelled تغییر می‌یابد
+        await calendarSync.SyncParentMeetingAsync(meeting.SchoolId, meeting.Id,
+            $"جلسه والد–معلم: {meeting.Student?.FirstName ?? "دانش‌آموز"} {meeting.Student?.LastName ?? ""}".Trim(),
+            meeting.TeacherStaffId, meeting.StudentId, meeting.ScheduledStartUtc, meeting.ScheduledEndUtc,
+            active: false);
+        await auditService.LogAsync(nameof(ParentMeetingRequest), meeting.Id.ToString(),
+            SchoolYar.Domain.Entities.AuditAction.StatusChange,
+            summaryFa: $"لغو درخواست جلسه توسط والد — وضعیت {ParentMeetingRequest.ToFa(beforeStatus)} → {ParentMeetingRequest.ToFa(meeting.Status)}.",
+            schoolId: meeting.SchoolId);
         TempData["Success"] = "درخواست لغو شد.";
         return RedirectToAction(nameof(Child), new { id = studentId });
     }
