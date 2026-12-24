@@ -59,7 +59,7 @@
                         <td>@row.Title</td>
                         <td>@row.SubjectName</td>
                         <td>@row.ClassroomCount</td>
-                        <td>@(row.DueAtUtc is DateTime dueRow ? SchoolYar.Domain.Services.PersianDateHelper.ToJalaliDateTimeString(dueRow) : "—")</td>
+                        <td>@(row.DueAtUtc is DateTime dueRow ? SchoolYar.Domain.Entities.HomeworkRules.DueDisplayFa(dueRow) : "—")</td>
                         <td>@row.MaxScore</td>
                         <td><span class="badge @HomeworkRules.BadgeClass(row.Status)">@row.StatusFa</span></td>
                         <td>

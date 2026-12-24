@@ -139,6 +139,14 @@ public class FollowUpsController(
         ViewData["IsReviewer"] = isReviewer;
         ViewData["StatusOptions"] = Enum.GetValues<FollowUpActionStatus>()
             .Select(x => new Microsoft.AspNetCore.Mvc.Rendering.SelectListItem(MeetingFollowUpAction.ToFa(x), x.ToString())).ToList();
+        // OR-07.2.4 TASK 04: تاریخچهٔ اصلاحات/تغییرات هر اقدام (از AuditLogs) — جدا از وضعیت جاری
+        var idsStr = rows.Select(r => r.Id.ToString()).ToList();
+        var history = idsStr.Count == 0
+            ? new List<SchoolYar.Domain.Entities.AuditLog>()
+            : await db.AuditLogs.IgnoreQueryFilters().AsNoTracking()
+                .Where(l => l.EntityType == nameof(MeetingFollowUpAction) && idsStr.Contains(l.EntityId))
+                .OrderByDescending(l => l.OccurredAt).ToListAsync();
+        ViewData["History"] = history;
         ViewData["Title"] = isReviewer ? "اقدامات پیگیری جلسات (بازبینی مدیر)" : "اقدامات پیگیری من";
         return View();
     }
@@ -228,16 +236,18 @@ public class FollowUpsController(
         if (string.IsNullOrWhiteSpace(reasonFa))
         { TempData["Error"] = "برای بازگرداندن اقدام برای اصلاح، ذکر دلیل ضروری است."; return RedirectToAction(nameof(Index)); }
         if (!FollowUpWorkflow.CanTransition(a.Status, FollowUpActionStatus.NeedsRevision))
-        { TempData["Error"] = "فقط اقدام در انتظار تأیید مدیر قابل بازگرداندن برای اصلاح است."; return RedirectToAction(nameof(Index)); }
+        { TempData["Error"] = "فقط اقدام در انتظار تأیید مدیر یا تأیید نهایی‌شده قابل بازگرداندن برای اصلاح است."; return RedirectToAction(nameof(Index)); }
         var before = a.Status;
+        // OR-07.2.4 TASK 04: بازگرداندن پس از تأیید نهایی نیز با دلیل مجاز است و در تاریخچه/وضعیت تفکیک می‌شود
+        var postApproval = before == FollowUpActionStatus.Approved;
         a.Status = FollowUpActionStatus.NeedsRevision;
-        a.RevisionReasonFa = reasonFa.Trim();
+        a.RevisionReasonFa = postApproval ? $"[پس از تأیید نهایی] {reasonFa.Trim()}" : reasonFa.Trim();
         a.ReviewedByUserId = UserId; a.ReviewedAtUtc = DateTime.UtcNow;
         await db.SaveChangesAsync();
         await audit.LogAsync(nameof(MeetingFollowUpAction), a.Id.ToString(), AuditAction.StatusChange,
-            summaryFa: $"بازگرداندن اقدام پیگیری «{a.TitleFa}» برای اصلاح توسط مدیر: {MeetingFollowUpAction.ToFa(before)} → {MeetingFollowUpAction.ToFa(a.Status)} — دلیل: {reasonFa.Trim()}.",
+            summaryFa: $"{(postApproval ? "بازگرداندن پس از تأیید نهایی" : "بازگرداندن")} اقدام پیگیری «{a.TitleFa}» برای اصلاح توسط مدیر: {MeetingFollowUpAction.ToFa(before)} → {MeetingFollowUpAction.ToFa(a.Status)} — دلیل: {reasonFa.Trim()}.",
             schoolId: a.SchoolId);
-        TempData["Success"] = "اقدام با ذکر دلیل برای اصلاح بازگردانده شد.";
+        TempData["Success"] = postApproval ? "اقدام تأییدشده با ذکر دلیل برای اصلاح بازگردانده شد." : "اقدام با ذکر دلیل برای اصلاح بازگردانده شد.";
         return RedirectToAction(nameof(Index));
     }
 

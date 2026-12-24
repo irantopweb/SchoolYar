@@ -1,0 +1,104 @@
+@using SchoolYar.Domain.Entities
+@using SchoolYar.Domain.Services
+@{
+    Layout = null;
+    var m = ViewData["Meeting"] as ParentMeetingRequest;
+    var actions = ViewData["FollowUps"] as List<MeetingFollowUpAction> ?? new();
+    var completeness = ViewData["Completeness"] is ParentMeetingCompleteness cc ? cc : ParentMeetingCompleteness.InProgress;
+    var now = DateTime.UtcNow;
+    if (m is null) { return; }
+}
+<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>صورت‌جلسهٔ جلسهٔ والد–معلم | مدرسه‌یار</title>
+    <link rel="stylesheet" href="~/lib/bootstrap/css/bootstrap.rtl.min.css" />
+    <link rel="stylesheet" href="~/lib/bootstrap-icons/bootstrap-icons.min.css" />
+    <link rel="stylesheet" href="~/css/site.css" asp-append-version="true" />
+    <style>
+        @@media print { .no-print { display: none !important; } body { font-size: 11pt; } }
+        body { padding: 24px; }
+        .doc-box { max-width: 780px; margin: 0 auto; }
+        .doc-table th, .doc-table td { border: 1px solid #cbd5e1; padding: 6px 8px; }
+        .signrow { display: flex; justify-content: space-between; margin-top: 40px; padding-top: 16px; border-top: 1px dashed #94a3b8; }
+    </style>
+</head>
+<body>
+    <div class="doc-box">
+        <div class="d-flex flex-wrap gap-2 mb-3 no-print">
+            <button type="button" class="btn btn-primary btn-sm" onclick="window.print()"><i class="bi bi-printer"></i> چاپ مرورگر</button>
+            <a class="btn btn-outline-secondary btn-sm" href="/ParentPortal/MeetingDetails/@m.Id"><i class="bi bi-arrow-right"></i> بازگشت به جزئیات جلسه</a>
+            <span class="text-muted small align-self-center">نسخهٔ عمومی خانواده — بدون یادداشت محرمانه</span>
+        </div>
+
+        <h4 class="mb-1">@(string.IsNullOrWhiteSpace(m.TitleFa) ? "صورت‌جلسهٔ جلسهٔ والد–معلم" : m.TitleFa)</h4>
+        <div class="text-muted small mb-3">
+            شمارهٔ جلسه: @m.Id.ToString()[..8] — تاریخ تولید: @PersianDateHelper.ToJalaliDateTimeString(now)
+        </div>
+
+        <table class="doc-table w-100 small mb-3">
+            <tbody>
+                <tr><th style="width:28%">دانش‌آموز</th><td>@(m.Student is null ? "—" : m.Student.FirstName + " " + m.Student.LastName) — کلاس: @(m.Student?.Classroom?.Name ?? "—")</td></tr>
+                <tr><th>معلم</th><td>@(m.TeacherStaff is null ? "—" : m.TeacherStaff.FirstName + " " + m.TeacherStaff.LastName)</td></tr>
+                <tr><th>نوع برگزاری</th><td>@ParentMeetingRequest.ModeFa(m.Mode)</td></tr>
+                <tr><th>وضعیت</th><td>@ParentMeetingRequest.ToFa(m.Status) — @ParentMeetingCompletenessRules.ToFa(completeness)</td></tr>
+                <tr><th>زمان واقعی برگزاری</th><td>@(m.ActualStartUtc is DateTime a1 && m.ActualEndUtc is DateTime a2 ? PersianDateHelper.ToJalaliDateTimeString(a1) + " تا " + PersianDateHelper.ToJalaliDateTimeString(a2) : (m.ScheduledStartUtc is DateTime s ? PersianDateHelper.ToJalaliDateTimeString(s) + " (زمان واقعی ثبت نشده)" : "—"))</td></tr>
+                <tr><th>حضور</th><td>معلم: @ParentMeetingRequest.AttendanceFa(m.TeacherAttendance) — والد: @ParentMeetingRequest.AttendanceFa(m.ParentAttendance) — دانش‌آموز: @ParentMeetingRequest.AttendanceFa(m.StudentAttendance)</td></tr>
+            </tbody>
+        </table>
+
+        @if (!string.IsNullOrWhiteSpace(m.OutcomeFa))
+        {
+            <h6>نتیجه و صورت‌جلسه</h6>
+            <p class="small">@m.OutcomeFa</p>
+        }
+        @if (!string.IsNullOrWhiteSpace(m.MinutesTopicsFa))
+        {
+            <h6>موضوعات مطرح‌شده</h6>
+            <p class="small">@m.MinutesTopicsFa</p>
+        }
+        @if (!string.IsNullOrWhiteSpace(m.MinutesDecisionsFa))
+        {
+            <h6>مصوبات و تصمیمات</h6>
+            <p class="small">@m.MinutesDecisionsFa</p>
+        }
+        @if (!string.IsNullOrWhiteSpace(m.MinutesAgreementsFa))
+        {
+            <h6>توافقات مدرسه و خانواده</h6>
+            <p class="small">@m.MinutesAgreementsFa</p>
+        }
+        @if (!string.IsNullOrWhiteSpace(m.SharedSummaryFa))
+        {
+            <h6>خلاصهٔ قابل انتشار</h6>
+            <p class="small">@m.SharedSummaryFa</p>
+        }
+
+        @if (actions.Count > 0)
+        {
+            <h6>مصوبات و اقدامات پیگیری</h6>
+            <table class="doc-table w-100 small mb-3">
+                <thead><tr><th>مصوبه</th><th>مسئول</th><th>مهلت</th><th>وضعیت اجرا</th></tr></thead>
+                <tbody>
+                    @foreach (var a in actions)
+                    {
+                        <tr>
+                            <td>@a.TitleFa</td>
+                            <td>@MeetingFollowUpAction.OwnerKindFa(a.OwnerKind)</td>
+                            <td>@(a.DueAtUtc is DateTime dd ? PersianDateHelper.ToJalaliString(dd) : "—")</td>
+                            <td>@MeetingFollowUpAction.ToFa(a.Status) @(a.IsOverdue(now) && !FollowUpWorkflow.IsFinal(a.Status) ? " (معوق)" : "")</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        }
+
+        <div class="signrow small">
+            <span>امضای معلم / مسئول مدرسه: .......................</span>
+            <span>امضای والدین: .......................</span>
+        </div>
+        <div class="text-muted small mt-3">این سند از سامانه‌یار تولید شده است — نسخهٔ عمومی قابل ارائه به خانواده (بدون یادداشت محرمانه).</div>
+    </div>
+</body>
+</html>

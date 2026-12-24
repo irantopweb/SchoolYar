@@ -21,7 +21,7 @@
             @if (ViewData["TeacherName"] is string tn && !string.IsNullOrWhiteSpace(tn)) { <span> — معلم: @tn</span> }
             <br />
             انتشار: @(hw.PublishedAtUtc is DateTime pub ? PersianDateHelper.ToJalaliDateTimeString(pub) : "—")
-            — مهلت تحویل: @(hw.DueAtUtc is DateTime dueHw ? PersianDateHelper.ToJalaliDateTimeString(dueHw) : "—")
+            — مهلت تحویل: @(hw.DueAtUtc is DateTime dueHw ? SchoolYar.Domain.Entities.HomeworkRules.DueDisplayFa(dueHw) : "—")
             — نمره کامل: @hw.MaxScore
         </div>
         <div class="d-flex flex-wrap gap-1 mb-2">

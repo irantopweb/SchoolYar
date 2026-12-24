@@ -5,6 +5,8 @@
     var rows = ViewData["Rows"] as List<SchoolYar.Web.Controllers.FollowUpsController.FollowUpRow> ?? new();
     var isReviewer = ViewData["IsReviewer"] is bool rv && rv;
     var statusOptions = ViewData["StatusOptions"] as List<Microsoft.AspNetCore.Mvc.Rendering.SelectListItem> ?? new();
+    // OR-07.2.4 TASK 04: تاریخچهٔ تغییرات (جدا از وضعیت جاری) — از AuditLogs
+    var history = ViewData["History"] as List<SchoolYar.Domain.Entities.AuditLog> ?? new();
     var q = Context.Request.Query;
 }
 
@@ -111,6 +113,16 @@ else
                                 <button class="btn btn-sm btn-outline-danger"><i class="bi bi-arrow-counterclockwise"></i> بازگرداندن برای اصلاح</button>
                             </form>
                         }
+                        @* OR-07.2.4 TASK 04: «بازگرداندن پس از تأیید نهایی» توسط مدیر با ذکر دلیل — در تاریخچه ثبت می‌شود *@
+                        @if (isReviewer && a.Status == FollowUpActionStatus.Approved)
+                        {
+                            <form method="post" action="/FollowUps/RequestRevision" class="d-flex gap-1 mt-1">
+                                @Html.AntiForgeryToken()
+                                <input type="hidden" name="id" value="@a.Id" />
+                                <input type="text" name="reasonFa" class="form-control form-control-sm" style="min-width:160px" placeholder="دلیل بازگرداندن پس از تأیید نهایی" />
+                                <button class="btn btn-sm btn-outline-warning" title="بازگرداندن اقدام تأییدشده برای اصلاح (با دلیل — در تاریخچه ثبت می‌شود)"><i class="bi bi-arrow-counterclockwise"></i> بازگرداندن پس از تأیید</button>
+                            </form>
+                        }
                         @if (isReviewer && SchoolYar.Domain.Entities.FollowUpWorkflow.CanTransition(a.Status, FollowUpActionStatus.Cancelled))
                         {
                             <form method="post" action="/FollowUps/Cancel" class="d-flex gap-1 mt-1">
@@ -131,6 +143,24 @@ else
                         }
                         <a class="btn btn-sm btn-link p-0 ms-auto" href="@meetingLink">جزئیات جلسه</a>
                     </div>
+                    @{
+                        // OR-07.2.4 TASK 04: تاریخچهٔ تغییرات این اقدام (جدا از وضعیت جاری)
+                        var aHist = history.Where(h => h.EntityId == a.Id.ToString()).ToList();
+                    }
+                    @if (aHist.Count > 0)
+                    {
+                        <details class="mt-2 small">
+                            <summary class="text-muted">تاریخچهٔ تغییرات (@aHist.Count)</summary>
+                            <ul class="list-unstyled mb-0 mt-1">
+                                @foreach (var h in aHist.Take(10))
+                                {
+                                    <li class="border-bottom py-1">
+                                        <span class="text-muted">@PersianDateHelper.ToJalaliDateTimeString(h.OccurredAt)</span> — @h.SummaryFa
+                                    </li>
+                                }
+                            </ul>
+                        </details>
+                    }
                 </div>
             </div>
         }

@@ -81,7 +81,7 @@
                     <div class="d-flex justify-content-between border-bottom py-2 small">
                         <div>
                             <a href="/StudentPortal/Homework/@h.Id" class="text-decoration-none">@h.Title</a>
-                            <div class="text-muted">@h.Subject — @(h.DueAtUtc is DateTime dueD ? SchoolYar.Domain.Services.PersianDateHelper.ToJalaliDateTimeString(dueD) : "—")</div>
+                            <div class="text-muted">@h.Subject — @(h.DueAtUtc is DateTime dueD ? SchoolYar.Domain.Entities.HomeworkRules.DueDisplayFa(dueD) : "—")</div>
                         </div>
                         <span class="badge @SchoolYar.Domain.Entities.HomeworkRules.BadgeClass(h.Status) align-self-center">@h.StatusFa</span>
                     </div>
@@ -99,7 +99,7 @@
                     <div class="d-flex justify-content-between border-bottom py-2 small opacity-75">
                         <div>
                             <a href="/StudentPortal/Homework/@h.Id" class="text-decoration-none text-muted">@h.Title</a>
-                            <div class="text-muted">@h.Subject — @(h.DueAtUtc is DateTime dueD2 ? SchoolYar.Domain.Services.PersianDateHelper.ToJalaliDateTimeString(dueD2) : "—")</div>
+                            <div class="text-muted">@h.Subject — @(h.DueAtUtc is DateTime dueD2 ? SchoolYar.Domain.Entities.HomeworkRules.DueDisplayFa(dueD2) : "—")</div>
                         </div>
                         <span class="badge @SchoolYar.Domain.Entities.HomeworkRules.BadgeClass(h.Status) align-self-center">@h.StatusFa</span>
                     </div>
@@ -170,6 +170,8 @@
                     <div>@a.Body</div>
                     @if (!string.IsNullOrEmpty(a.LinkUrl))
                     { <a href="@a.LinkUrl" class="text-decoration-none small">مشاهده ←</a> }
+                    else if (a.LinkInvalid)
+                    { <span class="text-muted small"><i class="bi bi-link-45deg"></i> منبع این اعلان دیگر در دسترس نیست</span> }
                 </div>
             }
             @if (announcements.Count == 0) { <p class="text-muted small mb-0">اطلاعیه‌ای نیست.</p> }

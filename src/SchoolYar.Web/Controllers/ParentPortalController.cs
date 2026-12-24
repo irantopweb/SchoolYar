@@ -554,6 +554,30 @@ public class ParentPortalController(
         return File(bytes, "application/pdf", $"meeting-minutes-public-{m.Id:N}.pdf");
     }
 
+    /// <summary>
+    /// OR-07.2.4 TASK 01: نسخهٔ چاپی HTML صورت‌جلسه (عمومی — بدون یادداشت محرمانه) برای مرورگرهایی که
+    /// دانلود PDF را در سطح کلاینت مسدود می‌کنند (ERR_BLOCKED_BY_CLIENT). کاملاً از دادهٔ مجاز همان والد ساخته می‌شود.
+    /// </summary>
+    [HttpGet]
+    public async Task<IActionResult> MeetingMinutesPrint(Guid id)
+    {
+        var guardian = await MyGuardianAsync();
+        if (guardian is null) return Forbid();
+        var m = await db.ParentMeetingRequests.IgnoreQueryFilters().AsNoTracking()
+            .Include(x => x.Student).ThenInclude(s => s!.Classroom)
+            .Include(x => x.TeacherStaff)
+            .FirstOrDefaultAsync(x => x.Id == id && x.GuardianId == guardian.Id && !x.IsDeleted);
+        if (m is null) return NotFound();
+        var actions = await db.MeetingFollowUpActions.IgnoreQueryFilters().AsNoTracking()
+            .Where(a => a.MeetingId == m.Id && a.SchoolId == m.SchoolId && !a.IsDeleted)
+            .OrderByDescending(a => a.CreatedAt).ToListAsync();
+        ViewData["Meeting"] = m;
+        ViewData["FollowUps"] = actions;
+        ViewData["Completeness"] = ParentMeetingCompletenessRules.Classify(m, DateTime.UtcNow, actions);
+        ViewData["Title"] = "صورت‌جلسه — نمای چاپ";
+        return View();
+    }
+
     public sealed class TrendPoint
     {
         public string Label { get; set; } = string.Empty;

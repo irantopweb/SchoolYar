@@ -318,6 +318,21 @@ public static class HomeworkRules
             : $"سال {y} بیرون از بازهٔ معقول ۱۹۰۰–۲۱۰۰ میلادی است.";
     }
 
+    /// <summary>OR-07.2.4 TASK 03: عبارت فارسی نمایش‌داده‌شده به‌جای تاریخ مشکوک.</summary>
+    public const string SuspiciousDueDisplayFa = "تاریخ نیازمند بررسی";
+
+    /// <summary>
+    /// OR-07.2.4 TASK 03: نمایش امن «مهلت تکلیف» برای کاربر — اگر تاریخ مشکوک باشد،
+    /// به‌جای تاریخ غیرمنطقی (مثل سال شمسی ۰۷۸۴) عبارت «تاریخ نیازمند بررسی» نمایش داده می‌شود.
+    /// این متد برای همهٔ صفحاتی که مهلت تکلیف را نشان می‌دهند یکسان به‌کار می‌رود.
+    /// </summary>
+    public static string DueDisplayFa(DateTime? dueUtc)
+    {
+        if (dueUtc is null) return "—";
+        if (IsSuspiciousDueDate(dueUtc)) return SuspiciousDueDisplayFa;
+        return SchoolYar.Domain.Services.PersianDateHelper.ToJalaliDateTimeString(dueUtc.Value);
+    }
+
     public static string ToFa(HomeworkStatus s) => s switch
     {
         HomeworkStatus.Draft => "پیش‌نویس",

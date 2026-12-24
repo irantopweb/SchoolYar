@@ -27,6 +27,16 @@ public class MessagesController(SchoolYarDbContext db) : Controller
             .OrderByDescending(m => m.CreatedAt)
             .Skip((page - 1) * pageSize).Take(pageSize)
             .ToListAsync();
+        // OR-07.2.4 TASK 02: اعتبارسنجی لینک اعلان‌ها (اعلان تاریخی حفظ می‌شود؛ لینک شکسته نمایش داده نمی‌شود)
+        var schoolIdClaim = User.FindFirst("school_id")?.Value;
+        Guid? schoolId = Guid.TryParse(schoolIdClaim, out var sid) ? sid : null;
+        var linkCache = new Dictionary<string, (string? Safe, bool Invalid)>(StringComparer.OrdinalIgnoreCase);
+        foreach (var link in items.Select(i => i.LinkUrl).Where(l => !string.IsNullOrWhiteSpace(l)).Distinct())
+        {
+            var v = await SchoolYar.Web.Services.NotificationLinkValidator.ValidateAsync(db, link, schoolId);
+            linkCache[link!] = (v.SafeLinkUrl, v.IsInvalid);
+        }
+
         var rows = items.Select(m => new MessageListRow
         {
             Id = m.Id,
@@ -38,7 +48,8 @@ public class MessagesController(SchoolYarDbContext db) : Controller
                 Domain.Entities.MessageType.Security => "امنیتی",
                 _ => "سیستمی",
             },
-            LinkUrl = m.LinkUrl,
+            LinkUrl = !string.IsNullOrWhiteSpace(m.LinkUrl) && linkCache.TryGetValue(m.LinkUrl!, out var lc) ? lc.Safe : m.LinkUrl,
+            LinkInvalid = !string.IsNullOrWhiteSpace(m.LinkUrl) && linkCache.TryGetValue(m.LinkUrl!, out var lo) && lo.Invalid,
             CreatedAtJalali = Domain.Services.PersianDateHelper.ToJalaliDateTimeString(m.CreatedAt),
             IsRead = m.IsRead,
         }).ToList();

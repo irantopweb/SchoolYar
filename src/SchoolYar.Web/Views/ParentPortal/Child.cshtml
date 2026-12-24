@@ -123,7 +123,7 @@
                 <tr>
                     <td>@h.Title</td>
                     <td>@h.Subject</td>
-                    <td>@(h.DueAtUtc is DateTime dueC ? SchoolYar.Domain.Services.PersianDateHelper.ToJalaliDateTimeString(dueC) : "—")</td>
+                    <td>@(h.DueAtUtc is DateTime dueC ? SchoolYar.Domain.Entities.HomeworkRules.DueDisplayFa(dueC) : "—")</td>
                     <td><span class="badge status-pending">@h.StatusFa</span></td>
                     <td>@(h.Score?.ToString("0.##") ?? "—")</td>
                 </tr>

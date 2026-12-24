@@ -140,6 +140,8 @@ public static class FollowUpWorkflow
         (FollowUpActionStatus.InProgress, FollowUpActionStatus.Cancelled) => true,
         (FollowUpActionStatus.NeedsRevision, FollowUpActionStatus.Cancelled) => true,
         (FollowUpActionStatus.SubmittedForApproval, FollowUpActionStatus.Cancelled) => true,
+        // OR-07.2.4 TASK 04: «بازگرداندن پس از تأیید نهایی» — فقط مدیر با ذکر دلیل (تاریخچهٔ اصلاحات ثبت می‌شود)
+        (FollowUpActionStatus.Approved, FollowUpActionStatus.NeedsRevision) => true,
         _ => false,
     };
 

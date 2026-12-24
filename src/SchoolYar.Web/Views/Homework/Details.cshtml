@@ -21,7 +21,7 @@
         <div class="d-flex flex-wrap gap-3 align-items-center">
             <div><strong>@hw.Title</strong> <span class="text-muted small">— @hw.Subject?.Name</span></div>
             <span class="badge @HomeworkRules.BadgeClass(hw.Status)">@HomeworkRules.ToFa(hw.Status)</span>
-            <span class="small text-muted">مهلت: @(hw.DueAtUtc is DateTime dueHw ? SchoolYar.Domain.Services.PersianDateHelper.ToJalaliDateTimeString(dueHw) : "—")</span>
+            <span class="small text-muted">مهلت: @(hw.DueAtUtc is DateTime dueHw ? SchoolYar.Domain.Entities.HomeworkRules.DueDisplayFa(dueHw) : "—")</span>
             <span class="small text-muted">تحویل‌شده: @ViewData["SubmittedCount"] / @Model.Count — تصحیح‌شده: @ViewData["GradedCount"]</span>
             @if (hw.Status == HomeworkStatus.Draft || hw.Status == HomeworkStatus.Scheduled)
             {

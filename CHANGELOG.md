@@ -1,5 +1,28 @@
 # CHANGELOG
 
+## [0.12.41] — ۱۴۰۵/۱۰/۰۴
+### OR-07.2.4 — بستن ایرادات نهایی جلسات/مصوبات پیش از نظام مشاوره (TASK 01–04)
+
+- **TASK 01 — راستی‌آزمایی واقعی PDF صورت‌جلسه (OR0722-MINUTES):**
+  - دانلود واقعی با نشست مدیر از `/MeetingsAdmin/MinutesPdf/{id}` روی `SchoolYar_Test`: PDF داخلی (۴۹٬۸۹۰ بایت) و PDF عمومی (۴۷٬۱۸۷ بایت)، هر دو `200 OK` با `Content-Type: application/pdf` و `Content-Disposition: attachment; filename=…pdf` (هر دو دارای `filename*` UTF-8).
+  - راستی‌آزمایی واقعی محتوای دو فایل با PdfPig (`Or0724PdfVerificationTests`، فایل‌ها در `artifacts/or0724_pdf/` خارج از Git): هر دو PDF معتبر (`%PDF-1.4`، `%%EOF`، FontFile2 و FlateDecode)؛ متن قابل استخراج؛ **حاوی `OR0722-PUBLIC` در عمومی و `OR0722-SECRET` در داخلی؛ PDF عمومی به هیچ شکل حاوی `SECRET` یا «محرمانه» نیست**؛ شکل‌دهی حروف فارسی (Presentation Forms) سالم؛ هیچ کلمه‌ای از محدودهٔ صفحه خارج نیست.
+  - کنترل دسترسی مستقیم حفظ شد: دانش‌آموز → `302 AccessDenied` روی هر سه مسیر؛ والد غیرصاحب → `302` روی `MinutesPdf`، و `200` روی مسیر اختصاصی خودش (`/ParentPortal/MeetingMinutesPdf/{id}`).
+  - **علت `ERR_BLOCKED_BY_CLIENT` (مرورگر ارزیاب):** مسدودسازی در سطح کلاینت (افزونه/بلاکر) برای دانلود فایل با پسوند pdf، نه در سرور. بدون تضعیف تنظیمات امنیتی رفع شد: مسیر جدید **`GET /ParentPortal/MeetingMinutesPrint/{id}`** (ویو `ParentPortal/MeetingMinutesPrint.cshtml`، صفحهٔ چاپی HTML مستقل با دکمهٔ چاپ مرورگر؛ فقط دادهٔ عمومیِ همان والد، بدون یادداشت محرمانه) و لینک «نمای چاپی صورت‌جلسه» در `ParentPortal/MeetingDetails.cshtml`. بررسی عملی: `200`، حاوی `OR0722` و **بدون `SECRET`**.
+- **TASK 02 — رفع ریشه‌ای لینک شکستهٔ اعلان (OR063-AfterDue / `82d3ac41-…`):**
+  - ریشه‌یابی: تکلیف `82d3ac41…` در `SchoolYar_Test` **وجود ندارد** (تکلیف واقعی `OR063-AfterDue` شناسهٔ `1066B7CE-…` دارد)؛ ۴ اعلان تاریخی با `LinkUrl=/StudentPortal/Homework/82d3ac41…` از دادهٔ قدیمی باقی مانده بود و به صفحهٔ ۴۰۴ می‌خورد.
+  - سرویس جدید `NotificationLinkValidator` (اعتبارسنجی لینک اعلان): برای مسیرهای شناخته‌شده (تکلیف، درس، پذیرش) وجود منبع و وضعیت قابل‌دسترس را بررسی می‌کند؛ اگر نامعتبر → لینک نمایش داده نمی‌شود (`LinkUrl=null`) و پرچم `LinkInvalid` ست و پیام فارسی «منبع این اعلان دیگر در دسترس نیست» نمایش داده می‌شود؛ **اعلان حذف نمی‌شود**. اعمال در `MessagesController.Index` (و `MessageListRow.LinkInvalid`) + `StudentPortalController.Dashboard` (اعلان‌ها). پیام فارسی در `Messages/Index.cshtml` و `StudentPortal/Dashboard.cshtml`.
+  - بررسی عملی: داشبورد دانش‌آموز دیگر `82d3ac41` را لینک نمی‌کند، `OR063-AfterDue` حفظ شده و پیام «منبع این اعلان دیگر در دسترس نیست» نمایش داده می‌شود.
+- **TASK 03 — تاریخ‌های تاریخی نامعتبر (سال ۰۷۸۴):**
+  - متد مشترک `HomeworkRules.DueDisplayFa(dueUtc)` (Domain): برای تاریخ مشکوک (`IsSuspiciousDueDate` — سال خارج از ۱۹۰۰–۲۱۰۰) به‌جای تاریخ غیرمنطقی عبارت **«تاریخ نیازمند بررسی»** برمی‌گرداند و برای معتبر تاریخ شمسی. اعمال در `StudentPortal/Dashboard` (هر دو بخش)، `StudentPortal/Homework`, `StudentPortal/HomeworkDetails`, `Homework/Index`, `Homework/Details`, `ParentPortal/Child`, `TeacherPortal/Grading` و `StudentPortalController.Subject` (DueAtJalali).
+  - ابزار کنترل‌شدهٔ مدیر `Homework/DueDateRepair` (تأیید صریح `confirmed`، ورود دستی تاریخ معتبر، Audit، همگام‌سازی تقویم) بدون تغییر حفظ شد؛ هیچ اصلاح خودکاری روی داده اجرا نشد. بررسی عملی: در داشبورد دانش‌آموز دیگر `0784` نمایش داده نمی‌شود و به‌جایش «تاریخ نیازمند بررسی» می‌آید.
+- **TASK 04 — جزئیات نهایی مصوبات:**
+  - ماشین حالت `FollowUpWorkflow`: گذار جدید `(Approved → NeedsRevision)` = «بازگرداندن پس از تأیید نهایی» (فقط مدیر و با دلیل اجباری).
+  - `FollowUpsController.RequestRevision`: اجازهٔ بازگرداندن برای دو وضعیت `SubmittedForApproval` و `Approved`؛ برای پس از تأیید نهایی، `RevisionReasonFa` با پیشوند `[پس از تأیید نهایی]` ذخیره و Audit با متن «بازگرداندن پس از تأیید نهایی … دلیل: …».
+  - تاریخچهٔ تغییرات هر اقدام در `/FollowUps` (`ViewData["History"]` از `AuditLogs` با `EntityType=MeetingFollowUpAction`) به‌صورت `<details>` جدا از وضعیت جاری نمایش داده می‌شود؛ دکمهٔ «بازگرداندن پس از تأیید» برای مدیر روی اقدام `Approved` در ویو اضافه شد.
+  - بررسی عملی `/FollowUps` مدیر: بخش «تاریخچهٔ تغییرات» و «بازگرداندن پس از تأیید» دیده می‌شود. **تبدیل مصوبات متنی تاریخی (`FollowUpActionsFa`) به اقدامات ساخت‌یافته در این نشست انجام نشد** (باقی؛ مصوبات قبلی دست‌نخورده و بدون شمارش دوباره).
+- **تست‌ها:** `Or0724PdfVerificationTests` (۱ تست جدید — بررسی واقعی دو فایل PDF با PdfPig)؛ اجرای متمرکز: **۴۴/۴۴ سبز** (FollowUp + Completeness + Timing + PDF). Build تک‌کارگری: ۰ خطا. نسخه در Sponsor: `0.12.41`.
+- **صادقانه — تست‌نشده/انجام‌نشده:** «تبدیل کنترل‌شدهٔ مصوبات متنی تاریخی به اقدامات پیگیری» باید بررسی شود (در این نشست تکمیل نشد)؛ «مصوبهٔ Approved → NeedsRevision» فقط در کد و ویو دیده شد (سناریوی واقعی Test به‌صورت گردش کامل اجرا نشد)؛ روی `SchoolYar_Dev` هیچ عملیاتی انجام نشد.
+
 ## [0.12.40] — ۱۴۰۵/۱۰/۰۴
 ### OR-07.2.3 زیرفاز ۲ — مستند رسمی صورت‌جلسه (PDF عمومی و داخلی) (TASK 04)
 

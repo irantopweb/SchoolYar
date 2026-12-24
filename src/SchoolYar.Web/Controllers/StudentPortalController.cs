@@ -81,6 +81,20 @@ public class StudentPortalController(SchoolYarDbContext db, SchoolYar.Web.Servic
             .OrderByDescending(m => m.CreatedAt)
             .Select(m => new AnnouncementRow { Title = m.Title, Body = m.Body, CreatedAt = m.CreatedAt, LinkUrl = m.LinkUrl, TypeFa = MessageTypeFa.ToFa(m.Type) })
             .Take(6).ToListAsync();
+        // OR-07.2.4 TASK 02: اعتبارسنجی لینک اعلان‌ها — اعلان تاریخی حفظ می‌شود؛ لینک شکسته نمایش داده نمی‌شود
+        var annLinkCache = new Dictionary<string, SchoolYar.Web.Services.NotificationLinkValidator.Result>(StringComparer.OrdinalIgnoreCase);
+        foreach (var a in announcements.Where(a => !string.IsNullOrWhiteSpace(a.LinkUrl)))
+        {
+            if (!annLinkCache.ContainsKey(a.LinkUrl!))
+                annLinkCache[a.LinkUrl!] = await SchoolYar.Web.Services.NotificationLinkValidator.ValidateAsync(db, a.LinkUrl, student.SchoolId);
+        }
+        foreach (var a in announcements)
+        {
+            if (string.IsNullOrWhiteSpace(a.LinkUrl)) continue;
+            var v = annLinkCache[a.LinkUrl!];
+            a.LinkUrl = v.SafeLinkUrl;
+            a.LinkInvalid = v.IsInvalid;
+        }
 
         // Phase 3.1: نمرات و کلاس‌های مجازی دانش‌آموز
         // TASK 06: نمرات فقط سال تحصیلی جاری را نشان دهند؛ نمرات تاریخی سال‌های قبل به‌عنوان نمرات سال جاری نمایش داده نشوند.
@@ -216,7 +230,7 @@ public class StudentPortalController(SchoolYarDbContext db, SchoolYar.Web.Servic
                                   select new SubjectHomeworkRow
                                   {
                                       Id = hw.Id, Title = hw.Title, DueAtUtc = hw.DueAtUtc,
-                                      DueAtJalali = hw.DueAtUtc.HasValue ? PersianDateHelper.ToJalaliDateTimeString(hw.DueAtUtc.Value) : "—",
+                                      DueAtJalali = HomeworkRules.DueDisplayFa(hw.DueAtUtc),
                                       Status = sub == null ? SubmissionStatus.NotSubmitted : sub.Status,
                                       StatusFa = sub == null ? HomeworkRules.ToFa(SubmissionStatus.NotSubmitted) : HomeworkRules.ToFa(sub.Status),
                                       Score = sub != null && sub.Status == SubmissionStatus.PublishedResult ? sub.Score : null,
@@ -292,7 +306,8 @@ public class StudentPortalController(SchoolYarDbContext db, SchoolYar.Web.Servic
         public string StatusClass { get; set; } = "status-info";
     }
     public sealed class HomeworkRow { public Guid Id { get; set; } public string Title { get; set; } = string.Empty; public string Subject { get; set; } = string.Empty; public DateTime? DueAtUtc { get; set; } public SubmissionStatus Status { get; set; } public string StatusFa { get; set; } = string.Empty; public decimal? Score { get; set; } }
-    public sealed class AnnouncementRow { public string Title { get; set; } = string.Empty; public string Body { get; set; } = string.Empty; public DateTime CreatedAt { get; set; } public string? LinkUrl { get; set; } public string TypeFa { get; set; } = string.Empty; }
+    // OR-07.2.4 TASK 02: LinkInvalid — لینک اعلان نامعتبر (منبع حذف/دردسترس نیست)
+    public sealed class AnnouncementRow { public string Title { get; set; } = string.Empty; public string Body { get; set; } = string.Empty; public DateTime CreatedAt { get; set; } public string? LinkUrl { get; set; } public string TypeFa { get; set; } = string.Empty; public bool LinkInvalid { get; set; } }
     public sealed class GradeRow { public string Subject { get; set; } = string.Empty; public string Exam { get; set; } = string.Empty; public decimal Score { get; set; } public decimal Max { get; set; } public string? YearFa { get; set; } public string? TermFa { get; set; } }
     public sealed class VirtualRow { public Guid Id { get; set; } public string Title { get; set; } = string.Empty; public DateTime ScheduledStartUtc { get; set; } public VirtualSessionStatus Status { get; set; } public string StatusFa { get; set; } = string.Empty; }
 
