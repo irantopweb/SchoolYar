@@ -1,5 +1,26 @@
 # OR-07 — گزارش انتقال کار (Handover) برای نشست بعدی
 
+> ## OR-07.2.1 — وضعیت (۱۴۰۵/۱۰/۰۴، نسخه ۰.۱۲.۳۶، commits `e44e6b5` + `f168c12` + `989a085`)
+>
+> ### ✅ تحویل‌شده در این نشست
+> - **SF-A `e44e6b5` (TASK 01 + بخشی از TASK 03):** `IParentMeetingWorkflowService` سرویس مرکزی انتقال وضعیت؛ `ParentMeetingTimingRules` خالص؛ `MeetingRespond` دیگر `action=complete` را نمی‌پذیرد؛ `MeetingResult` الزام زمان‌سپری‌شده + نتیجه/حضور + زمان واقعی + حضور هر شرکت‌کننده + صورت‌جلسه ساخت‌یافته + اصلاح با دلیل + شمارندهٔ اصلاح + Audit + پیام صادقانه؛ صفحهٔ `GET /TeacherPortal/MeetingComplete/{id}` (فرم ثبت برگزاری)؛ لینک «ثبت برگزاری و صورت‌جلسه» در `TeacherPortal/Meetings`؛ فیلدهای `ActualStartUtc/ActualEndUtc`+`Teacher/Parent/StudentAttendance`+`TitleFa`+`Minutes*`+`IsIncomplete` (migration `20261224143335_AddMeetingLifecycleDetails`)؛ تست `ParentMeetingTimingTests` (۵).
+> - **SF-B `f168c12` (TASK 02):** لینک منوی «مرکز جلسات اولیا و مربیان»؛ `schooladmin` در TeacherPortal → ریدایرکت به `MeetingsAdmin`؛ کارت‌های آماری جدید (درخواست‌های جدید، در انتظار پاسخ، در انتظار تأیید طرفین، تأییدشده، امروز، هفتهٔ آینده، برگزارشده، لغو/رد، ناقص، پیگیری باز، معوق)؛ فیلتر نوع جلسه؛ برچسب ناقص؛ سابقهٔ جلسات در پروندهٔ ۳۶۰ (`Students/Profile`).
+> - **SF-C `989a085` (TASK 04):** موجودیت `MeetingFollowUpAction` + `FollowUpWorkflow` + Migration `20261224145221_AddMeetingFollowUpActions`؛ `FollowUpsController` (`/FollowUps` Index + Start/Submit + Approve/RequestRevision/Cancel — همه با کنترل مالکیت/نقش، ماشین حالت و Audit)؛ `MeetingsAdmin.AddFollowUpAction` + فرم/فهرست اقدامات در `MeetingsAdmin/Details`؛ ویو `FollowUps/Index`؛ تست `FollowUpWorkflowTests` (۱۹). مجموع سوئیت فیلترشده **۳۹۴/۳۹۴**.
+>
+> ### ⏳ باقی‌ماندهٔ OR-07.2.1 (نشست بعدی)
+> - **TASK 05 — یکپارچگی/محرمانگی تقویم:**
+>   - رویدادهای یتیم تکلیف: در Test ۴ رویداد برای تکالیف حذف‌شده/ناموجود پیدا شد (`Source=1`، `SourceId`های تکالیف `82D3AC41…`, `3C3B068A…`, `0078073E…`, `5A…`) — یکی همان `82d3ac41-f19d-48e5-9d0c-3f482d9536fa` است که تکلیفش `IsDeleted=1` است (`OR-06 HW CYCLE` و `OR063-AfterDue (82D3AC)`). باید پاک‌سازی کنترل‌شده (Cancel/SoftDelete + Audit) یا ابزار مدیر (مثل `Homework/DueDateRepair` یک ابزار `CalendarIntegrityRepair`) اضافه شود؛ **رکوردها بدون تأیید مدیر حذف نشوند.**
+>   - نمایش دانش‌آموز برای رویداد جلسات: باید وابسته به سیاست دسترسی/مخاطبان جلسه (فعلاً `AudienceCsv = "Parent,StudentRole,Teacher,Staff"` همه‌ی دانش‌آموزان مدرسه را شامل می‌شود — باید بررسی شود که باید فقط دانش‌آموزِ همان جلسه ببیند یا فقط رویدادهای «مجاز»؛ این مورد «دانشآموز فقط رویدادهایی که صریحاً برای او مجاز است» را باید در `SchoolCalendarController` اعمال کند).
+>   - وضعیت رویداد جلسهٔ Completed (فعلاً `Planned` می‌ماند — باید به `Completed` تقویم یا بازتاب صحیح برسد) — `CalendarEventStatus.Completed` وجود دارد.
+>   - یک رویداد per `Meeting.Id` (موجود)، تغییر زمان بدون تکرار (موجود).
+> - **TASK 06 — سناریوی OR0721-Acceptance** (پاراگراف ۱۵ مرحله) روی Test — هنوز اجرا نشده.
+> - **تکمیل TASK 03:** چاپ/خروجی PDF فارسی صورت‌جلسه از `IPdfReportService` (موجود زیرساخت؛ هنوز endpoint و ویو چاپ اضافه نشده)، پیوست‌های صورت‌جلسه (`Document OwnerType=...`)، نمایش خلاصه/صورت‌جلسه به والد منتشرشده (اکنون `ParentPortal/Child` `OutcomeFa`/`SharedSummaryFa` را نشان می‌دهد).
+> - **لینک‌های نقش‌ها به `/FollowUps`:** در layout/پنل معلم/والد/دانش‌آموز هنوز اضافه نشده (فقط از مسیر مستقیم و از `MeetingsAdmin/Details`).
+> - **تست‌های عملیاتی (اجرای واقعی سناریوها)** برای خاتمهٔ جلسهٔ آینده (رد)، ثبت برگزاری، صورت‌جلسه، و گردش اقدامات (تعریف/شروع/ارسال/تأیید/بازگرداندن) در Test انجام نشده — در TASK 06 پوشش داده می‌شود.
+> - **نکته:** `FollowUpWorkflow` و `MeetingRow` بدون تست سریع UI در مرورگر دیده نشدند؛ Build و تست واحد سبز.
+>
+> ## (ادامه) OR-07.2/OR-07.1 — پیش‌زمینهٔ تاریخی
+
 > ## OR-07.2 — وضعیت تا اینجا (۱۴۰۵/۱۰/۰۴، نسخه ۰.۱۲.۳۳، Commit `8b330cf`)
 >
 > ### ✅ زیرفاز ۱ (تکمیل‌شده) — TASK 07
