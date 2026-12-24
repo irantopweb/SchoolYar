@@ -29,6 +29,20 @@ public class DashboardController(
         var role = user?.ActiveRole ?? string.Empty;
         var today = PersianDateHelper.TodayInTimeZone();
 
+        // OR-08.1 TASK 00-1: مسیر اصلی «/» نقش‌محور است — هر نقش به داشبورد پرتال خودش هدایت می‌شود
+        // (دانش‌آموز/والد/معلم/مشاور نباید داشبورد مدیریتی مدرسه و نام متقاضیان پذیرش را ببینند).
+        // مدیرکل پلتفرم (بدون schoolId) همچنان داشبورد پلتفرم را می‌بیند.
+        if (schoolId is not null)
+        {
+            switch (role)
+            {
+                case AppRoles.Student: return RedirectToAction("Dashboard", "StudentPortal");
+                case AppRoles.Parent: return RedirectToAction("Index", "ParentPortal");
+                case AppRoles.Teacher: return RedirectToAction("Index", "TeacherPortal");
+                case AppRoles.Counselor: return RedirectToAction("Index", "Counselor");
+            }
+        }
+
         var model = new DashboardViewModel
         {
             ActiveRole = role,

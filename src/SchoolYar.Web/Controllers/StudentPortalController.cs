@@ -20,6 +20,16 @@ public class StudentPortalController(SchoolYarDbContext db, SchoolYar.Web.Servic
     [HttpGet]
     public IActionResult Index() => RedirectToAction(nameof(Dashboard));
 
+    /// <summary>
+    /// OR-08.1 TASK 00-2: صفحهٔ فارسی «منبع در دسترس نیست» با وضعیت HTTP 404 و مسیر بازگشت —
+    /// پیام یکسان برای منبع ناموجود و غیرقابل‌دسترس (بدون افشای وجود منابع محرمانه).
+    /// </summary>
+    private IActionResult ResourceNotFoundView()
+    {
+        Response.StatusCode = 404;
+        return View("~/Views/Shared/ResourceNotFound.cshtml");
+    }
+
     // ===================== Phase 3: داشبورد =====================
 
     /// <summary>داشبورد دانش‌آموز: برنامه امروز، کلاس فعلی/بعدی، تکالیف و اطلاعیه‌ها.</summary>
@@ -410,10 +420,12 @@ public class StudentPortalController(SchoolYarDbContext db, SchoolYar.Web.Servic
         var student = uid is null ? null : await db.Students.AsNoTracking().FirstOrDefaultAsync(s => s.UserId == uid);
         if (student is null) return View("NoProfile");
         var hw = await db.Homeworks.AsNoTracking().Include(h => h.Subject).FirstOrDefaultAsync(h => h.Id == id && h.SchoolId == student.SchoolId && !h.IsDeleted);
-        if (hw is null) return NotFound();
+        // OR-08.1 TASK 00-2: منبع حذف‌شده یا غیرقابل‌دسترس → صفحهٔ فارسی و مسیر بازگشت؛
+        // پیام یکسان برای «ناموجود» و «غیرمجاز/تخصیص‌نیافته» (بدون افشای وجود منابع محرمانه).
+        if (hw is null) return ResourceNotFoundView();
         var sub = await db.HomeworkSubmissions.AsNoTracking()
             .FirstOrDefaultAsync(s => s.HomeworkId == id && s.StudentId == student.Id);
-        if (sub is null) return NotFound("این تکلیف به شما تخصیص نیافته است.");
+        if (sub is null) return ResourceNotFoundView();
 
         // پیوست‌های پاسخ دانش‌آموز (نشانه submission:<id>) + پیوست‌های معلم
         var marker = "submission:" + sub.Id;
@@ -468,7 +480,7 @@ public class StudentPortalController(SchoolYarDbContext db, SchoolYar.Web.Servic
         var hw = await db.Homeworks.IgnoreQueryFilters().FirstOrDefaultAsync(h => h.Id == id && h.SchoolId == student.SchoolId && !h.IsDeleted);
         var sub = await db.HomeworkSubmissions.IgnoreQueryFilters()
             .FirstOrDefaultAsync(s => s.HomeworkId == id && s.StudentId == student.Id);
-        if (hw is null || sub is null) return NotFound();
+        if (hw is null || sub is null) return ResourceNotFoundView();
 
         // OR-07.1 TASK 01: سیاست یکپارچهٔ UI و سرور — پیش‌نویس هم قاعدهٔ خودش را دارد (نه «همیشه مجاز»)
         if (isDraft)

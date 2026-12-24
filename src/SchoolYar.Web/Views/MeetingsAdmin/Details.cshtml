@@ -70,13 +70,41 @@
             @if (!string.IsNullOrWhiteSpace(m.FollowUpActionsFa))
             {
                 <div class="p-2 border rounded mb-2">
-                    <div class="small fw-bold">اقدام پیگیری</div>
+                    <div class="small fw-bold">اقدام پیگیری (متن قدیمی)</div>
                     <div class="small">@m.FollowUpActionsFa</div>
                     <div class="small text-muted">
                         مسئول: @(m.FollowUpOwnerStaff is null ? "—" : m.FollowUpOwnerStaff.FirstName + " " + m.FollowUpOwnerStaff.LastName)
                         — مهلت: @(m.FollowUpDueUtc is DateTime fdu ? PersianDateHelper.ToJalaliDateTimeString(fdu) : "—")
                         — حضور: @ParentMeetingRequest.AttendanceFa(m.Attendance)
                     </div>
+                    @* OR-08.1 TASK 00-4: تبدیل کنترل‌شدهٔ متن قدیمی به مصوبهٔ ساختاریافته (متن قدیمی حفظ می‌شود؛ تبدیل تکراری رد می‌شود) *@
+                    <form method="post" action="/MeetingsAdmin/ConvertLegacyFollowUp" class="row g-1 mt-2 align-items-end">
+                        @Html.AntiForgeryToken()
+                        <input type="hidden" name="meetingId" value="@m.Id" />
+                        <div class="col-md-3">
+                            <label class="form-label small mb-0">عنوان مصوبه (اختیاری)</label>
+                            <input type="text" name="titleFa" class="form-control form-control-sm" placeholder="خلاصه عنوان" />
+                        </div>
+                        <div class="col-md-2">
+                            <label class="form-label small mb-0">مسئول</label>
+                            <select name="ownerKind" class="form-select form-select-sm">
+                                <option value="Staff">کادر/معلم</option>
+                                <option value="Parent">والد</option>
+                                <option value="Student">دانش‌آموز</option>
+                            </select>
+                        </div>
+                        <div class="col-md-2">
+                            <label class="form-label small mb-0">مهلت (شمسی)</label>
+                            <input type="text" name="dueJalali" class="form-control form-control-sm" placeholder="1405/10/25" />
+                        </div>
+                        <div class="col-md-2">
+                            <label class="form-label small mb-0">ساعت</label>
+                            <input type="text" name="dueTime" class="form-control form-control-sm" placeholder="10:00" />
+                        </div>
+                        <div class="col-md-3">
+                            <button class="btn btn-outline-primary btn-sm"><i class="bi bi-arrow-repeat"></i> تبدیل به مصوبهٔ ساختاریافته</button>
+                        </div>
+                    </form>
                 </div>
             }
             @if (!string.IsNullOrWhiteSpace(m.InternalNoteFa))

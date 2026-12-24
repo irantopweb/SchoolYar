@@ -66,9 +66,15 @@ else
                             @if (!string.IsNullOrWhiteSpace(a.EvidenceFa)) { <div class="text-muted">مستندات: @a.EvidenceFa</div> }
                         </div>
                     }
-                    @if (!string.IsNullOrWhiteSpace(a.RevisionReasonFa))
+                    @* OR-08.1 TASK 00-3: دلیل بازگرداندن فقط در وضعیت «نیازمند اصلاح» به‌عنوان وضعیت جاری نمایش داده می‌شود؛
+                       پس از تأیید/ارسال مجدد این متن در تاریخچهٔ تغییرات باقی می‌ماند و نه به‌عنوان وضعیت فعلی. *@
+                    @if (a.Status == FollowUpActionStatus.NeedsRevision && !string.IsNullOrWhiteSpace(a.RevisionReasonFa))
                     {
                         <div class="mt-1 small text-danger">دلیل نیازمند اصلاح: @a.RevisionReasonFa</div>
+                    }
+                    @if (a.Status != FollowUpActionStatus.NeedsRevision && !string.IsNullOrWhiteSpace(a.RevisionReasonFa))
+                    {
+                        <div class="mt-1 small text-muted">آخرین دلیل بازگرداندن (تاریخچه): @a.RevisionReasonFa</div>
                     }
                     @if (!string.IsNullOrWhiteSpace(a.ReviewNoteFa) && a.Status == FollowUpActionStatus.Approved)
                     {

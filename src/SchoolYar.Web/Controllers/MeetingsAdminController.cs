@@ -433,6 +433,94 @@ public class MeetingsAdminController(
         return RedirectToAction(nameof(Details), new { id = meetingId });
     }
 
+    /// <summary>
+    /// OR-08.1 TASK 00-4: تبدیل کنترل‌شدهٔ «اقدام پیگیری متنی قدیمی» (FollowUpActionsFa) به یک اقدام پیگیری ساختاریافته.
+    /// متن قدیمی در DescriptionFa حفظ می‌شود و دست‌نخورده می‌ماند؛ مسئول/مهلت باید توسط کاربر مجاز تعیین شود (جعل نمی‌شود).
+    /// از تبدیل تکراری جلوگیری می‌شود (نشانگر در AuditLog)؛ Audit ثبت می‌شود.
+    /// </summary>
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> ConvertLegacyFollowUp(Guid meetingId, string? titleFa, string? ownerKind,
+        Guid? ownerStaffId = null, FollowUpPriority priority = FollowUpPriority.Normal,
+        string? dueJalali = null, string? dueTime = null)
+    {
+        if (!IsStaffView()) return Forbid();
+        var sid = SchoolId;
+        if (sid is null) return Forbid();
+        var meeting = await db.ParentMeetingRequests.IgnoreQueryFilters().AsNoTracking()
+            .Include(m => m.Student).FirstOrDefaultAsync(m => m.Id == meetingId && m.SchoolId == sid && !m.IsDeleted);
+        if (meeting is null) return NotFound();
+        if (IsTeacherOnly())
+        {
+            var myId = await MyStaffIdAsync();
+            if (myId is null || meeting.TeacherStaffId != myId) return Forbid();
+        }
+        if (string.IsNullOrWhiteSpace(meeting.FollowUpActionsFa))
+        {
+            TempData["Error"] = "برای این جلسه متن اقدام پیگیری قدیمی ثبت نشده است؛ نیازی به تبدیل نیست.";
+            return RedirectToAction(nameof(Details), new { id = meetingId });
+        }
+        // جلوگیری از تبدیل تکراری: آیا قبلاً از این جلسه legacy تبدیل شده است؟ (نشانگر در AuditLog)
+        var marker = $"legacy-convert:{meetingId}";
+        var already = await db.AuditLogs.IgnoreQueryFilters().AsNoTracking()
+            .AnyAsync(l => l.EntityType == nameof(MeetingFollowUpAction) && l.SummaryFa != null && l.SummaryFa.Contains(marker));
+        if (already)
+        {
+            TempData["Error"] = "اقدام پیگیری متنی این جلسه قبلاً به مصوبهٔ ساختاریافته تبدیل شده است؛ تبدیل تکراری مجاز نیست (متن قدیمی حفظ شده است).";
+            return RedirectToAction(nameof(Details), new { id = meetingId });
+        }
+        var kind = Enum.TryParse<FollowUpOwnerKind>(ownerKind, out var ok) ? ok : FollowUpOwnerKind.Staff;
+        Guid? ownerGuardianId = null, ownerStudentId = null;
+        if (kind == FollowUpOwnerKind.Parent)
+        {
+            ownerGuardianId = await db.StudentGuardians.IgnoreQueryFilters().AsNoTracking()
+                .Where(g => g.StudentId == meeting.StudentId).OrderBy(g => g.IsPrimary ? 0 : 1)
+                .Select(g => (Guid?)g.GuardianId).FirstOrDefaultAsync();
+            if (ownerGuardianId is null)
+            { TempData["Error"] = "برای این دانش‌آموز سرپرستی ثبت نشده؛ مسئول والد ممکن نیست."; return RedirectToAction(nameof(Details), new { id = meetingId }); }
+            ownerStaffId = null;
+        }
+        else if (kind == FollowUpOwnerKind.Student)
+        {
+            ownerStudentId = meeting.StudentId; ownerStaffId = null;
+        }
+        else
+        {
+            ownerStaffId ??= meeting.TeacherStaffId;
+            if (ownerStaffId is null)
+            { TempData["Error"] = "برای مسئول از کادر، تعیین معلم یا کادر مسئول الزامی است."; return RedirectToAction(nameof(Details), new { id = meetingId }); }
+            var st = await db.StaffMembers.IgnoreQueryFilters().AsNoTracking()
+                .FirstOrDefaultAsync(s => s.Id == ownerStaffId && s.SchoolId == sid && !s.IsDeleted && s.IsActive);
+            if (st is null)
+            { TempData["Error"] = "مسئول انتخاب‌شده معتبر نیست."; return RedirectToAction(nameof(Details), new { id = meetingId }); }
+        }
+        DateTime? dueUtc = null;
+        if (!string.IsNullOrWhiteSpace(dueJalali))
+        {
+            if (!PersianDateHelper.TryJalaliDateTimeToUtc(dueJalali, dueTime, out var d))
+            { TempData["Error"] = "مهلت انجام معتبر نیست؛ قالب شمسی مثل 1405/10/25 و ساعت 10:00."; return RedirectToAction(nameof(Details), new { id = meetingId }); }
+            dueUtc = d;
+        }
+        var legacyText = meeting.FollowUpActionsFa.Trim();
+        var title = !string.IsNullOrWhiteSpace(titleFa) ? titleFa.Trim()
+            : (legacyText.Length > 80 ? legacyText[..80] + "…" : legacyText);
+        var entity = new MeetingFollowUpAction
+        {
+            SchoolId = sid.Value, MeetingId = meetingId,
+            TitleFa = title, DescriptionFa = "منبع: متن قدیمی اقدام پیگیری جلسه — " + legacyText,
+            OwnerKind = kind, OwnerStaffId = ownerStaffId, OwnerGuardianId = ownerGuardianId, OwnerStudentId = ownerStudentId,
+            Priority = priority, DueAtUtc = dueUtc,
+            Status = FollowUpActionStatus.Pending,
+        };
+        db.MeetingFollowUpActions.Add(entity);
+        await db.SaveChangesAsync();
+        await auditService.LogAsync(nameof(MeetingFollowUpAction), entity.Id.ToString(), AuditAction.Create,
+            summaryFa: $"تبدیل مصوبهٔ متنی قدیمی به اقدام پیگیری ساختاریافته «{entity.TitleFa}» برای جلسهٔ «{meeting.Student?.FirstName ?? "دانش‌آموز"}» — {marker} — مسئول: {MeetingFollowUpAction.OwnerKindFa(kind)}؛ متن قدیمی حفظ شد.",
+            schoolId: sid);
+        TempData["Success"] = "متن اقدام پیگیری قدیمی به مصوبهٔ ساختاریافته تبدیل شد (متن قدیمی حفظ شده است).";
+        return RedirectToAction(nameof(Details), new { id = meetingId });
+    }
+
     // ===================== OR-07.2.3 TASK 01: «ثبت جلسهٔ برگزارشدهٔ گذشته» (فرآیند مستقل با دلیل و Audit) =====================
 
     /// <summary>

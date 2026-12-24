@@ -1,0 +1,31 @@
+@using SchoolYar.Domain.Security
+@{
+    // OR-08.1 TASK 00-2: صفحهٔ فارسی «منبع در دسترس نیست» برای منابع حذف‌شده یا غیرقابل‌دسترس —
+    // بدون افشای وجود منابع محرمانه (پیام یکسان برای «ناموجود» و «غیرمجاز/تخصیص‌نیافته»).
+    var role = User.FindFirst("active_role")?.Value ?? "";
+    Layout = role == AppRoles.Student ? "_StudentPortalLayout"
+           : role == AppRoles.Parent ? "_ParentPortalLayout"
+           : role == AppRoles.Teacher ? "_TeacherPortalLayout"
+           : "_Layout";
+    ViewData["Title"] = "مورد در دسترس نیست";
+    var backUrl = role == AppRoles.Student ? "/StudentPortal/Homework"
+                : role == AppRoles.Parent ? "/ParentPortal"
+                : role == AppRoles.Teacher ? "/TeacherPortal"
+                : "/";
+    var backLabel = role == AppRoles.Student ? "بازگشت به تکالیف من"
+                : role == AppRoles.Parent ? "بازگشت به پنل والدین"
+                : role == AppRoles.Teacher ? "بازگشت به داشبورد معلم"
+                : "بازگشت به داشبورد";
+}
+<div class="container py-5">
+    <div class="card-sy p-4 text-center mx-auto" style="max-width:560px">
+        <div class="mb-3" style="font-size:2.5rem"><i class="bi bi-file-earmark-x text-muted"></i></div>
+        <h5 class="mb-2">این مورد در دسترس نیست</h5>
+        <p class="text-muted small mb-3">
+            این مورد حذف شده یا دیگر برای شما قابل دسترسی نیست. اگر تصور می‌کنید اشتباهی رخ داده،
+            از منوی پنل صفحهٔ اصلی را باز کنید یا با مدیر مدرسه هماهنگ کنید.
+        </p>
+        <a class="btn btn-primary btn-sm" href="@backUrl"><i class="bi bi-arrow-right"></i> @backLabel</a>
+        <a class="btn btn-outline-secondary btn-sm" href="/">صفحهٔ اصلی</a>
+    </div>
+</div>
