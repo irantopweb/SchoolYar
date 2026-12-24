@@ -694,6 +694,10 @@ public class TeacherPortalController(
     {
         if (!IsStaffView()) return Forbid();
         var staff = await MyStaffAsync();
+        // OR-07.2.1 TASK 02: کادر غیرمعلم (مثل schooladmin که StaffMember نیست) به میز کار مرکز جلسات هدایت شود
+        // (قبلاً staff==null باعث فیلتر «جلسات بدون معلم» می‌شد و صفحه خالی «درخواستی ثبت نشده» نشان می‌داد).
+        if (staff is null && ActiveRole != AppRoles.Teacher)
+            return RedirectToAction("Index", "MeetingsAdmin");
         Guid? staffIdFilter = staff?.Id;
         var rawMeetings = await db.ParentMeetingRequests.IgnoreQueryFilters().AsNoTracking()
             .Where(m => !m.IsDeleted && (staffIdFilter == null || m.TeacherStaffId == null || m.TeacherStaffId == staffIdFilter))

@@ -21,37 +21,73 @@
     </div>
 </div>
 
-@* OR-07.1 TASK 06: کارت‌های آماری واقعی و قابل کلیک (لینک فیلترشده) *@
+@* OR-07.2.1 TASK 02: کارت‌های آماری داده‌محور و قابل کلیک مطابق مأموریت *@
 <div class="row g-2 mb-3">
-    <div class="col-6 col-md-3 col-xl-2">
+    <div class="col-6 col-md-4 col-xl-2">
         <a class="card-sy p-3 text-decoration-none d-block h-100" href="/MeetingsAdmin?status=Requested">
-            <div class="small text-muted">درخواست‌های باز</div>
-            <div class="fs-4 fw-bold text-warning">@stats.OpenCount</div>
+            <div class="small text-muted">درخواست‌های جدید</div>
+            <div class="fs-4 fw-bold text-warning">@stats.NewRequestsCount</div>
         </a>
     </div>
-    <div class="col-6 col-md-3 col-xl-2">
+    <div class="col-6 col-md-4 col-xl-2">
+        <a class="card-sy p-3 text-decoration-none d-block h-100" href="/MeetingsAdmin">
+            <div class="small text-muted">در انتظار پاسخ</div>
+            <div class="fs-4 fw-bold text-warning">@stats.AwaitingResponseCount</div>
+        </a>
+    </div>
+    <div class="col-6 col-md-4 col-xl-2">
+        <div class="card-sy p-3 h-100">
+            <div class="small text-muted">در انتظار تأیید طرفین</div>
+            <div class="fs-4 fw-bold text-info">@stats.AwaitingConfirmationCount</div>
+        </div>
+    </div>
+    <div class="col-6 col-md-4 col-xl-2">
         <a class="card-sy p-3 text-decoration-none d-block h-100" href="/MeetingsAdmin?status=Accepted">
-            <div class="small text-muted">جلسات آینده (تأییدشده)</div>
-            <div class="fs-4 fw-bold text-success">@stats.UpcomingCount</div>
+            <div class="small text-muted">جلسات تأییدشده</div>
+            <div class="fs-4 fw-bold text-success">@stats.ConfirmedCount</div>
         </a>
     </div>
-    <div class="col-6 col-md-3 col-xl-2">
+    <div class="col-6 col-md-4 col-xl-2">
+        <div class="card-sy p-3 h-100">
+            <div class="small text-muted">جلسات امروز</div>
+            <div class="fs-4 fw-bold text-primary">@stats.TodayCount</div>
+        </div>
+    </div>
+    <div class="col-6 col-md-4 col-xl-2">
+        <div class="card-sy p-3 h-100">
+            <div class="small text-muted">جلسات هفتهٔ آینده</div>
+            <div class="fs-4 fw-bold text-primary">@stats.NextWeekCount</div>
+        </div>
+    </div>
+    <div class="col-6 col-md-4 col-xl-2">
         <a class="card-sy p-3 text-decoration-none d-block h-100" href="/MeetingsAdmin?status=Completed">
-            <div class="small text-muted">جلسات انجام‌شده</div>
+            <div class="small text-muted">جلسات برگزارشده</div>
             <div class="fs-4 fw-bold text-primary">@stats.CompletedCount</div>
         </a>
     </div>
-    <div class="col-6 col-md-3 col-xl-2">
+    <div class="col-6 col-md-4 col-xl-2">
+        <a class="card-sy p-3 text-decoration-none d-block h-100" href="/MeetingsAdmin?status=Cancelled">
+            <div class="small text-muted">لغوشده / ردشده</div>
+            <div class="fs-4 fw-bold text-muted">@stats.RejectedOrCancelledCount</div>
+        </a>
+    </div>
+    <div class="col-6 col-md-4 col-xl-2">
+        <div class="card-sy p-3 h-100">
+            <div class="small text-muted">جلسات ناقص (خاتمه‌یافته بدون نتیجه/حضور)</div>
+            <div class="fs-4 fw-bold text-danger">@stats.IncompleteCount</div>
+        </div>
+    </div>
+    <div class="col-6 col-md-4 col-xl-2">
+        <div class="card-sy p-3 h-100">
+            <div class="small text-muted">اقدامات پیگیری باز</div>
+            <div class="fs-4 fw-bold text-info">@stats.OpenFollowUpsCount</div>
+        </div>
+    </div>
+    <div class="col-6 col-md-4 col-xl-2">
         <a class="card-sy p-3 text-decoration-none d-block h-100" href="/MeetingsAdmin?overdueFollowUpsOnly=true">
             <div class="small text-muted">پیگیری‌های معوق</div>
             <div class="fs-4 fw-bold text-danger">@stats.FollowUpOverdueCount</div>
         </a>
-    </div>
-    <div class="col-6 col-md-3 col-xl-2">
-        <div class="card-sy p-3 h-100">
-            <div class="small text-muted">ردشده / لغوشده</div>
-            <div class="fs-4 fw-bold text-muted">@stats.RejectedOrCancelledCount</div>
-        </div>
     </div>
 </div>
 
@@ -105,6 +141,14 @@
             }
         </select>
     </div>
+    <div class="col-md-2">
+        <label class="form-label small mb-1">نوع جلسه</label>
+        <select name="meetingMode" class="form-select form-select-sm">
+            <option value="">همه</option>
+            <option value="InPerson" selected="@(q["meetingMode"] == "InPerson")">حضوری</option>
+            <option value="Online" selected="@(q["meetingMode"] == "Online")">آنلاین</option>
+        </select>
+    </div>
     <div class="col-md-2 d-flex gap-2 align-items-center">
         <button class="btn btn-primary btn-sm"><i class="bi bi-funnel"></i> اعمال</button>
         <label class="small d-inline-flex align-items-center gap-1">
@@ -142,7 +186,13 @@
                         <td class="small">@m.ReasonFa</td>
                         <td class="small">@m.ModeFa</td>
                         <td class="small">@m.ScheduledStartFa</td>
-                        <td><span class="status-badge @m.Badge">@m.StatusFa</span></td>
+                        <td>
+                            <span class="status-badge @m.Badge">@m.StatusFa</span>
+                            @if (m.Incomplete)
+                            {
+                                <span class="badge text-bg-danger" title="خاتمه‌یافته بدون ثبت نتیجه/حضور — رکورد ناسازگار">ناقص</span>
+                            }
+                        </td>
                         <td class="small">
                             @if (m.FollowUpActionsFa is not null)
                             {

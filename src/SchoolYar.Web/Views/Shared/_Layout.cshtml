@@ -186,6 +186,10 @@
                 {
                     <a href="/SchoolCalendar" class="nav-item" data-key="تقویم مدرسه رویدادها calendar event"><i class="bi bi-calendar-event"></i><span>تقویم و رویدادها</span></a>
                 }
+                @if (SchoolYar.Domain.Entities.CalendarRules.IsStaffRole(activeRole))
+                {
+                    <a href="/MeetingsAdmin" class="nav-item" data-key="مرکز مدیریت جلسات اولیا مربیان"><i class="bi bi-people"></i><span>مرکز جلسات اولیا و مربیان</span></a>
+                }
                 <a href="/Messages" class="nav-item" data-key="صندوق پیام اعلان اطلاعیه">
                     <i class="bi bi-envelope"></i><span>پیام‌ها و اطلاعیه‌ها</span>
                     @if (unread > 0)

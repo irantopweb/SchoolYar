@@ -905,6 +905,23 @@ public class StudentsController(
         ViewData["Docs"] = await db.Documents.IgnoreQueryFilters().AsNoTracking()
             .Where(d => d.OwnerType == DocumentOwnerType.Student && d.OwnerId == id && !d.IsDeleted)
             .OrderByDescending(d => d.UploadedAt).Select(d => new { d.Id, d.Title, d.UploadedAt, Status = d.ValidationStatus.ToString() }).ToListAsync();
+        // OR-07.2.1 TASK 02: سابقهٔ جلسات اولیا–معلم در پروندهٔ ۳۶۰ دانش‌آموز (از همان منبع ParentMeetingRequest)
+        ViewData["Meetings"] = await db.ParentMeetingRequests.IgnoreQueryFilters().AsNoTracking()
+            .Include(m => m.TeacherStaff).Include(m => m.FollowUpOwnerStaff)
+            .Where(m => m.StudentId == id && !m.IsDeleted)
+            .OrderByDescending(m => m.RequestedAtUtc)
+            .Select(m => new
+            {
+                m.Id, m.Status,
+                StatusFa = ParentMeetingRequest.ToFa(m.Status),
+                Badge = ParentMeetingRequest.BadgeClass(m.Status),
+                m.ScheduledStartUtc, m.ActualStartUtc, m.ActualEndUtc,
+                Teacher = m.TeacherStaff == null ? "—" : m.TeacherStaff.FirstName + " " + m.TeacherStaff.LastName,
+                m.ReasonFa, m.TitleFa, m.OutcomeFa, m.SharedSummaryFa, m.FollowUpActionsFa,
+                Owner = m.FollowUpOwnerStaff == null ? null : m.FollowUpOwnerStaff.FirstName + " " + m.FollowUpOwnerStaff.LastName,
+                m.FollowUpDueUtc,
+                Incomplete = m.Status == ParentMeetingStatus.Completed && (m.OutcomeFa == null || m.OutcomeFa == "")
+            }).ToListAsync();
         return View(student);
     }
 

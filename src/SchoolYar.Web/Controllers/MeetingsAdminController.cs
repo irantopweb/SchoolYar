@@ -65,15 +65,35 @@ public class MeetingsAdminController(
         public string RequestedByFa { get; set; } = string.Empty;
         public string? FollowUpActionsFa { get; set; }
         public string? FollowUpOwnerName { get; set; }
+        /// <summary>OR-07.2.1 TASK 02: جلسهٔ خاتمه‌یافتهٔ ناقص (بدون نتیجه/حضور) — برای نمایش در دستهٔ «جلسات ناقص»</summary>
+        public bool Incomplete { get; set; }
     }
 
     public sealed class Stats
     {
         public int OpenCount { get; set; }
+        /// <summary>درخواست‌های جدید (Requested — منتظر بررسی معلم/مدرسه)</summary>
+        public int NewRequestsCount { get; set; }
+        /// <summary>در انتظار پاسخ (Requested + UnderReview)</summary>
+        public int AwaitingResponseCount { get; set; }
+        /// <summary>در انتظار تأیید طرفین (TimeProposed + Rescheduled)</summary>
+        public int AwaitingConfirmationCount { get; set; }
+        /// <summary>جلسات تأییدشده (Accepted)</summary>
+        public int ConfirmedCount { get; set; }
+        /// <summary>جلسات امروز</summary>
+        public int TodayCount { get; set; }
+        /// <summary>جلسات هفتهٔ آینده</summary>
+        public int NextWeekCount { get; set; }
         public int UpcomingCount { get; set; }
         public int CompletedCount { get; set; }
-        public int FollowUpOverdueCount { get; set; }
+        /// <summary>جلسات خاتمه‌یافتهٔ ناقص (بدون نتیجه/حضور — رکوردهای ناسازگار قدیمی؛ بدون تغییر خودکار)</summary>
+        public int IncompleteCount { get; set; }
+        public int CancelledCount { get; set; }
+        public int RejectedCount { get; set; }
         public int RejectedOrCancelledCount { get; set; }
+        /// <summary>اقدامات پیگیری باز (جلسهٔ خاتمه‌یافته با اقدام پیگیری که هنوز پیگیری نشده)</summary>
+        public int OpenFollowUpsCount { get; set; }
+        public int FollowUpOverdueCount { get; set; }
     }
 
     /// <summary>
@@ -82,7 +102,8 @@ public class MeetingsAdminController(
     /// </summary>
     [HttpGet]
     public async Task<IActionResult> Index(Guid? academicYearId, Guid? classroomId, Guid? teacherStaffId,
-        string? searchStudent, ParentMeetingStatus? status, bool overdueFollowUpsOnly = false)
+        string? searchStudent, ParentMeetingStatus? status, bool overdueFollowUpsOnly = false,
+        ParentMeetingMode? meetingMode = null)
     {
         if (!IsStaffView()) return Forbid();
         var sid = SchoolId;
@@ -101,6 +122,7 @@ public class MeetingsAdminController(
         }
 
         if (status is ParentMeetingStatus st) q = q.Where(m => m.Status == st);
+        if (meetingMode is ParentMeetingMode mm) q = q.Where(m => m.Mode == mm);
         if (teacherStaffId is Guid tid) q = q.Where(m => m.TeacherStaffId == tid);
         if (classroomId is Guid cid) q = q.Where(m => m.Student!.ClassroomId == cid);
         if (academicYearId is Guid yid) q = q.Where(m => m.Student!.AcademicYearId == yid);
@@ -138,17 +160,36 @@ public class MeetingsAdminController(
             RequestedByFa = m.RequestedByStaff ? "مدرسه" : "والد",
             FollowUpActionsFa = m.FollowUpActionsFa,
             FollowUpOwnerName = m.FollowUpOwnerStaff is null ? null : m.FollowUpOwnerStaff.FirstName + " " + m.FollowUpOwnerStaff.LastName,
+            Incomplete = m.IsIncomplete,
         }).ToList();
 
         if (overdueFollowUpsOnly) rows = rows.Where(r => r.IsFollowUpOverdue).ToList();
 
+        // OR-07.2.1 TASK 02: کارت‌های آماری مطابق مأموریت
+        var todayLocal = PersianDateHelper.TodayInTimeZone();
+        var todayStartUtc = PersianDateHelper.JalaliToUtc(todayLocal);
+        var todayEndUtc = PersianDateHelper.JalaliToUtc(todayLocal.AddDays(1));
+        var weekEndUtc = PersianDateHelper.JalaliToUtc(todayLocal.AddDays(7));
+        bool IsToday(MeetingRow r) => r.ScheduledStartUtc is DateTime s && s >= todayStartUtc && s < todayEndUtc;
+        bool IsNextWeek(MeetingRow r) => r.ScheduledStartUtc is DateTime s && s >= todayEndUtc && s < weekEndUtc;
+
         var stats = new Stats
         {
             OpenCount = rows.Count(r => ParentMeetingWorkflow.IsOpen(r.Status)),
+            NewRequestsCount = rows.Count(r => r.Status == ParentMeetingStatus.Requested),
+            AwaitingResponseCount = rows.Count(r => r.Status is ParentMeetingStatus.Requested or ParentMeetingStatus.UnderReview),
+            AwaitingConfirmationCount = rows.Count(r => r.Status is ParentMeetingStatus.TimeProposed or ParentMeetingStatus.Rescheduled),
+            ConfirmedCount = rows.Count(r => r.Status == ParentMeetingStatus.Accepted),
+            TodayCount = rows.Count(IsToday),
+            NextWeekCount = rows.Count(IsNextWeek),
             UpcomingCount = rows.Count(r => r.Status == ParentMeetingStatus.Accepted && r.ScheduledStartUtc is DateTime up && up >= now),
             CompletedCount = rows.Count(r => r.Status == ParentMeetingStatus.Completed),
-            FollowUpOverdueCount = rows.Count(r => r.IsFollowUpOverdue),
+            IncompleteCount = rows.Count(r => r.Incomplete),
+            CancelledCount = rows.Count(r => r.Status == ParentMeetingStatus.Cancelled),
+            RejectedCount = rows.Count(r => r.Status == ParentMeetingStatus.Rejected),
             RejectedOrCancelledCount = rows.Count(r => r.Status is ParentMeetingStatus.Rejected or ParentMeetingStatus.Cancelled),
+            OpenFollowUpsCount = rows.Count(r => !string.IsNullOrWhiteSpace(r.FollowUpActionsFa) && !r.IsFollowUpOverdue && ParentMeetingWorkflow.IsOpen(r.Status) == false),
+            FollowUpOverdueCount = rows.Count(r => r.IsFollowUpOverdue),
         };
 
         ViewData["Meetings"] = rows;
