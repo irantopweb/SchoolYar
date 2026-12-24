@@ -1,0 +1,68 @@
+# OR-07 — گزارش انتقال کار (Handover) برای نشست بعدی
+
+> تاریخ: ۱۴۰۵/۱۰/۰۳ — نقطهٔ شروع: `0.12.30` — Commit `4f3e453` — شاخه `main` — محیط: `SchoolYar_Test` روی پورت `5099` (اسکریپت `scripts/switch-env.ps1 -TargetEnv Test`).
+
+## ✅ انجام‌شده تا این نقطه
+### OR-06.3
+- **TASK 01 (Commit `a042e57`):** زیرساخت مشترک تاریخ+ساعت در `PersianDateHelper`
+  (`TryParseTimeOfDay`, `TryParseJalaliLocalDateTime`, `TryJalaliDateTimeToUtc`, `UtcToJalaliDay`, `UtcToLocalTime`)
+  + رفع کامل `Homework/DueAtLocal` (فیلد `DueDateJalali` رشته‌ای؛ `ResolveDueUtc`؛ اعتبارسنجی روز/کبیسه/ارقام فارسی؛ رد ورودی نامعتبر)
+  + `VirtualClass/CreateSession` پارس ساعت با زیرساخت مشترک.
+  تست: `DateAndTimeInfrastructureTests` (۲۱)؛ سوئیت ۳۲۵/۳۲۵.
+- **TASK 02 (Commit `4f3e453`):** مهلت انقضای تفویض تصحیح (`expiresJalali`/`expiresTime`) + UI فیلدهای مهلت در `Delegations.cshtml`.
+  راستی‌آزمایی کامل در Test (پیش/پس تفویض، ابطال، Audit، محدودیت به تکلیف مشخص).
+- **ناسازگاری دادهٔ تست رفع شد:** دانش‌آموز مصنوعی `OR062-NS` (از OR-06.2) حذف شد؛ `student01` → `S1001`.
+  (ریشه: `DbSeeder` دانش‌آموزان را با `OrderBy(FileNumber).Take(12)` می‌سازد و نام حرف‌اول `O…` باعث جابه‌جایی `student01` شد.)
+
+## ▶️ آغاز OR-07 — آنچه باید انجام شود
+
+### وضعیت موجود (پایه‌های قابل استفاده)
+- **پیام‌ها:** `AppMessage` + `MessageService` + `NotificationDispatcher` + صندوق پیام (`MessagesController`) — پیام داخلی، Dedupe per گیرنده، خوانده/نخوانده.
+- **جلسات والد–معلم:** `ParentMeetingRequest` (وضعیت‌ها: Requested/UnderReview/Accepted/Rescheduled/Rejected/Completed/Cancelled)
+  + درخواست والد در `ParentPortalController.RequestMeeting/CancelMeeting`
+  + پاسخ معلم در `TeacherPortalController.Meetings/MeetingRespond(action: review|accept|reschedule|reject|complete|cancel)`
+  + رویداد تقویم `UpsertMeetingCalendarEventAsync` (Source=ParentMeeting، Audience=Parent,Teacher).
+- **پرونده ۳۶۰ دانش‌آموز:** `/Students/Profile` (بخش‌های سلامت/انضباط/… موجود از فازهای قبل).
+- **تقویم مدرسه:** `SchoolCalendarEvent` + `SchoolCalendarController` + `CalendarSyncService` (Dedupe `(Source,SourceId)`).
+- **پنل والد:** `ParentPortalController` + `ParentPortal/Child/{id}` (برنامه، نمرات، حضور، مالی، جلسات).
+- **پیوست فایل:** `Document` + `IFileStorage` + `FilesController` (ساز و کار دانلود/آپلود موجود است).
+
+### کارهای باقی‌مانده (به ترتیب پیشنهادی)
+1. **TASK 03 — مرکز ارتباطات مدرسه:** تکمیل `Messages` به اطلاعیهٔ عمومی/پایه/کلاس، پیام اختصاصی والد، معلم→والد دانش‌آموز، پاسخ والد، پیوست فایل، تاریخچه مکالمه، اولویت/دسته‌بندی، جست‌وجو و فیلتر، گزارش «دیده‌شدن اطلاعیه توسط مخاطبان». مجوز ارسال/مشاهده/دریافت فایل سمت سرور.
+2. **TASK 04 — تکمیل جلسات اولیا و معلمان:**
+   - «حضوری/آنلاین» (فیلد جدید / بررسی شود).
+   - «تأیید زمان توسط والد» (اکنون `accept` توسط معلم زمان می‌گذارد؛ گام تأیید والد وجود ندارد).
+   - «جلوگیری از تداخل جلسات» (هم‌پوشانی معلم/والد/دانش‌آموز — پیاده نشده).
+   - «یادآوری جلسه» (اعلان/پیام — پیاده نشده).
+   - «لغو و تغییر زمان» از سمت والد (فقط `CancelMeeting` والد هست؛ تغییر زمان والد نیست).
+   - «ثبت نتیجه جلسه و اقدامات بعدی» (فیلدهای `OutcomeFa`/`NextActions` ندارد).
+   - «نظارت مدیر» بر درخواست‌های باز / انجام‌شده / نیازمند پیگیری.
+   - **ماشین حالت خالص** (گذارهای مجاز، شبیه `AdmissionWorkflow`) باید در Domain اضافه شود.
+   - **باگ:** `FirstSlot` از `DateTime.TryParse` (میلادی) استفاده می‌کند — «زمان‌های پیشنهادی» فارسی را می‌شکند → باید از `PersianDateHelper` استفاده کند.
+   - **باگ:** `UpsertMeetingCalendarEventAsync` کلید Dedupe را `SourceId=meeting.StudentId` گرفته؛ برای چند جلسهٔ یک دانش‌آموز، همه روی یک رویداد می‌نشینند (باید `meeting.Id` باشد).
+3. **TASK 05 — پرونده پیگیری تحصیلی دانش‌آموز:** موجودیت جانبی (مشکل، درس، گزارش معلم، اقدام پیشنهادی، مسئول، تاریخ پیگیری بعدی، نتیجه، وضعیت باز/درحال‌پیگیری/مختومه، سوابق جلسات، مستندات/پیوست) در تب پروندهٔ ۳۶۰؛ با مجوز امنیتی برای دادهٔ محرمانه مشاوره‌ای.
+4. **TASK 06 — داشبورد ارتباطات والد:** داده‌های واقعی از `ParentPortal` (وضعیت فرزندان/تکالیف/نمرات/حضور/اطلاعیه‌ها/پیام‌ها/جلسات آینده/درخواست‌های درانتظار/برنامه هفتگی/مطالبات).
+5. **TASK 07 — اتصال به تقویم مدرسه:** جلوگیری از رویداد تکراری (رفع `SourceId` فوق)، همگام‌سازی تغییر زمان/لغو (`Planned→Cancelled`)، مخاطب‌ها، نمایش نقش‌محور تقویم.
+6. **TASK 08 — سناریوی پذیرش واقعی** روی Test.
+
+## نکات فنی مهم
+- **زیرساخت تاریخ (استفاده کنید):** `PersianDateHelper.TryJalaliDateTimeToUtc(dateJalali, time)` + `TryParseTimeOfDay` + `UtcToJalaliDay`/`UtcToLocalTime`. **از `DateTime.TryParse` برای ورودی‌های کاربر استفاده نکنید.**
+- **سیاست دسترسی تکلیف:** `EducationAccessService` + `HomeworkAccessRules` (تدریس جفت درس-کلاس یا تفویض مؤثر؛ مالکیت تنها مجاز نیست).
+- **نکتهٔ Seed:** `DbSeeder` دانش‌آموزان را با `OrderBy(FileNumber).Take(12)` به `student{si:00}` متصل می‌کند؛ افزودن دانش‌آموز جدید با FileNumber حرف‌اولی که ترتیب را بهم زند می‌تواند `student01` را به دانش‌آموز دیگری بدهد.
+- **SQL روی جداول دارای Filtered Index:** قبل از DELETE، `SET QUOTED_IDENTIFIER ON;`.
+- **محیط Test:** `powershell -ExecutionPolicy Bypass -File scripts\switch-env.ps1 -TargetEnv Test` (پورت ۵۰۹۹، SchoolYar_Test؛ نشان «محیط آزمایشی»)؛ بازگشت با `-TargetEnv Dev` (پورت ۵۰۰۷).
+- **اسکریپت‌های راستی‌آزمایی:** در `artifacts/` به‌صورت `.ps1` (خارج از Git) — الگوی curl/anti-forgery و مبدل UTF-8 به BOM.
+
+## قواعد کاری این مخزن (AGENTS.md)
+- فایل‌های فارسی UTF-8 حفظ شوند (ویرایش با Editor؛ بدون بازنویسی با PS 5.1).
+- Build تک‌کارگری: `dotnet build SchoolYar.sln -m:1`.
+- بدون Stress/Load/Benchmark؛ بدون تغییر دادهٔ `SchoolYar_Dev`؛ بدون Reset/Delete دیتابیس؛ بدون Git Push.
+- هر زیرفاز: Commit معنادار + به‌روزرسانی CHANGELOG (نسخه در `SchoolYar.Web.csproj`).
+- پیش از هر Build، Instance فعال را متوقف کنید (فایل exe قفل می‌شود).
+
+## آخرین وضعیت Commitها
+```
+4f3e453 feat(delegation): OR-06.3 TASK 02 add expiry to homework grading delegation (with date infrastructure)
+a042e57 fix(datetime): OR-06.3 TASK 01 shared Jalali date+time infrastructure; fix homework due-date misparse
+24e7516 feat(access,reportcards): OR-06.2 ...
+```
