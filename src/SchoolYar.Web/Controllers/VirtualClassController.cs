@@ -263,7 +263,13 @@ public class VirtualClassController(
             await FillCreateSessionModelAsync(form);
             return View(nameof(CreateSession), form);
         }
-        if (!TimeSpan.TryParse(form.StartTime, out var startTime)) startTime = TimeSpan.FromHours(8);
+        // OR-06.3 TASK 01: پارس ساعت با زیرساخت مشترک (ارقام فارسی/عربی پذیرفته؛ ورودی نامعتبر → پیام فارسی، نه مقدار ساختگی)
+        if (!PersianDateHelper.TryParseTimeOfDay(form.StartTime, out var startTime) || startTime == default)
+        {
+            TempData["Error"] = "ساعت شروع معتبر نیست. لطفاً مانند 08:00 وارد کنید.";
+            await FillCreateSessionModelAsync(form);
+            return View(nameof(CreateSession), form);
+        }
         var duration = form.DurationMinutes is > 0 and <= 480 ? form.DurationMinutes : 60;
         var startLocal = startDay.Date + startTime;
         var endLocal = startLocal.AddMinutes(duration);

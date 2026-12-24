@@ -178,4 +178,64 @@ public static class PersianDateHelper
             : DateTime.MaxValue;
         return (start, end);
     }
+
+    // ===================== OR-06.3 TASK 01: زیرساخت مشترک تاریخ+ساعت (شمسی → UTC) =====================
+
+    /// <summary>
+    /// پارس ساعت ورودی کاربر («HH:mm» یا «HH:mm:ss»، ارقام فارسی/عربی پذیرفته) به <see cref="TimeSpan"/>.
+    /// ورودی خالی = بدون ساعت (خروجی null با success=true)؛ ورودی نامعتبر = success=false (رد، نه نادیده‌گرفتن).
+    /// </summary>
+    public static bool TryParseTimeOfDay(string? input, out TimeSpan time)
+    {
+        time = default;
+        if (string.IsNullOrWhiteSpace(input)) return true; // خالی به‌معنی «بدون ساعت» — موفق
+        var text = NormalizeDigits(input.Trim()).Replace('٫', ':').Replace('：', ':');
+        if (text.Length == 0) return true;
+        if (!TimeSpan.TryParseExact(text, new[] { @"hh\:mm", @"hh\:mm\:ss", @"h\:mm" },
+                CultureInfo.InvariantCulture, TimeSpanStyles.None, out var ts))
+            return false;
+        if (ts < TimeSpan.Zero || ts >= TimeSpan.FromDays(1)) return false;
+        time = ts;
+        return true;
+    }
+
+    /// <summary>
+    /// حل «تاریخ شمسی + ساعت» ورودی کاربر به یک «زمان محلی مدرسه» (Gregorian، Kind=Unspecified).
+    /// - تاریخ: شمسی اولویت دارد (ارقام فارسی/عربی، اعتبارسنجی روز/کبیسه)؛ سپس ISO میلادی سخت‌گیرانه.
+    /// - ساعت: خالی = نیمه‌شب (رفتار قدیمی)؛ نامعتبر = success=false (ورودی رد می‌شود — تشخیص اشتباه تأخیر ممنوع است).
+    /// این تابع مبدأ مشترک همهٔ فرم‌های تاریخ‌شمسیِ ساعت‌دار است.
+    /// </summary>
+    public static bool TryParseJalaliLocalDateTime(string? dateJalali, string? timeOfDay, out DateTime localDateTime)
+    {
+        localDateTime = default;
+        if (!TryResolveCalendarDay(dateJalali, out var day)) return false;
+        if (!TryParseTimeOfDay(timeOfDay, out var t)) return false;
+        localDateTime = day.Date + t;
+        return true;
+    }
+
+    /// <summary>
+    /// حل «تاریخ شمسی + ساعت» به UTC واقعی. خروجی = <see cref="LocalToUtc"/> از نتیجهٔ
+    /// <see cref="TryParseJalaliLocalDateTime"/>؛ ورودی نامعتبر (روز/کبیسه/ساعت) → success=false.
+    /// </summary>
+    public static bool TryJalaliDateTimeToUtc(string? dateJalali, string? timeOfDay, out DateTime utc,
+        string? timeZoneId = null)
+    {
+        utc = default;
+        if (!TryParseJalaliLocalDateTime(dateJalali, timeOfDay, out var local)) return false;
+        utc = LocalToUtc(local, timeZoneId);
+        return true;
+    }
+
+    /// <summary>
+    /// تبدیل UTC به «تاریخ شمسی» برای نمایش در فرم (هم‌راستا با ورودی‌های شمسی) — یک تاریخ روز تقویمی محلی.
+    /// </summary>
+    public static string UtcToJalaliDay(DateTime utcDate, string? timeZoneId = null)
+        => ToJalaliString(UtcToLocal(utcDate, timeZoneId));
+
+    /// <summary>
+    /// تبدیل UTC به «ساعت محلی» با قالب HH:mm برای نمایش در فیلد ساعت فرم.
+    /// </summary>
+    public static string UtcToLocalTime(DateTime utcDate, string? timeZoneId = null)
+        => UtcToLocal(utcDate, timeZoneId).ToString("HH:mm", CultureInfo.InvariantCulture);
 }

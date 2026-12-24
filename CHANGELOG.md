@@ -1,5 +1,25 @@
 ﻿# CHANGELOG
 
+## [0.12.29] — ۱۴۰۵/۱۰/۰۳
+### OR-06.3 TASK 01 — یکپارچه‌سازی تاریخ و ساعت (زیرساخت مشترک)
+
+- **ریشه‌یابی و رفع کامل:** `HomeworkForm.DueAtLocal` از نوع `DateTime?` بود؛ مدل‌بایندر ASP.NET تاریخ شمسی «1405/10/03» را به‌عنوان تاریخ میلادی (سال ۱۴۰۵ م.) تفسیر می‌کرد و در نتیجه مهلت قدیمی/اشتباه ساخته می‌شد → تحویل «با تأخیر».
+- **زیرساخت مشترک در `PersianDateHelper` (Domain):** چهار متد عمومی جدید قابل تست:
+  `TryParseTimeOfDay` (ارقام فارسی/عربی؛ ورودی نامعتبر = success=false)،
+  `TryParseJalaliLocalDateTime` (تاریخ شمسی + ساعت → محلی میلادی با اعتبارسنجی روز/کبیسه)،
+  `TryJalaliDateTimeToUtc` (→ UTC واقعی با `LocalToUtc`)،
+  `UtcToJalaliDay`/`UtcToLocalTime` (برای نمایش فرم ویرایش).
+- **`HomeworkController`:** فیلد `HomeworkForm.DueAtLocal` جای خود را به `DueDateJalali` (رشتهٔ شمسی) داد؛ `ResolveDueUtc` جایگزین `CombineDueLocal`/`NormalizeDueTime` شد؛ در `Create`/`Edit` ورودی پرِ نامعتبر (تاریخ/ساعت) **رد پیام‌دار** می‌شود (نه سکوت). در `Edit(GET)` مقدار تاریخ شمسی/ساعت با `UtcToJalaliDay`/`UtcToLocalTime` بازنمایی می‌شود.
+- **`VirtualClass/CreateSession`:** پارس ساعت با `TryParseTimeOfDay` (ارقام فارسی + رد صریح نامعتبر) به‌جای `TimeSpan.TryParse` و مقدار ساختگی ۰۸:۰۰.
+- **بازبینی موارد دیگر:** امتحانات (`GradingController`)، حضور (`AttendanceController`)، تقویم (`SchoolCalendarController`)، پذیرش/مصاحبه (`AdmissionsAssessmentsController`)، کلاس مجازی، شهریه (`FinanceController`)، گزارش‌های تاریخ‌محور همگی از قبل از فیلد شمسی + `TryParseJalali`/`TryResolveCalendarDay` استفاده می‌کردند و با زیرساخت هم‌سو هستند. جلسات والدین در OR-07 از همین زیرساخت استفاده خواهد کرد.
+- **تست‌ها:** `DateAndTimeInfrastructureTests` (۲۱ تست متمرکز) — سوئیت کامل فیلترشده **۳۲۵/۳۲۵ سبز**؛ Build تک‌کارگری ۰ خطا.
+- **راستی‌آزمایی عملیاتی (SchoolYar_Test، پورت ۵۰۹۹):**
+  - تکلیف `OR063-BeforeDue` با `1405/10/10 23:59` → `DueAtUtc = 2026-12-31T20:29:00` (سال میلادی درست) و تحویل دانش‌آموز → `Status=2 (Submitted)`.
+  - تکلیف `OR063-AfterDue` با `1405/10/01 08:00` → `DueAtUtc = 2026-12-22T04:30:00` و تحویل → `Status=3 (Late)`.
+  - ورودی نامعتبر `1405/13/45` + `25:99` → HTTP 200 با پیام فارسی و **هیچ رکوردی ساخته نشد**.
+- **صادقانه — کشف و رفع ناسازگاری دادهٔ تست:** پس از افزودن دانش‌آموز مصنوعی `OR062-NS` (FileNumber با حرف O) در OR-06.2، اجرای مجدد `DbSeeder` آن را به‌عنوان «اولین دانش‌آموز بدون UserId» به اکانت `student01` متصل کرد و S1001 هم‌زمان همان UserId را داشت (student01 → دو دانش‌آموز). نتیجه: درخواست‌های student01 ممکن بود روی OR062-NS بنشیند. رفع: OR062-NS و Submitهای مرتبطش از `SchoolYar_Test` حذف شد (S1001 سالم؛ `student01` → S1001). این نقص ذاتی Seed است (ترتیب FileNumber) و برای دادهٔ واقعی نیازمند اصلاح `DbSeeder` در فازهای بعد است — در این فاز تغییر داده شد (فقط Test).
+- **محدودیت‌ها:** موارد ذکرشده در OR-06.3 TASK 01 شامل فیلد `DateTime?` در ViewModelهای فیلتر (نمایشی) بدون تغییر ماند — ورودی‌های واقعی فرم‌ها شمسی/رشته‌ای هستند.
+
 ## [0.12.28] — ۱۴۰۵/۱۰/۰۲
 ### OR-06.2 — تثبیت نهایی دسترسی و فرآیند آموزشی
 

@@ -61,8 +61,9 @@ public class HomeworkController(
         public Guid SubjectId { get; set; }
         public List<Guid> ClassroomIds { get; set; } = [];
         public List<Guid>? SelectedStudentIds { get; set; }
-        public DateTime? DueAtLocal { get; set; }
-        /// <summary>ساعت دقیق مهلت تحویل (OR-04 TASK 03 باقی‌مانده) — با DueAtLocal ترکیب می‌شود.</summary>
+        /// <summary>OR-06.3 TASK 01: تاریخ مهلت را به‌صورت «متن شمسی» بگیر — نه DateTime (چون model binder تاریخ شمسی را میلادی تفسیر می‌کرد و تحویل را اشتباه «با تأخیر» می‌ساخت).</summary>
+        public string? DueDateJalali { get; set; }
+        /// <summary>ساعت دقیق مهلت تحویل (OR-04 TASK 03 باقی‌مانده) — با DueDateJalali ترکیب می‌شود.</summary>
         public string? DueTime { get; set; }
         public decimal MaxScore { get; set; } = 20m;
         public bool AllowLateSubmission { get; set; } = true;
@@ -199,6 +200,16 @@ public class HomeworkController(
             await FillFormBagsAsync();
             return View("Form", form);
         }
+        // OR-06.3 TASK 01: اعتبارسنجی تاریخ/ساعت نامعتبر — رد پیام‌دار، نه «سکوت» یا تأخیر اشتباه
+        if (!string.IsNullOrWhiteSpace(form.DueDateJalali) || !string.IsNullOrWhiteSpace(form.DueTime))
+        {
+            if (ResolveDueUtc(form.DueDateJalali, form.DueTime) is null)
+            {
+                TempData["Error"] = "تاریخ یا ساعت مهلت نامعتبر است. تاریخ شمسی را مانند 1405/10/12 و ساعت را مانند 14:30 وارد کنید.";
+                await FillFormBagsAsync();
+                return View("Form", form);
+            }
+        }
         var hw = new Homework
         {
             SchoolId = SchoolId!.Value,
@@ -207,9 +218,8 @@ public class HomeworkController(
             SubjectId = form.SubjectId,
             ClassroomIdsCsv = string.Join(",", form.ClassroomIds),
             SelectedStudentIdsCsv = form.SelectedStudentIds is { Count: > 0 } sel ? string.Join(",", sel) : null,
-            // OR-04 TASK 03 باقی‌مانده: ساعت دقیق مهلت (LocalToUtc زمان را حفظ می‌کند؛ JalaliToUtc نیمه‌شب می‌گیرد)
-            DueAtUtc = CombineDueLocal(form.DueAtLocal, form.DueTime) is DateTime dueLocal
-                ? PersianDateHelper.LocalToUtc(dueLocal) : null,
+            // OR-06.3 TASK 01: تاریخ مهلت از متن شمسی + ساعت → UTC واقعی (زیرساخت مشترک PersianDateHelper)
+            DueAtUtc = ResolveDueUtc(form.DueDateJalali, form.DueTime),
             MaxScore = form.MaxScore <= 0 ? 20m : form.MaxScore,
             AllowLateSubmission = form.AllowLateSubmission,
             AllowResubmission = form.AllowResubmission,
@@ -246,9 +256,9 @@ public class HomeworkController(
             MaxScore = hw.MaxScore, AllowLateSubmission = hw.AllowLateSubmission,
             AllowResubmission = hw.AllowResubmission, ResponseKind = hw.ResponseKind,
             Rubric = hw.Rubric, ResourceLinks = hw.ResourceLinksCsv,
-            // OR-04 TASK 03 باقی‌مانده: بازگردانی تاریخ و ساعت مهلت برای ویرایش
-            DueAtLocal = hw.DueAtUtc is DateTime dueUtc ? PersianDateHelper.UtcToLocal(dueUtc) : null,
-            DueTime = hw.DueAtUtc is DateTime dueUtc2 ? PersianDateHelper.UtcToLocal(dueUtc2).ToString("HH:mm") : null,
+            // OR-06.3 TASK 01: بازگردانی تاریخ شمسی + ساعت در فرم ویرایش (هم‌راستا با ورودی شمسی)
+            DueDateJalali = hw.DueAtUtc is DateTime dueUtc ? PersianDateHelper.UtcToJalaliDay(dueUtc) : null,
+            DueTime = hw.DueAtUtc is DateTime dueUtc2 ? PersianDateHelper.UtcToLocalTime(dueUtc2) : null,
         };
         return View("Form", form);
     }
@@ -267,13 +277,22 @@ public class HomeworkController(
             TempData["Error"] = scopeError;
             return RedirectToAction(nameof(Details), new { id });
         }
+        // OR-06.3 TASK 01: اعتبارسنجی تاریخ/ساعت نامعتبر — رد پیام‌دار، نه «سکوت» یا تأخیر اشتباه
+        if (!string.IsNullOrWhiteSpace(form.DueDateJalali) || !string.IsNullOrWhiteSpace(form.DueTime))
+        {
+            if (ResolveDueUtc(form.DueDateJalali, form.DueTime) is null)
+            {
+                TempData["Error"] = "تاریخ یا ساعت مهلت نامعتبر است. تاریخ شمسی را مانند 1405/10/12 و ساعت را مانند 14:30 وارد کنید.";
+                return RedirectToAction(nameof(Edit), new { id });
+            }
+        }
         hw.Title = form.Title.Trim();
         hw.Description = form.Description;
         hw.SubjectId = form.SubjectId;
         hw.ClassroomIdsCsv = string.Join(",", form.ClassroomIds);
         hw.SelectedStudentIdsCsv = form.SelectedStudentIds is { Count: > 0 } sel ? string.Join(",", sel) : null;
-        // OR-04 TASK 03 باقی‌مانده: ساعت دقیق مهلت (LocalToUtc زمان را حفظ می‌کند)
-        if (CombineDueLocal(form.DueAtLocal, form.DueTime) is DateTime dueLocal) hw.DueAtUtc = PersianDateHelper.LocalToUtc(dueLocal);
+        // OR-06.3 TASK 01: تاریخ مهلت از متن شمسی + ساعت → UTC واقعی (زیرساخت مشترک)
+        hw.DueAtUtc = ResolveDueUtc(form.DueDateJalali, form.DueTime);
         hw.MaxScore = form.MaxScore <= 0 ? 20m : form.MaxScore;
         hw.AllowLateSubmission = form.AllowLateSubmission;
         hw.AllowResubmission = form.AllowResubmission;
@@ -637,34 +656,15 @@ public class HomeworkController(
     // ===================== کمک‌ها =====================
 
     /// <summary>
-    /// ترکیب تاریخ شمسی و ساعت مهلت به یک DateTime محلی مدرسه (OR-04 TASK 03 باقی‌مانده).
-    /// ساعت خالی/نامعتبر یعنی نیمه‌شب (رفتار قبلی حفظ می‌شود). ارقام فارسی/عربی ساعت نرمال می‌شوند.
+    /// OR-06.3 TASK 01: حل «تاریخ شمسی + ساعت» مهلت به UTC واقعی — از زیرساخت مشترک
+    /// <see cref="PersianDateHelper.TryJalaliDateTimeToUtc"/> (ارقام فارسی/عربی، اعتبارسنجی روز و کبیسه).
+    /// ورودی خالی (نه تاریخ و نه ساعت) = null (بدون مهلت). ورودی پرِ نامعتبر = null (نشانهٔ رد؛ در Create/Edit
+    /// با پیام فارسی خطا می‌شود، تا تاریخ شمسی به‌اشتباه میلادی تفسیر و «با تأخیر» اعلام نشود).
     /// </summary>
-    private static DateTime? CombineDueLocal(DateTime? dueDate, string? dueTime)
+    private static DateTime? ResolveDueUtc(string? dueDateJalali, string? dueTime)
     {
-        if (dueDate is not DateTime d) return null;
-        var t = NormalizeDueTime(dueTime);
-        return t is TimeSpan ts ? d.Date + ts : d.Date;
-    }
-
-    /// <summary>نرمال‌سازی ساعت ورودی (HH:mm با ارقام فارسی/عربی) به TimeSpan؛ null یعنی بدون ساعت.</summary>
-    private static TimeSpan? NormalizeDueTime(string? dueTime)
-    {
-        if (string.IsNullOrWhiteSpace(dueTime)) return null;
-        var sb = new System.Text.StringBuilder();
-        foreach (var ch in dueTime.Trim())
-        {
-            if (ch >= '\u06F0' && ch <= '\u06F9') sb.Append((char)(ch - '\u06F0' + '0'));
-            else if (ch >= '\u0660' && ch <= '\u0669') sb.Append((char)(ch - '\u0660' + '0'));
-            else sb.Append(ch);
-        }
-        var text = sb.ToString().Trim();
-        if (text.Length == 0) return null;
-        // پذیرش HH:mm یا HH:mm:ss (آرایهٔ صریح string[] برای رفع ابهام overloadها + TimeSpanStyles)
-        if (!System.TimeSpan.TryParseExact(text, new string[] { @"hh\:mm", @"hh\:mm\:ss" },
-                System.Globalization.CultureInfo.InvariantCulture, System.Globalization.TimeSpanStyles.None, out var ts))
-            return null;
-        return ts;
+        if (string.IsNullOrWhiteSpace(dueDateJalali) && string.IsNullOrWhiteSpace(dueTime)) return null;
+        return PersianDateHelper.TryJalaliDateTimeToUtc(dueDateJalali, dueTime, out var utc) ? utc : null;
     }
 
     /// <summary>

@@ -77,8 +77,8 @@
             </div>
             <div class="col-md-3">
                 <label class="form-label">مهلت تحویل (شمسی)</label>
-                <input type="text" name="DueAtLocal" class="form-control" data-pdatepicker placeholder="1405/09/25"
-                       value="@(Model.DueAtLocal?.ToString("yyyy/MM/dd"))" />
+                <input type="text" name="DueDateJalali" class="form-control" data-pdatepicker placeholder="1405/09/25"
+                       value="@Model.DueDateJalali" />
             </div>
             <div class="col-md-3">
                 <label class="form-label">ساعت مهلت (اختیاری)</label>
@@ -177,6 +177,7 @@
         })();
         // Phase 4 §7: انتخاب تاریخ از روش استاندارد سامانه (data-pdatepicker + site.js) استفاده می‌شود.
         // کتابخانه persian-datepicker یک jQuery plugin (pDatepicker) است، نه تابع سراسری window.persianDatepicker.
-        // مقدار خروجی شمسی با ارقام لاتین (1405/09/25) به DueAtLocal (DateTime?) بایند و با JalaliToUtc ذخیره می‌شود.
+        // OR-06.3 TASK 01: مقدار خروجی شمسی (1405/09/25) به فیلد متنی DueDateJalali بایند و سمت سرور با
+        // PersianDateHelper.TryJalaliDateTimeToUtc (تاریخ شمسی + ساعت) به UTC واقعی تبدیل می‌شود.
     </script>
 }
