@@ -190,6 +190,19 @@
                 {
                     <a href="/MeetingsAdmin" class="nav-item" data-key="مرکز مدیریت جلسات اولیا مربیان"><i class="bi bi-people"></i><span>مرکز جلسات اولیا و مربیان</span></a>
                 }
+                @if (activeRole == AppRoles.Counselor)
+                {
+                    <a href="/Counselor" class="nav-item" data-key="میز کار مشاور Counseling"><i class="bi bi-person-hearts"></i><span>میز کار مشاور</span></a>
+                }
+                @if (activeRole is AppRoles.SchoolAdmin or AppRoles.Principal or AppRoles.DeputyEducation)
+                {
+                    <a href="/CounselingAdmin" class="nav-item" data-key="مدیریت ارجاع‌های مشاوره Counseling"><i class="bi bi-heart-pulse"></i><span>مدیریت ارجاع‌های مشاوره</span></a>
+                }
+                @if (activeRole != AppRoles.Counselor)
+                {
+                    <a href="/Counseling" class="nav-item" data-key="درخواست مشاوره Counseling"><i class="bi bi-heart"></i><span>درخواست مشاوره</span></a>
+                }
+
                 <a href="/Messages" class="nav-item" data-key="صندوق پیام اعلان اطلاعیه">
                     <i class="bi bi-envelope"></i><span>پیام‌ها و اطلاعیه‌ها</span>
                     @if (unread > 0)

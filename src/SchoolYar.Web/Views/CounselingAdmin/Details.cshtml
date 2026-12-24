@@ -1,0 +1,45 @@
+@using SchoolYar.Domain.Entities
+@using SchoolYar.Domain.Services
+@{
+    ViewData["Title"] = "بررسی ارجاع";
+    var r = ViewData["Referral"] as CounselingReferral;
+    var counselors = ViewData["Counselors"] as List<Microsoft.AspNetCore.Mvc.Rendering.SelectListItem> ?? new();
+    if (r is null) { <div class="alert alert-danger">ارجاع یافت نشد.</div> return; }
+}
+<div class="d-flex gap-2 mb-3">
+    <a class="btn btn-sm btn-outline-secondary" href="/CounselingAdmin">فهرست ارجاع‌ها</a>
+</div>
+<div class="card-sy p-3 mb-3">
+    <div class="d-flex flex-wrap gap-2 align-items-center mb-2">
+        <h6 class="mb-0">@r.ReferenceNumber — @r.TitleFa</h6>
+        <span class="status-badge @CounselingReferral.BadgeClass(r.Status)">@CounselingReferral.ToFa(r.Status)</span>
+        <span class="badge text-bg-light">@CounselingReferral.PriorityFa(r.Priority)</span>
+    </div>
+    <div class="small">
+        <div><strong>دانش‌آموز:</strong> @(r.Student is null ? "—" : r.Student.FirstName + " " + r.Student.LastName) — کلاس: @(r.Student?.Classroom?.Name ?? "—")</div>
+        <div><strong>دسته:</strong> @CounselingReferral.CategoryFa(r.Category) — <strong>درخواست‌کننده:</strong> @CounselingReferral.RequesterRoleFa(r.RequestedByRole)</div>
+        <div><strong>تاریخ درخواست:</strong> @PersianDateHelper.ToJalaliDateTimeString(r.RequestedAtUtc)</div>
+        <div><strong>شرح:</strong> @(r.DescriptionFa ?? "—")</div>
+        @if (r.AssignedCounselorStaff is not null) { <div><strong>مشاور تخصیص‌یافته:</strong> @r.AssignedCounselorStaff.FirstName @r.AssignedCounselorStaff.LastName</div> }
+        @if (!string.IsNullOrWhiteSpace(r.ReturnReasonFa)) { <div class="text-danger"><strong>دلیل:</strong> @r.ReturnReasonFa</div> }
+    </div>
+    @if (r.Status is not (CounselingReferralStatus.CaseOpened or CounselingReferralStatus.Rejected or CounselingReferralStatus.Cancelled))
+    {
+        <form method="post" action="/CounselingAdmin/Assign" class="row g-2 mt-3 align-items-end">
+            @Html.AntiForgeryToken()<input type="hidden" name="id" value="@r.Id" />
+            <div class="col-md-5">
+                <label class="form-label small">تخصیص به مشاور</label>
+                <select name="counselorStaffId" class="form-select form-select-sm" required>
+                    <option value="">انتخاب…</option>
+                    @foreach (var c in counselors) { <option value="@c.Value">@c.Text</option> }
+                </select>
+            </div>
+            <div class="col-auto"><button class="btn btn-success btn-sm">تخصیص</button></div>
+        </form>
+        <form method="post" action="/CounselingAdmin/Reject" class="row g-2 mt-2 align-items-end">
+            @Html.AntiForgeryToken()<input type="hidden" name="id" value="@r.Id" />
+            <div class="col-md-5"><input type="text" name="reasonFa" class="form-control form-control-sm" placeholder="دلیل رد (الزامی)" required /></div>
+            <div class="col-auto"><button class="btn btn-outline-danger btn-sm">رد ارجاع</button></div>
+        </form>
+    }
+</div>

@@ -1,5 +1,18 @@
 # CHANGELOG
 
+## [0.12.43] — ۱۴۰۵/۱۰/۰۵
+### OR-08.2.1 — هستهٔ نظام مشاوره: پنل مشاور، ارجاع و تشکیل پرونده (Commit مستقل)
+
+- **مدل داده (Domain `CounselingEntities.cs`):** `CounselingReferral` (ارجاع: شماره یکتا `CR-####`، دانش‌آموز، سال تحصیلی، عنوان، دستهٔ قابل‌تنظیم `CounselingCategory` با ۹ نوع مشاوره، شرح، اولویت، منبع درخواست، وضعیت گردش، مشاور تخصیص‌یافته، دلیل برگشت/رد، Audit)، `CounselingCase` (پرونده: شماره یکتای `CN-####`, ارجاع منبع با ایندکس یکتا → جلوگیری از پروندهٔ تکراری، مشاور مسئول، اهداف حمایتی، خلاصه قابل‌اشتراک، سازوکار خاتمه و بازگشایی)، `CounselingSession` (جلسه: زمان‌بندی، نوع فردی/خانوادگی، حضوری/آنلاین، حضور، زمان واقعی، خلاصه، یادداشت محرمانه `PrivateNoteFa`، توصیه قابل‌اشتراک، جلسه بعدی)، `CounselingRecommendation` (توصیهٔ صریحاً منتشرشده برای مخاطب مشخص: والد/دانش‌آموز/معلم).
+- **Migration افزایشی `20261224203621_AddCounselingModule`** روی `SchoolYar_Test` اعمال شد (۴ جدول + ایندکس‌ها + FKها). `SchoolYar_Dev` دست‌نخورده.
+- **پنل مشاور — `CounselorController.Index` (`/Counselor`)**: رفع خطای ۴۰۴. کارت‌های آماری واقعی و قابل‌کلیک (ارجاع‌های تخصیص‌یافته، پرونده‌های فعال، جلسات امروز/آینده، پرونده‌های خاتمه‌یافته) + جستجو/فیلتر وضعیت + فهرست ارجاع‌ها و پرونده‌ها. فقط نقش Counselor؛ همه‌چیز دامنه‌بندی‌شده به `CounselorStaffId == MyStaffId` (سیاست پیش‌فرض: عدم دسترسی).
+- **ارجاع (TASK 02) — `CounselingController`**: `GET /Counseling` (درخواست‌های مشاورهٔ من)، `GET/POST /Counseling/Create` (فرم ثبت ارجاع با دانش‌آموز/عنوان/دسته/اولویت/شرح: دانش‌آموز فقط خودش، والد فقط فرزندان، معلم فقط دانش‌آموزان کلاس‌هایش، مدیر همه — **اعتبارسنجی سمت سرور**؛ ارجاع برای دانش‌آموز خارج از حوزه → Forbid). شمارهٔ یکتای `CR-####`؛ Audit.
+- **صفحهٔ اداری مدیر — `CounselingAdminController`**: `GET /CounselingAdmin` (فهرست ارجاع‌های مدرسه با فیلتر وضعیت)، `GET /CounselingAdmin/Details/{id}`، `POST /CounselingAdmin/Assign` (تخصیص به مشاور → Assigned)، `POST /CounselingAdmin/Reject` (رد با دلیل الزامی). فقط SchoolAdmin/Principal/DeputyEducation. Audit.
+- **گردش مشاور (`CounselorController`)**: `GET /Counselor/Referrals`, `GET /Counselor/ReferralDetails/{id}` (NotFound برای ارجاع دیگران — بدون افشا)، `POST /Counselor/AcceptReferral` (Assigned → AcceptedByCounselor)، `POST /Counselor/ReturnReferral` (دلیل الزامی → ReturnedForInfo)، `POST /Counselor/CreateCase` (فقط از ارجاع پذیرفته‌شده؛ جلوگیری از پروندهٔ تکراری با ایندکس یکتا + بررسی صریح؛ شمارهٔ یکتای CN)، `GET /Counselor/CaseDetails/{id}?tab=` (تب‌ها: خلاصه/اهداف، جلسات، توصیه‌های منتشرشده، تاریخچه)، `POST /Counselor/UpdateCase` (اهداف حمایتی + خلاصهٔ قابل‌اشتراک). همه: فقط مشاور مسئول (`CounselorStaffId == MyStaffId`) و Audit.
+- **منوها (`_Layout.cshtml`)**: «میز کار مشاور» (Counselor)، «مدیریت ارجاع‌های مشاوره» (کادر مدیر)، «درخواست مشاوره» (سایر نقش‌ها).
+- **حساب آزمایشی**: `counselor1` به `DemoAccounts` (فقط در محیط Test/Development — DevelopmentController شرط `IsDevelopment` دارد) اضافه شد؛ حساب تکراری ساخته نشد (حساب از قبل در Test موجود بود: `/Counselor` را باز می‌کند).
+- **تست/راستی‌آزمایی این نشست:** Build تک‌کارگری `0 Error(s)`. آزمون عملیاتی کامل روی Test (سناریوی OR082-Counseling-Lifecycle TASK 08) و زیرفازهای بعدی (جلسات مشاوره TASK 04، محرمانگی TASK 05، پیگیری TASK 06، خاتمه TASK 07، UX TASK 09) **در این نشست اجرا/تکمیل نشدند** — ادامه در نشست بعد (سند `Documentation/OR-08-Handover.md`).
+
 ## [0.12.42] — ۱۴۰۵/۱۰/۰۵
 ### OR-08.1 TASK 00 — رفع ایرادات باقی‌مانده پیش از نظام مشاوره (Commit مستقل)
 

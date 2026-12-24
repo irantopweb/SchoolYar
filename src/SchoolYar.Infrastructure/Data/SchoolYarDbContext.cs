@@ -105,6 +105,12 @@ public class SchoolYarDbContext(
     public DbSet<MeetingFollowUpAction> MeetingFollowUpActions => Set<MeetingFollowUpAction>();
     public DbSet<GradebookConfig> GradebookConfigs => Set<GradebookConfig>();
 
+    // OR-08.2: نظام مشاوره مدرسه (ارجاع، پرونده، جلسه، توصیه‌های منتشرشده)
+    public DbSet<CounselingReferral> CounselingReferrals => Set<CounselingReferral>();
+    public DbSet<CounselingCase> CounselingCases => Set<CounselingCase>();
+    public DbSet<CounselingSession> CounselingSessions => Set<CounselingSession>();
+    public DbSet<CounselingRecommendation> CounselingRecommendations => Set<CounselingRecommendation>();
+
     // Phase 6: سلامت و انضباط (داده حساس — دسترسی مستقل)
     public DbSet<StudentHealthRecord> StudentHealthRecords => Set<StudentHealthRecord>();
     public DbSet<StudentDisciplineRecord> StudentDisciplineRecords => Set<StudentDisciplineRecord>();

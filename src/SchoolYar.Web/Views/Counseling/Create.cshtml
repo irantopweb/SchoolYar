@@ -1,0 +1,46 @@
+@using SchoolYar.Domain.Entities
+@{
+    ViewData["Title"] = "ثبت درخواست مشاوره";
+    var students = ViewData["Students"] as List<Microsoft.AspNetCore.Mvc.Rendering.SelectListItem> ?? new();
+    var categories = ViewData["Categories"] as List<Microsoft.AspNetCore.Mvc.Rendering.SelectListItem> ?? new();
+    var priorities = ViewData["Priorities"] as List<Microsoft.AspNetCore.Mvc.Rendering.SelectListItem> ?? new();
+}
+<div class="d-flex gap-2 mb-3">
+    <a class="btn btn-sm btn-outline-secondary" href="/Counseling">درخواست‌های مشاورهٔ من</a>
+</div>
+<div class="card-sy p-3" style="max-width:760px">
+    <h6 class="mb-3"><i class="bi bi-heart-pulse"></i> ثبت درخواست مشاوره</h6>
+    <form method="post" action="/Counseling/Create" class="row g-3">
+        @Html.AntiForgeryToken()
+        <div class="col-md-6">
+            <label class="form-label small">دانش‌آموز</label>
+            <select name="studentId" class="form-select form-select-sm" required>
+                <option value="">انتخاب کنید…</option>
+                @foreach (var s in students) { <option value="@s.Value">@s.Text</option> }
+            </select>
+        </div>
+        <div class="col-md-6">
+            <label class="form-label small">عنوان درخواست</label>
+            <input type="text" name="titleFa" class="form-control form-control-sm" required maxlength="300" />
+        </div>
+        <div class="col-md-6">
+            <label class="form-label small">دسته‌بندی</label>
+            <select name="category" class="form-select form-select-sm">
+                @foreach (var c in categories) { <option value="@c.Value">@c.Text</option> }
+            </select>
+        </div>
+        <div class="col-md-6">
+            <label class="form-label small">اولویت</label>
+            <select name="priority" class="form-select form-select-sm">
+                @foreach (var p in priorities) { <option value="@p.Value" selected="@(p.Value == "Normal")">@p.Text</option> }
+            </select>
+        </div>
+        <div class="col-12">
+            <label class="form-label small">شرح موضوع</label>
+            <textarea name="descriptionFa" rows="4" class="form-control form-control-sm" maxlength="3000"></textarea>
+        </div>
+        <div class="col-12">
+            <button class="btn btn-success btn-sm"><i class="bi bi-send"></i> ثبت درخواست</button>
+        </div>
+    </form>
+</div>

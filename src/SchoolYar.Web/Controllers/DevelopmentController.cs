@@ -31,6 +31,8 @@ public class DevelopmentController(
         ["teacher1"] = ("teacher1", AppRoles.Teacher, "معلم دارای کلاس و درس — میز کار، تصحیح و دفتر نمرات", "/TeacherPortal"),
         ["student01"] = ("student01", AppRoles.Student, "دانش‌آموز همان کلاس — تکالیف، نمرات و کلاس مجازی", "/StudentPortal"),
         ["parent08"] = ("parent08", AppRoles.Parent, "والد همان دانش‌آموز — علی چمرانی (پدر) — رصد پیشرفت و درخواست جلسه", "/ParentPortal"),
+        // OR-08.2 TASK 01: حساب مشاور (فقط در محیط Test/Development — DevelopmentController در محیط تست هم فعال است)
+        ["counselor1"] = ("counselor1", AppRoles.Counselor, "مشاور مدرسه — میز کار مشاور، پرونده‌های مشاوره، ارجاعات و جلسات مشاوره", "/Counselor"),
     };
 
     /// <summary>آواتار هر نقش (آیکون Bootstrap + رنگ) — تصویر یا آواتار کارت.</summary>
@@ -40,6 +42,7 @@ public class DevelopmentController(
         AppRoles.Teacher => ("bi bi-mortarboard", "#4338ca"),
         AppRoles.Student => ("bi bi-backpack", "#0d9488"),
         AppRoles.Parent => ("bi bi-heart", "#7c5e48"),
+        AppRoles.Counselor => ("bi bi-person-hearts", "#0e7490"),
         _ => ("bi bi-person", "#52606d"),
     };
 

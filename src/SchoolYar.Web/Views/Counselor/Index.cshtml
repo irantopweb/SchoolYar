@@ -1,0 +1,42 @@
+@{
+    ViewData["Title"] = ViewData["Title"] as string ?? "میز کار مشاور";
+    var noStaff = ViewData["NoStaff"] is bool ns && ns;
+    var stats = ViewData["Stats"] as SchoolYar.Web.Controllers.CounselorController.Stats ?? new();
+    var referrals = ViewData["Referrals"] as List<SchoolYar.Web.Controllers.CounselorController.ReferralRow> ?? new();
+    var cases = ViewData["Cases"] as List<SchoolYar.Web.Controllers.CounselorController.CaseRow> ?? new();
+    var filter = ViewData["Filter"] as string ?? "";
+    var search = ViewData["Search"] as string ?? "";
+}
+@if (noStaff)
+{
+    <div class="alert alert-warning">حساب شما به پروندهٔ کارمندی مشاور متصل نیست؛ با مدیر هماهنگ کنید.</div>
+}
+else
+{
+    <div class="d-flex gap-2 align-items-center mb-3">
+        <h6 class="mb-0"><i class="bi bi-people"></i> میز کار مشاور</h6>
+        <a class="ms-auto btn btn-outline-primary btn-sm" href="/Counselor/Referrals">ارجاع‌های من</a>
+    </div>
+    <div class="row g-2 mb-3">
+        <div class="col-6 col-md-3 col-xl-2"><a class="card-sy p-3 text-decoration-none d-block h-100" href="/Counselor/Referrals"><div class="small text-muted">ارجاع‌های تخصیص‌یافته</div><div class="fs-4 fw-bold text-primary">@stats.AssignedReferrals</div></a></div>
+        <div class="col-6 col-md-3 col-xl-2"><a class="card-sy p-3 text-decoration-none d-block h-100" href="/Counselor/Index?filter=active"><div class="small text-muted">پرونده‌های فعال</div><div class="fs-4 fw-bold text-success">@stats.ActiveCases</div></a></div>
+        <div class="col-6 col-md-3 col-xl-2"><a class="card-sy p-3 text-decoration-none d-block h-100" href="/Counselor/Index#today"><div class="small text-muted">جلسات امروز</div><div class="fs-4 fw-bold text-info">@stats.TodaySessions</div></a></div>
+        <div class="col-6 col-md-3 col-xl-2"><a class="card-sy p-3 text-decoration-none d-block h-100" href="/Counselor/Index#upcoming"><div class="small text-muted">جلسات آینده</div><div class="fs-4 fw-bold text-warning">@stats.UpcomingSessions</div></a></div>
+        <div class="col-6 col-md-3 col-xl-2"><a class="card-sy p-3 text-decoration-none d-block h-100" href="/Counselor/Index?filter=closed"><div class="small text-muted">پرونده‌های خاتمه‌یافته</div><div class="fs-4 fw-bold text-muted">@stats.ClosedCases</div></a></div>
+    </div>
+    <form method="get" class="card-sy p-3 mb-3 row g-2 align-items-end">
+        <div class="col-md-4"><input type="text" name="search" class="form-control form-control-sm" placeholder="جستجو: عنوان/شماره پرونده/نام دانش‌آموز" value="@search" /></div>
+        <div class="col-md-3"><select name="filter" class="form-select form-select-sm"><option value="">همه</option><option value="active" selected="@(filter == "active")">فعال</option><option value="closed" selected="@(filter == "closed")">خاتمه‌یافته</option></select></div>
+        <div class="col-auto"><button class="btn btn-primary btn-sm">اعمال</button></div>
+    </form>
+    <div class="card-sy p-3 mb-3">
+        <h6 class="mb-2">ارجاع‌های تخصیص‌یافته به من (@referrals.Count)</h6>
+        @if (referrals.Count == 0) { <p class="text-muted small mb-0">ارجاعی وجود ندارد.</p> }
+        else { <div class="table-responsive"><table class="table table-sy align-middle small mb-0"><thead><tr><th>شماره</th><th>عنوان</th><th>دانش‌آموز</th><th>دسته</th><th>اولویت</th><th>وضعیت</th><th></th></tr></thead><tbody>@foreach (var r in referrals) { <tr><td>@r.ReferenceNumber</td><td>@r.TitleFa</td><td>@r.StudentName</td><td>@r.CategoryFa</td><td>@r.PriorityFa</td><td><span class="status-badge @r.Badge">@r.StatusFa</span></td><td><a class="btn btn-sm btn-outline-primary" href="/Counselor/ReferralDetails/@r.Id">جزئیات</a></td></tr> }</tbody></table></div> }
+    </div>
+    <div class="card-sy p-0">
+        <div class="p-3 pb-0"><h6 class="mb-0">پرونده‌های من (@cases.Count)</h6></div>
+        @if (cases.Count == 0) { <div class="p-3 text-muted small">پرونده‌ای وجود ندارد.</div> }
+        else { <div class="table-responsive"><table class="table table-hover table-sy align-middle mb-0 small"><thead><tr><th>شماره</th><th>عنوان</th><th>دانش‌آموز / کلاس</th><th>دسته</th><th>وضعیت</th><th>جلسهٔ بعدی</th><th>تشکیل</th><th></th></tr></thead><tbody>@foreach (var c in cases) { <tr><td>@c.CaseNumber</td><td>@c.TitleFa</td><td>@c.StudentName / @c.ClassroomName</td><td>@c.CategoryFa</td><td><span class="status-badge @c.Badge">@c.StatusFa</span></td><td>@(c.NextSessionFa ?? "—")</td><td>@c.OpenedAtFa</td><td><a class="btn btn-sm btn-outline-primary" href="/Counselor/CaseDetails/@c.Id">جزئیات</a></td></tr> }</tbody></table></div> }
+    </div>
+}

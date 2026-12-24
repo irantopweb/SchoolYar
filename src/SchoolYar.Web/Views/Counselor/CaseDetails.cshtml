@@ -1,0 +1,93 @@
+@using SchoolYar.Domain.Entities
+@using SchoolYar.Domain.Services
+@{
+    ViewData["Title"] = ViewData["Title"] as string ?? "پرونده";
+    var c = ViewData["Case"] as CounselingCase;
+    var sessions = ViewData["Sessions"] as List<CounselingSession> ?? new();
+    var recs = ViewData["Recommendations"] as List<CounselingRecommendation> ?? new();
+    var logs = ViewData["Logs"] as List<SchoolYar.Domain.Entities.AuditLog> ?? new();
+    var tab = ViewData["Tab"] as string ?? "summary";
+    if (c is null) { <div class="alert alert-danger">پرونده یافت نشد یا در دسترس شما نیست.</div> return; }
+}
+<div class="d-flex gap-2 mb-3">
+    <a class="btn btn-sm btn-outline-secondary" href="/Counselor">میز کار مشاور</a>
+    <h6 class="mb-0 ms-2">@c.CaseNumber — @c.TitleFa</h6>
+    <span class="status-badge @CounselingCase.BadgeClass(c.Status)">@CounselingCase.StatusFa(c.Status)</span>
+</div>
+<div class="card-sy p-3 small mb-3">
+    <div><strong>دانش‌آموز:</strong> @(c.Student is null ? "—" : c.Student.FirstName + " " + c.Student.LastName) — کلاس @(c.Student?.Classroom?.Name ?? "—")</div>
+    <div><strong>دسته:</strong> @CounselingReferral.CategoryFa(c.Category) — <strong>تشکیل:</strong> @PersianDateHelper.ToJalaliDateTimeString(c.OpenedAtUtc)</div>
+    @if (c.ClosedAtUtc is DateTime closed) { <div class="text-danger"><strong>خاتمه:</strong> @PersianDateHelper.ToJalaliDateTimeString(closed) — دلیل: @c.ClosureReasonFa — نتیجه: @c.FinalOutcomeFa</div> }
+</div>
+<ul class="nav nav-tabs mb-3">
+    <li class="nav-item"><a class="nav-link @(tab == "summary" ? "active" : "")" href="/Counselor/CaseDetails/@c.Id?tab=summary">خلاصه و اهداف</a></li>
+    <li class="nav-item"><a class="nav-link @(tab == "sessions" ? "active" : "")" href="/Counselor/CaseDetails/@c.Id?tab=sessions">جلسات (@sessions.Count)</a></li>
+    <li class="nav-item"><a class="nav-link @(tab == "recs" ? "active" : "")" href="/Counselor/CaseDetails/@c.Id?tab=recs">توصیه‌های منتشرشده (@recs.Count)</a></li>
+    <li class="nav-item"><a class="nav-link @(tab == "history" ? "active" : "")" href="/Counselor/CaseDetails/@c.Id?tab=history">تاریخچه</a></li>
+</ul>
+@if (tab == "summary")
+{
+    <div class="card-sy p-3">
+        <form method="post" action="/Counselor/UpdateCase" class="row g-2">
+            @Html.AntiForgeryToken()<input type="hidden" name="id" value="@c.Id" />
+            <div class="col-md-6"><label class="form-label small">اهداف حمایتی (توسط مشاور)</label><textarea name="supportGoalsFa" rows="4" class="form-control form-control-sm">@c.SupportGoalsFa</textarea></div>
+            <div class="col-md-6"><label class="form-label small">خلاصهٔ قابل‌اشتراک با خانواده</label><textarea name="sharedSummaryFa" rows="4" class="form-control form-control-sm">@c.SharedSummaryFa</textarea></div>
+            <div class="col-12"><button class="btn btn-primary btn-sm">ذخیره</button></div>
+        </form>
+    </div>
+}
+else if (tab == "sessions")
+{
+    <div class="card-sy p-3">
+        @if (sessions.Count == 0) { <p class="text-muted small mb-0">جلسه‌ای برای این پرونده ثبت نشده است.</p> }
+        else
+        {
+            <table class="table table-sy align-middle small mb-0">
+                <thead><tr><th>زمان</th><th>نوع</th><th>وضعیت</th><th>خلاصهٔ قابل‌اشتراک</th><th>یادداشت خصوصی (محرمانه)</th></tr></thead>
+                <tbody>
+                    @foreach (var s in sessions)
+                    {
+                        <tr>
+                            <td>@(s.ScheduledStartUtc is DateTime d ? PersianDateHelper.ToJalaliDateTimeString(d) : "—")</td>
+                            <td>@CounselingSession.ModeFa(s.Mode) / @CounselingSession.KindFa(s.Kind)</td>
+                            <td><span class="status-badge @CounselingSession.BadgeClass(s.Status)">@CounselingSession.StatusFa(s.Status)</span></td>
+                            <td>@(s.SessionSummaryFa ?? "—")</td>
+                            <td class="text-warning">@(s.PrivateNoteFa ?? "—")</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        }
+    </div>
+}
+else if (tab == "recs")
+{
+    <div class="card-sy p-3">
+        @if (recs.Count == 0) { <p class="text-muted small mb-0">توصیهٔ منتشرشده‌ای ثبت نشده است.</p> }
+        else
+        {
+            @foreach (var r in recs)
+            {
+                <div class="border-bottom py-2 small">
+                    <div><strong>@CounselingRecommendation.AudienceFa(r.Audience):</strong> @r.TextFa</div>
+                    <div class="text-muted">انتشار: @PersianDateHelper.ToJalaliDateTimeString(r.PublishedAtUtc) — لغو: @(r.IsRevoked ? "بله" : "خیر")</div>
+                </div>
+            }
+        }
+    </div>
+}
+else
+{
+    <div class="card-sy p-3">
+        @if (logs.Count == 0) { <p class="text-muted small mb-0">سابقه‌ای ثبت نشده است.</p> }
+        else
+        {
+            <ul class="list-unstyled small mb-0">
+                @foreach (var l in logs)
+                {
+                    <li class="border-bottom py-1"><span class="text-muted">@PersianDateHelper.ToJalaliDateTimeString(l.OccurredAt)</span> — @l.SummaryFa</li>
+                }
+            </ul>
+        }
+    </div>
+}

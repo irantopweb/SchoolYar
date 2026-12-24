@@ -1,0 +1,31 @@
+@{
+    ViewData["Title"] = "درخواست‌های مشاورهٔ من";
+    var refs = ViewData["Referrals"] as List<SchoolYar.Web.Controllers.CounselingController.MyReferralRow> ?? new();
+}
+<div class="d-flex gap-2 align-items-center mb-3">
+    <h6 class="mb-0"><i class="bi bi-heart-pulse"></i> درخواست‌های مشاورهٔ من (@refs.Count)</h6>
+    <a class="ms-auto btn btn-success btn-sm" href="/Counseling/Create"><i class="bi bi-plus-lg"></i> ثبت درخواست مشاوره</a>
+</div>
+<div class="card-sy p-0">
+    @if (refs.Count == 0) { <div class="p-3 text-muted small">هنوز درخواست مشاوره‌ای ثبت نکرده‌اید.</div> }
+    else
+    {
+        <div class="table-responsive">
+            <table class="table table-sy align-middle mb-0 small">
+                <thead><tr><th>شماره</th><th>عنوان</th><th>دانش‌آموز</th><th>دسته</th><th>وضعیت</th><th>مشاور</th><th>تاریخ</th></tr></thead>
+                <tbody>
+                    @foreach (var r in refs)
+                    {
+                        <tr>
+                            <td>@r.ReferenceNumber</td><td>@r.TitleFa</td><td>@r.StudentName</td><td>@r.CategoryFa</td>
+                            <td><span class="status-badge @r.Badge">@r.StatusFa</span>
+                                @if (!string.IsNullOrWhiteSpace(r.ReturnReasonFa)) { <div class="text-danger small">@r.ReturnReasonFa</div> }
+                            </td>
+                            <td>@(r.CounselorName ?? "—")</td><td>@r.RequestedAtFa</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+</div>
