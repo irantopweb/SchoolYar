@@ -575,7 +575,8 @@ public class HomeworkController(
     [HttpPost]
     [HasPermission(Permissions.HomeworkGradeDelegate)]
     [ValidateAntiForgeryToken]
-    public async Task<IActionResult> DelegateGrading(Guid id, Guid delegateStaffId, string? reasonFa)
+    public async Task<IActionResult> DelegateGrading(Guid id, Guid delegateStaffId, string? reasonFa,
+        string? expiresJalali = null, string? expiresTime = null)
     {
         var hw = await db.Homeworks.IgnoreQueryFilters()
             .FirstOrDefaultAsync(h => h.Id == id && h.SchoolId == SchoolId && !h.IsDeleted);
@@ -596,6 +597,23 @@ public class HomeworkController(
             return RedirectToAction(nameof(Delegations), new { id });
         }
 
+        // OR-06.3 TASK 02: مهلت اعتبار اختیاری (تاریخ شمسی + ساعت) — از زیرساخت مشترک تاریخ TASK 01
+        DateTime? expiresUtc = null;
+        if (!string.IsNullOrWhiteSpace(expiresJalali) || !string.IsNullOrWhiteSpace(expiresTime))
+        {
+            if (!PersianDateHelper.TryJalaliDateTimeToUtc(expiresJalali, expiresTime, out var exUtc))
+            {
+                TempData["Error"] = "تاریخ/ساعت مهلت تفویض نامعتبر است. مانند 1405/10/15 و 23:59 وارد کنید.";
+                return RedirectToAction(nameof(Delegations), new { id });
+            }
+            if (exUtc <= DateTime.UtcNow)
+            {
+                TempData["Error"] = "مهلت تفویض باید در آینده باشد.";
+                return RedirectToAction(nameof(Delegations), new { id });
+            }
+            expiresUtc = exUtc;
+        }
+
         // تفویض‌های فعال قبلی برای همین جفت (تکلیف، معلم) غیرفعال می‌شوند (سابقه حفظ؛ Audit برای هر تغییر)
         var now = DateTime.UtcNow;
         var previousActive = await db.HomeworkGradingDelegations.IgnoreQueryFilters()
@@ -613,12 +631,15 @@ public class HomeworkController(
             DelegatedByUserId = UserId ?? Guid.Empty,
             ReasonFa = reasonFa.Trim(),
             IsActive = true,
-            ExpiresAtUtc = null,
+            ExpiresAtUtc = expiresUtc,
         };
         db.HomeworkGradingDelegations.Add(deleg);
         await db.SaveChangesAsync();
+        var expiresNote = expiresUtc is DateTime eTxt
+            ? $" — مهلت: {PersianDateHelper.ToJalaliDateTimeString(eTxt)}"
+            : "";
         await audit.LogAsync(nameof(HomeworkGradingDelegation), deleg.Id.ToString(), AuditAction.Create,
-            summaryFa: $"تفویض تصحیح تکلیف «{hw.Title}» به {staff.FirstName} {staff.LastName} — دلیل: {deleg.ReasonFa}.",
+            summaryFa: $"تفویض تصحیح تکلیف «{hw.Title}» به {staff.FirstName} {staff.LastName} — دلیل: {deleg.ReasonFa}{expiresNote}.",
             schoolId: SchoolId);
         TempData["Success"] = $"تفویض تصحیح برای «{staff.FirstName} {staff.LastName}» ثبت شد (Audit ثبت شد).";
         return RedirectToAction(nameof(Delegations), new { id });

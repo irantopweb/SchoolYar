@@ -46,8 +46,16 @@
                     <label class="form-label small">دلیل تفویض (الزامی)</label>
                     <input type="text" name="reasonFa" class="form-control form-control-sm" required placeholder="مثلاً جانشینی موقت در ایام غیبت معلم درس" />
                 </div>
-                <div class="col-md-3">
-                    <button type="submit" class="btn btn-sm btn-primary w-100">
+                <div class="col-md-2">
+                    <label class="form-label small">مهلت (اختیاری، شمسی)</label>
+                    <input type="text" name="expiresJalali" class="form-control form-control-sm" data-pdatepicker placeholder="1405/10/15" />
+                </div>
+                <div class="col-md-1">
+                    <label class="form-label small">ساعت</label>
+                    <input type="text" name="expiresTime" class="form-control form-control-sm" placeholder="23:59" inputmode="numeric" />
+                </div>
+                <div class="col-md-12">
+                    <button type="submit" class="btn btn-sm btn-primary">
                         <i class="bi bi-check2-circle"></i> ثبت تفویض
                     </button>
                 </div>

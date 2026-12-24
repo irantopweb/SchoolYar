@@ -1,5 +1,22 @@
 ﻿# CHANGELOG
 
+## [0.12.30] — ۱۴۰۵/۱۰/۰۳
+### OR-06.3 TASK 02 — تکمیل تفویض تصحیح (HomeworkGradingDelegation)
+
+- **مهلت اعتبار تفویض:** در `HomeworkController.DelegateGrading` دو پارامتر اختیاری `expiresJalali` و `expiresTime` افزوده شد که با زیرساخت مشترک تاریخ TASK 01 (`PersianDateHelper.TryJalaliDateTimeToUtc`) به UTC تبدیل می‌شوند — ورودی نامعتبر رد پیام‌دار و مهلت گذشته نیز رد می‌شود («مهلت تفویض باید در آینده باشد»). Audit متنی شامل «دلیل» و «مهلت شمسی» است.
+- **UI `/Homework/Delegations/{id}`:** فیلدهای «مهلت (اختیاری، شمسی)» + «ساعت» اضافه شدند (هم‌راستا با زیرساخت تاریخ؛ placeholder 1405/10/15 + 23:59).
+- **راستی‌آزمایی عملیاتی (SchoolYar_Test، پورت ۵۰۹۹) روی `OR062-Acceptance` (ریاضی، کلاس 4429F79D) با teacher3 به‌عنوان معلم جانشین:**
+  1) پیش از تفویض: `/Homework/Details` و `/TeacherPortal/Grading` → `302 → AccessDenied`؛
+  2) مدیر با `homework.grade.delegate` تفویض با دلیل و مهلت `1405/10/15 23:59` ثبت کرد → `ExpiresAtUtc = 2027-01-05T20:29Z` و `IsActive=1`؛
+  3) پس از تفویض: teacher3 فقط به همان تکلیف دسترسی `200` (Details و Grading)؛
+  4) تکلیف دیگر همان کلاس (`1066b7ce…`) برای teacher3 همچنان `302 → AccessDenied` (تفویض فقط به تکلیف مشخص)؛
+  5) Audit ثبت تفویض: `count=1`؛
+  6) ابطال (RevokeDelegation) → `IsActive=0`؛
+  7) پس از ابطال: دسترسی teacher3 به هر دو مسیر `302 → AccessDenied`؛
+  8) Audit ابطال: `count=1`.
+- **صادقانه — تست‌نشده:** انقضای زمانی به‌صورت واقعی (صبر تا گذشتن مهلت) اجرا نشد؛ منطق `IsEffective` در تست‌های واحد OR-06.2 (`HomeworkAccessRulesTests` — منقضی/غیرفعال) پوشش داده شده است. تست مجوز «معلم نباید تفویض صادر کند» نیز پیش‌فرض `[HasPermission(HomeworkGradeDelegate)]` است (فقط SchoolAdmin/Principal/DeputyEducation).
+- **تست‌ها:** no new unit tests for this sub-phase (rely on existing 18 OR-06.2 `HomeworkAccessRulesTests`); Build تک‌کارگری ۰ خطا؛ سوئیت کامل فیلترنشدهٔ نرمال ۳۲۵/۳۲۵ سبز.
+
 ## [0.12.29] — ۱۴۰۵/۱۰/۰۳
 ### OR-06.3 TASK 01 — یکپارچه‌سازی تاریخ و ساعت (زیرساخت مشترک)
 
