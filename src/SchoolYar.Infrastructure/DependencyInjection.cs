@@ -52,6 +52,8 @@ public static class DependencyInjection
 
         // همگام‌سازی خودکار تقویم با ماژول‌های اصلی (تکالیف/جلسات مجازی/آزمون‌ها)
         services.AddScoped<ICalendarSyncService, CalendarSyncService>();
+        // OR-07.2.1 TASK 01: سرویس مرکزی انتقال وضعیت جلسهٔ والد–معلم (ماشین حالت + زمان‌بندی + Audit + تقویم)
+        services.AddScoped<IParentMeetingWorkflowService, ParentMeetingWorkflowService>();
         // Phase 4 §4: سرویس مرکزی محاسبات آموزشی (نمرات/معدل/رتبه با قواعد یکسان)
         services.AddScoped<IAcademicEvaluationService, AcademicEvaluationService>();
 

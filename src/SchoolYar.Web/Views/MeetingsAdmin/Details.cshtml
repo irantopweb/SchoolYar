@@ -75,59 +75,30 @@
             }
         </div>
 
-        @if (ParentMeetingWorkflow.CanTransition(m.Status, ParentMeetingStatus.Completed))
+        @if (m.Status == ParentMeetingStatus.Completed)
         {
             <div class="card-sy p-3 mb-3">
-                <h6 class="mb-2"><i class="bi bi-journal-check"></i> ثبت نتیجه و خاتمهٔ جلسه</h6>
-                <form method="post" action="/TeacherPortal/MeetingResult" class="row g-2">
-                    @Html.AntiForgeryToken()
-                    <input type="hidden" name="id" value="@m.Id" />
-                    <div class="col-md-6">
-                        <label class="form-label small">نتیجه/صورتجلسه (قابل انتشار)</label>
-                        <textarea name="outcomeFa" rows="3" class="form-control form-control-sm">@m.OutcomeFa</textarea>
-                    </div>
-                    <div class="col-md-6">
-                        <label class="form-label small">خلاصهٔ قابل انتشار برای خانواده</label>
-                        <textarea name="sharedSummaryFa" rows="3" class="form-control form-control-sm">@m.SharedSummaryFa</textarea>
-                    </div>
-                    <div class="col-md-6">
-                        <label class="form-label small">اقدام پیگیری</label>
-                        <textarea name="followUpActionsFa" rows="2" class="form-control form-control-sm">@m.FollowUpActionsFa</textarea>
-                    </div>
-                    <div class="col-md-6">
-                        <label class="form-label small">یادداشت داخلی (محرمانه)</label>
-                        <textarea name="internalNoteFa" rows="2" class="form-control form-control-sm">@m.InternalNoteFa</textarea>
-                    </div>
-                    <div class="col-md-3">
-                        <label class="form-label small">حضور</label>
-                        <select name="attendance" class="form-select form-select-sm">
-                            <option value="0">ثبت نشده</option>
-                            <option value="1">حاضر</option>
-                            <option value="2">غایب</option>
-                        </select>
-                    </div>
-                    <div class="col-md-3">
-                        <label class="form-label small">مسئول پیگیری</label>
-                        <select name="followUpOwnerStaffId" class="form-select form-select-sm">
-                            <option value="">—</option>
-                            @foreach (var o in (ViewData["FollowUpOwnerOptions"] as List<Microsoft.AspNetCore.Mvc.Rendering.SelectListItem>) ?? new())
-                            {
-                                <option value="@o.Value">@o.Text</option>
-                            }
-                        </select>
-                    </div>
-                    <div class="col-md-3">
-                        <label class="form-label small">مهلت پیگیری (شمسی)</label>
-                        <input type="text" name="followUpDueJalali" class="form-control form-control-sm" placeholder="1405/10/15" />
-                    </div>
-                    <div class="col-md-3">
-                        <label class="form-label small">ساعت مهلت</label>
-                        <input type="text" name="followUpDueTime" class="form-control form-control-sm" placeholder="10:00" />
-                    </div>
-                    <div class="col-12">
-                        <button class="btn btn-success btn-sm"><i class="bi bi-check2"></i> ثبت نتیجه و خاتمهٔ جلسه</button>
-                    </div>
-                </form>
+                <h6 class="mb-2"><i class="bi bi-journal-check"></i> صورت‌جلسه و زمان واقعی</h6>
+                <div class="small mb-1"><strong>زمان واقعی شروع:</strong> @(m.ActualStartUtc is DateTime as0 ? PersianDateHelper.ToJalaliDateTimeString(as0) : "—") — <strong>پایان:</strong> @(m.ActualEndUtc is DateTime ae0 ? PersianDateHelper.ToJalaliDateTimeString(ae0) : "—")</div>
+                <div class="small mb-1"><strong>حضور:</strong> کلی @ParentMeetingRequest.AttendanceFa(m.Attendance) — معلم @ParentMeetingRequest.AttendanceFa(m.TeacherAttendance) — والد @ParentMeetingRequest.AttendanceFa(m.ParentAttendance) — دانش‌آموز @ParentMeetingRequest.AttendanceFa(m.StudentAttendance)</div>
+                @if (!string.IsNullOrWhiteSpace(m.MinutesTopicsFa)) { <div class="small mb-1"><strong>موضوعات:</strong> @m.MinutesTopicsFa</div> }
+                @if (!string.IsNullOrWhiteSpace(m.MinutesDecisionsFa)) { <div class="small mb-1"><strong>مصوبات:</strong> @m.MinutesDecisionsFa</div> }
+                <div class="mt-2 d-flex gap-2">
+                    <a class="btn btn-outline-info btn-sm" href="/TeacherPortal/MeetingComplete/@m.Id"><i class="bi bi-journal-text"></i> مشاهده/اصلاح صورت‌جلسه</a>
+                    @if (ParentMeetingWorkflow.CanTransition(m.Status, ParentMeetingStatus.Completed))
+                    {
+                        <span></span>
+                    }
+                </div>
+            </div>
+        }
+        else if (ParentMeetingWorkflow.CanTransition(m.Status, ParentMeetingStatus.Completed))
+        {
+            <div class="card-sy p-3 mb-3">
+                <div class="alert alert-light border small mb-2">
+                    <i class="bi bi-info-circle"></i> خاتمهٔ جلسه فقط از فرم «ثبت برگزاری» و پس از سپری‌شدن زمان جلسه (با ثبت زمان واقعی، حضور و صورت‌جلسه) انجام می‌شود.
+                </div>
+                <a href="/TeacherPortal/MeetingComplete/@m.Id" class="btn btn-success btn-sm"><i class="bi bi-journal-check"></i> بازکردن فرم ثبت برگزاری جلسه</a>
             </div>
         }
     </div>

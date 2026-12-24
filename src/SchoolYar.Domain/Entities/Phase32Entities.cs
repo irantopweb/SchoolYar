@@ -90,6 +90,47 @@ public class ParentMeetingRequest : AuditableEntity, ISchoolScoped
     /// <summary>دلیل لغو (در صورت لغو توسط والد/معلم/مدیر).</summary>
     public string? CancellationReasonFa { get; set; }
 
+    // ===================== OR-07.2.1 TASK 01: زمان واقعی برگزاری و حاضران =====================
+    /// <summary>زمان واقعی شروع برگزاری جلسه (UTC).</summary>
+    public DateTime? ActualStartUtc { get; set; }
+    /// <summary>زمان واقعی پایان برگزاری جلسه (UTC).</summary>
+    public DateTime? ActualEndUtc { get; set; }
+    /// <summary>حضور معلم در جلسه (ثبت‌شده در فرم خاتمه).</summary>
+    public ParentMeetingAttendance TeacherAttendance { get; set; } = ParentMeetingAttendance.NotRecorded;
+    /// <summary>حضور والد/سرپرست در جلسه.</summary>
+    public ParentMeetingAttendance ParentAttendance { get; set; } = ParentMeetingAttendance.NotRecorded;
+    /// <summary>حضور دانش‌آموز در جلسه (اختیاری).</summary>
+    public ParentMeetingAttendance StudentAttendance { get; set; } = ParentMeetingAttendance.NotRecorded;
+    /// <summary>عنوان جلسه/موضوع (برای صورت‌جلسه) — در کنار ReasonFa.</summary>
+    public string? TitleFa { get; set; }
+
+    // ===================== OR-07.2.1 TASK 03: صورت‌جلسه ساخت‌یافته =====================
+    /// <summary>موضوعات مطرح‌شده در جلسه (صورت‌جلسه).</summary>
+    public string? MinutesTopicsFa { get; set; }
+    /// <summary>مصوبات/تصمیمات اتخاذشده.</summary>
+    public string? MinutesDecisionsFa { get; set; }
+    /// <summary>پیشنهادهای معلم.</summary>
+    public string? MinutesSuggestionsFa { get; set; }
+    /// <summary>توافقات والدین و مدرسه.</summary>
+    public string? MinutesAgreementsFa { get; set; }
+    /// <summary>مسائل شناسایی‌شده.</summary>
+    public string? MinutesIssuesFa { get; set; }
+    /// <summary>کاربر ثبت‌کنندهٔ صورت‌جلسه.</summary>
+    public Guid? MinutesRecordedByUserId { get; set; }
+    /// <summary>زمان ثبت صورت‌جلسه (UTC).</summary>
+    public DateTime? MinutesRecordedAtUtc { get; set; }
+    /// <summary>تعداد اصلاحات صورت‌جلسه (تاریخچه).</summary>
+    public int MinutesRevisionCount { get; set; }
+    /// <summary>آخرین دلیل اصلاح صورت‌جلسه.</summary>
+    public string? MinutesLastRevisionReasonFa { get; set; }
+
+    /// <summary>
+    /// OR-07.2.1: آیا جلسه «ناقص» است؟ — خاتمه‌یافته اما بدون اطلاعات ضروری صورت‌جلسه/حضور
+    /// (رکوردهای قدیمی ناسازگار که Malformed را بازتاب می‌دهد؛ بدون تغییر خودکار).
+    /// </summary>
+    public bool IsIncomplete => Status == ParentMeetingStatus.Completed
+        && (string.IsNullOrWhiteSpace(OutcomeFa) || Attendance == ParentMeetingAttendance.NotRecorded);
+
     public static string ToFa(ParentMeetingStatus s) => s switch
     {
         ParentMeetingStatus.Requested => "درخواست شده",
@@ -188,6 +229,46 @@ public static class ParentMeetingWorkflow
         ParentMeetingStatus.Cancelled => "جلسه لغو شد (پایان).",
         _ => "",
     };
+}
+
+/// <summary>
+/// OR-07.2.1 TASK 01: قواعد خالص زمان‌بندی/خاتمهٔ جلسه (قابل تست، بدون EF/HTTP).
+/// ریشهٔ ایراد بحرانی: «انجام شد» جلسهٔ آینده باید سمت سرور رد شود.
+/// </summary>
+public static class ParentMeetingTimingRules
+{
+    /// <summary>آیا موعد جلسه (ScheduledStartUtc) گذشته است؟ بدون زمان → false (نمی‌توان خاتمه داد).</summary>
+    public static bool HasElapsed(ParentMeetingRequest m, DateTime nowUtc) =>
+        m.ScheduledStartUtc is DateTime s && nowUtc >= s;
+
+    /// <summary>آیا جلسه «آینده» است؟ (زمان دارد و هنوز نرسیده)</summary>
+    public static bool IsFuture(ParentMeetingRequest m, DateTime nowUtc) =>
+        m.ScheduledStartUtc is DateTime s && nowUtc < s;
+
+    /// <summary>
+    /// آیا می‌توان جلسه را «برگزارشده/خاتمه‌یافته» کرد؟
+    /// شرط: گذار وضعیت مجاز (Accepted→Completed) و زمان جلسه گذشته باشد (خاتمهٔ جلسهٔ آینده رد می‌شود).
+    /// </summary>
+    public static bool CanMarkCompleted(ParentMeetingRequest m, DateTime nowUtc) =>
+        ParentMeetingWorkflow.CanTransition(m.Status, ParentMeetingStatus.Completed) && HasElapsed(m, nowUtc);
+
+    /// <summary>
+    /// آیا جلسه در وضعیت «قابل برگزاری» است ولی هنوز زمانش نرسیده؟ (برای پیام صریح فارسی)
+    /// </summary>
+    public static bool IsAwaitingScheduledTime(ParentMeetingRequest m, DateTime nowUtc) =>
+        m.Status == ParentMeetingStatus.Accepted && m.ScheduledStartUtc is DateTime s && nowUtc < s;
+
+    /// <summary>پیام فارسی صریح برای رد خاتمهٔ جلسه آینده یا بدون زمان.</summary>
+    public static string CompletionBlockReasonFa(ParentMeetingRequest m, DateTime nowUtc)
+    {
+        if (m.Status != ParentMeetingStatus.Accepted && !ParentMeetingWorkflow.CanTransition(m.Status, ParentMeetingStatus.Completed))
+            return $"این جلسه در وضعیت «{ParentMeetingRequest.ToFa(m.Status)}» است و خاتمهٔ آن مجاز نیست.";
+        if (m.ScheduledStartUtc is null)
+            return "این جلسه زمان تأییدشده‌ای ندارد؛ ابتدا زمان جلسه را تأیید کنید سپس پس از برگزاری، نتیجه را ثبت کنید.";
+        if (m.ScheduledStartUtc is DateTime s && nowUtc < s)
+            return $"جلسه برای {SchoolYar.Domain.Services.PersianDateHelper.ToJalaliDateTimeString(s)} زمان‌بندی شده و هنوز برگزار نشده است؛ خاتمهٔ جلسهٔ آینده مجاز نیست.";
+        return "";
+    }
 }
 
 /// <summary>پیکربندی وزن‌دهی دفتر نمرات دیجیتال هر کلاس (§5 Phase 3.2).</summary>

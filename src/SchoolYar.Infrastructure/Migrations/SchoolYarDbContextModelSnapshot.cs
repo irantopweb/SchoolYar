@@ -3070,6 +3070,12 @@ namespace SchoolYar.Infrastructure.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uniqueidentifier");
 
+                    b.Property<DateTime?>("ActualEndUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<DateTime?>("ActualStartUtc")
+                        .HasColumnType("datetime2");
+
                     b.Property<int>("Attendance")
                         .HasColumnType("int");
 
@@ -3112,12 +3118,48 @@ namespace SchoolYar.Infrastructure.Migrations
                     b.Property<bool>("IsDeleted")
                         .HasColumnType("bit");
 
+                    b.Property<string>("MinutesAgreementsFa")
+                        .HasMaxLength(4000)
+                        .HasColumnType("nvarchar(4000)");
+
+                    b.Property<string>("MinutesDecisionsFa")
+                        .HasMaxLength(4000)
+                        .HasColumnType("nvarchar(4000)");
+
+                    b.Property<string>("MinutesIssuesFa")
+                        .HasMaxLength(4000)
+                        .HasColumnType("nvarchar(4000)");
+
+                    b.Property<string>("MinutesLastRevisionReasonFa")
+                        .HasMaxLength(1000)
+                        .HasColumnType("nvarchar(1000)");
+
+                    b.Property<DateTime?>("MinutesRecordedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<Guid?>("MinutesRecordedByUserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<int>("MinutesRevisionCount")
+                        .HasColumnType("int");
+
+                    b.Property<string>("MinutesSuggestionsFa")
+                        .HasMaxLength(4000)
+                        .HasColumnType("nvarchar(4000)");
+
+                    b.Property<string>("MinutesTopicsFa")
+                        .HasMaxLength(4000)
+                        .HasColumnType("nvarchar(4000)");
+
                     b.Property<int>("Mode")
                         .HasColumnType("int");
 
                     b.Property<string>("OutcomeFa")
                         .HasMaxLength(4000)
                         .HasColumnType("nvarchar(4000)");
+
+                    b.Property<int>("ParentAttendance")
+                        .HasColumnType("int");
 
                     b.Property<string>("ParentNote")
                         .HasMaxLength(1000)
@@ -3171,11 +3213,17 @@ namespace SchoolYar.Infrastructure.Migrations
                     b.Property<int>("Status")
                         .HasColumnType("int");
 
+                    b.Property<int>("StudentAttendance")
+                        .HasColumnType("int");
+
                     b.Property<Guid>("StudentId")
                         .HasColumnType("uniqueidentifier");
 
                     b.Property<Guid?>("SubjectId")
                         .HasColumnType("uniqueidentifier");
+
+                    b.Property<int>("TeacherAttendance")
+                        .HasColumnType("int");
 
                     b.Property<string>("TeacherProposedSlotsFaCsv")
                         .HasMaxLength(600)
@@ -3183,6 +3231,10 @@ namespace SchoolYar.Infrastructure.Migrations
 
                     b.Property<Guid?>("TeacherStaffId")
                         .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("TitleFa")
+                        .HasMaxLength(300)
+                        .HasColumnType("nvarchar(300)");
 
                     b.Property<DateTime?>("UpdatedAt")
                         .HasColumnType("datetime2");

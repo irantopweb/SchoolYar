@@ -22,6 +22,14 @@ public class ParentMeetingRequestConfiguration : IEntityTypeConfiguration<Parent
         b.Property(x => x.OutcomeFa).HasMaxLength(4000);
         b.Property(x => x.FollowUpActionsFa).HasMaxLength(2000);
         b.Property(x => x.CancellationReasonFa).HasMaxLength(1000);
+        // OR-07.2.1 TASK 01/03: صورت‌جلسه ساخت‌یافته و زمان واقعی برگزاری
+        b.Property(x => x.TitleFa).HasMaxLength(300);
+        b.Property(x => x.MinutesTopicsFa).HasMaxLength(4000);
+        b.Property(x => x.MinutesDecisionsFa).HasMaxLength(4000);
+        b.Property(x => x.MinutesSuggestionsFa).HasMaxLength(4000);
+        b.Property(x => x.MinutesAgreementsFa).HasMaxLength(4000);
+        b.Property(x => x.MinutesIssuesFa).HasMaxLength(4000);
+        b.Property(x => x.MinutesLastRevisionReasonFa).HasMaxLength(1000);
         b.HasOne(x => x.FollowUpOwnerStaff).WithMany().HasForeignKey(x => x.FollowUpOwnerStaffId).OnDelete(DeleteBehavior.NoAction);
         b.HasIndex(x => new { x.SchoolId, x.StudentId, x.Status });
         b.HasIndex(x => new { x.SchoolId, x.Status, x.FollowUpDueUtc });

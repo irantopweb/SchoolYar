@@ -1,5 +1,19 @@
 ﻿# CHANGELOG
 
+## [0.12.34] — ۱۴۰۵/۱۰/۰۴
+### OR-07.2.1 زیرفاز ۱ — جلوگیری قطعی از خاتمهٔ نامعتبر جلسه + فرم ثبت صورت‌جلسه (TASK 01 + بخشی از TASK 03)
+
+- **سرویس مرکزی انتقال وضعیت:** `IParentMeetingWorkflowService`/`ParentMeetingWorkflowService` (Infrastructure) — تنها مسیر مجاز تغییر وضعیت جلسه: ماشین حالت `ParentMeetingWorkflow.CanTransition` + قواعد زمان‌بندی `ParentMeetingTimingRules` + Audit + همگام‌سازی تقویم (کلید Meeting.Id). در DI ثبت شد (`AddScoped<IParentMeetingWorkflowService, ParentMeetingWorkflowService>`).
+- **قواعد خالص جدید `ParentMeetingTimingRules` (Domain):** `HasElapsed`, `IsFuture`, `CanMarkCompleted`, `IsAwaitingScheduledTime`, `CompletionBlockReasonFa` — خاتمهٔ جلسهٔ آینده یا بی‌زمان سمت سرور رد می‌شود.
+- **`TeacherPortalController.MeetingRespond`:** دیگر action=`complete` را نمی‌پذیرد (پیام: خاتمه فقط از فرم ثبت برگزاری و پس از سپری‌شدن زمان). همهٔ انتقال‌ها (review/accept/propose/reschedule/reject/cancel) از سرویس مرکزی عبور می‌کنند.
+- **`TeacherPortalController.MeetingResult`:** الزامات سمت سرور: گذار مجاز + سپری‌شدن زمان جلسه + ثبت «نتیجه/مصوبات یا موضوعات» + ثبت «حضور» (کلی یا شرکت‌کنندگان)؛ ثبت زمان واقعی شروع/پایان (شمسی از زیرساخت تاریخ)، حضور هر شرکت‌کننده (معلم/والد/دانش‌آموز)، و صورت‌جلسه ساخت‌یافته (موضوعات، مشکلات، مصوبات، پیشنهادها، توافقات، خلاصه قابل انتشار، یادداشت محرمانه، نتیجهٔ کلی، عنوان، مسئول/مهلت پیگیری). اصلاح جلسهٔ خاتمه‌یافته فقط با «دلیل اصلاح» و مدیریت شمارندهٔ اصلاح (`MinutesRevisionCount`) + Audit.
+- **پیام صادقانه:** «نتیجهٔ جلسه و پیگیری‌های آن ثبت شد» فقط وقتی اقدام پیگیری واقعاً ثبت شده باشد؛ در غیر این صورت «نتیجهٔ جلسه ثبت و جلسه خاتمه یافت (اقدام پیگیری ثبت نشده است)».
+- **دکمهٔ «انجام شد» در `/TeacherPortal/Meetings`:** به فرم ثبت برگزاری (`GET /TeacherPortal/MeetingComplete/{id}`) هدایت می‌شود؛ برای جلسهٔ Completed دکمهٔ «مشاهده/اصلاح صورت‌جلسه». صفحهٔ جدید `MeetingComplete` با فرم زمان واقعی + حضور + صورت‌جلسه و نمایش دلیل مسدودبودن برای جلسهٔ آینده.
+- **MeetingsAdmin/Details:** فرم قدیمی خاتمه حذف و با نمایش خلاصهٔ صورت‌جلسه/زمان واقعی + لینک به فرم کامل جایگزین شد.
+- **فیلدهای جدید `ParentMeetingRequest` (Migration افزایشی `20261224143335_AddMeetingLifecycleDetails` روی Test و Dev):** `ActualStartUtc`, `ActualEndUtc`, `TeacherAttendance`, `ParentAttendance`, `StudentAttendance`, `TitleFa`, `MinutesTopicsFa`, `MinutesDecisionsFa`, `MinutesSuggestionsFa`, `MinutesAgreementsFa`, `MinutesIssuesFa`, `MinutesRecordedByUserId`, `MinutesRecordedAtUtc`, `MinutesRevisionCount`, `MinutesLastRevisionReasonFa` + `IsIncomplete` (جلسهٔ خاتمه‌یافته بدون نتیجه یا حضور — برای شناسایی رکوردهای ناسازگار بدون تغییر خودکار).
+- **تست‌ها:** `ParentMeetingTimingTests` (۵ تست جدید) → سوئیت فیلترشده **۳۷۵/۳۷۵ سبز**؛ Build تک‌کارگری ۰ خطا.
+- **صادقانه — تست‌نشده در این زیرفاز:** تأیید عملیاتی «تلاش خاتمهٔ جلسهٔ آینده رد شد» روی Test در سناریوی TASK 06 انجام می‌شود؛ رکوردهای قدیمی ناسازگار (۳ جلسهٔ Completed بدون `OutcomeFa` و `Attendance` — دیدیم در SQL) شناسایی شدند از طریق `IsIncomplete` و در میز مدیر (زیرفاز بعد) به‌عنوان «ناقص» نشان داده می‌شوند؛ تغییر خودکار روی آن‌ها اعمال نشد.
+
 ## [0.12.33] — ۱۴۰۵/۱۰/۰۴
 ### OR-07.2 زیرفاز ۱ — رفع قطعی ایرادات تکالیف (TASK 07)
 

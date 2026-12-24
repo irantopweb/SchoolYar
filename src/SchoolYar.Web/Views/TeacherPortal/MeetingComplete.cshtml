@@ -1,0 +1,192 @@
+@using SchoolYar.Domain.Entities
+@using SchoolYar.Domain.Services
+@{
+    Layout = "_TeacherPortalLayout";
+    var m = ViewData["Meeting"] as ParentMeetingRequest;
+    var isRevision = ViewData["IsRevision"] is bool rv && rv;
+    var canComplete = ViewData["CanComplete"] is bool cc && cc;
+    var blockReason = ViewData["BlockReasonFa"] as string;
+    var ownerOptions = ViewData["FollowUpOwnerOptions"] as List<Microsoft.AspNetCore.Mvc.Rendering.SelectListItem> ?? new();
+    ViewData["Title"] = isRevision ? "اصلاح صورت‌جلسهٔ جلسه" : "ثبت برگزاری جلسه و صورت‌جلسه";
+}
+
+@if (m is null)
+{
+    <div class="alert alert-danger">جلسه یافت نشد.</div>
+    return;
+}
+
+<div class="d-flex flex-wrap gap-2 align-items-center mb-3">
+    <a class="btn btn-sm btn-outline-secondary" href="/TeacherPortal/Meetings"><i class="bi bi-arrow-right"></i> بازگشت به جلسات</a>
+    <h5 class="mb-0">@(isRevision ? "اصلاح صورت‌جلسه" : "ثبت برگزاری جلسه") — @(m.Student?.FirstName ?? "") @(m.Student?.LastName ?? "")</h5>
+    <span class="status-badge @ParentMeetingRequest.BadgeClass(m.Status)">@ParentMeetingRequest.ToFa(m.Status)</span>
+</div>
+
+<div class="card-sy p-3 mb-3">
+    <div class="row g-2 small">
+        <div class="col-md-4"><strong>موضوع/علت:</strong> @(m.TitleFa ?? m.ReasonFa ?? m.ParentNote ?? "—")</div>
+        <div class="col-md-4"><strong>نوع برگزاری:</strong> @ParentMeetingRequest.ModeFa(m.Mode)</div>
+        <div class="col-md-4"><strong>زمان برنامه‌ریزی‌شده:</strong> @(m.ScheduledStartUtc is DateTime ss ? PersianDateHelper.ToJalaliDateTimeString(ss) : "—")</div>
+        <div class="col-md-4"><strong>کلاس:</strong> @(m.Student?.Classroom?.Name ?? "—")</div>
+        <div class="col-md-4"><strong>والد/سرپرست:</strong> @(m.Guardian is null ? "—" : m.Guardian.FirstName + " " + m.Guardian.LastName)</div>
+        <div class="col-md-4"><strong>معلم:</strong> @(m.TeacherStaff is null ? "—" : m.TeacherStaff.FirstName + " " + m.TeacherStaff.LastName)</div>
+        @if (m.ActualStartUtc is DateTime aS)
+        {
+            <div class="col-md-4"><strong>زمان واقعی شروع:</strong> @PersianDateHelper.ToJalaliDateTimeString(aS)</div>
+        }
+        @if (m.ActualEndUtc is DateTime aE)
+        {
+            <div class="col-md-4"><strong>زمان واقعی پایان:</strong> @PersianDateHelper.ToJalaliDateTimeString(aE)</div>
+        }
+        @if (m.MinutesRecordedAtUtc is DateTime mr)
+        {
+            <div class="col-md-4"><strong>ثبت صورت‌جلسه:</strong> @PersianDateHelper.ToJalaliDateTimeString(mr) @(m.MinutesRevisionCount > 0 ? $" — شماره اصلاح: {m.MinutesRevisionCount}" : "")</div>
+        }
+    </div>
+</div>
+
+@if (!canComplete)
+{
+    <div class="alert alert-warning small">
+        <i class="bi bi-exclamation-triangle"></i> @(blockReason ?? "خاتمهٔ این جلسه در وضعیت فعلی مجاز نیست.")
+    </div>
+}
+else
+{
+    <form method="post" action="/TeacherPortal/MeetingResult" class="card-sy p-3">
+        @Html.AntiForgeryToken()
+        <input type="hidden" name="id" value="@m.Id" />
+
+        <h6 class="mb-2"><i class="bi bi-clock"></i> زمان واقعی برگزاری</h6>
+        <div class="row g-2 mb-3">
+            <div class="col-md-3">
+                <label class="form-label small">تاریخ واقعی شروع (شمسی)</label>
+                <input type="text" name="actualStartJalali" class="form-control form-control-sm" placeholder="1405/10/19" value="@(m.ActualStartUtc is DateTime s0 ? PersianDateHelper.ToJalaliString(s0) : "")" />
+            </div>
+            <div class="col-md-3">
+                <label class="form-label small">ساعت واقعی شروع</label>
+                <input type="text" name="actualStartTime" class="form-control form-control-sm" placeholder="17:05" value="@(m.ActualStartUtc is DateTime s1 ? PersianDateHelper.UtcToLocal(s1).ToString("HH:mm") : "")" />
+            </div>
+            <div class="col-md-3">
+                <label class="form-label small">تاریخ واقعی پایان (شمسی)</label>
+                <input type="text" name="actualEndJalali" class="form-control form-control-sm" placeholder="1405/10/19" value="@(m.ActualEndUtc is DateTime e0 ? PersianDateHelper.ToJalaliString(e0) : "")" />
+            </div>
+            <div class="col-md-3">
+                <label class="form-label small">ساعت واقعی پایان</label>
+                <input type="text" name="actualEndTime" class="form-control form-control-sm" placeholder="17:50" value="@(m.ActualEndUtc is DateTime e1 ? PersianDateHelper.UtcToLocal(e1).ToString("HH:mm") : "")" />
+            </div>
+        </div>
+
+        <h6 class="mb-2"><i class="bi bi-people"></i> حضور و غیبت شرکت‌کنندگان</h6>
+        <div class="row g-2 mb-3">
+            <div class="col-md-3">
+                <label class="form-label small">حضور کلی جلسه (ضروری)</label>
+                <select name="attendance" class="form-select form-select-sm" required>
+                    <option value="0" selected="@(m.Attendance == ParentMeetingAttendance.NotRecorded)">ثبت نشده (نیاز به انتخاب)</option>
+                    <option value="1" selected="@(m.Attendance == ParentMeetingAttendance.Present)">حاضر</option>
+                    <option value="2" selected="@(m.Attendance == ParentMeetingAttendance.Absent)">غایب</option>
+                </select>
+            </div>
+            <div class="col-md-3">
+                <label class="form-label small">حضور معلم</label>
+                <select name="teacherAttendance" class="form-select form-select-sm">
+                    <option value="0" selected="@(m.TeacherAttendance == ParentMeetingAttendance.NotRecorded)">ثبت نشده</option>
+                    <option value="1" selected="@(m.TeacherAttendance == ParentMeetingAttendance.Present)">حاضر</option>
+                    <option value="2" selected="@(m.TeacherAttendance == ParentMeetingAttendance.Absent)">غایب</option>
+                </select>
+            </div>
+            <div class="col-md-3">
+                <label class="form-label small">حضور والد/سرپرست</label>
+                <select name="parentAttendance" class="form-select form-select-sm">
+                    <option value="0" selected="@(m.ParentAttendance == ParentMeetingAttendance.NotRecorded)">ثبت نشده</option>
+                    <option value="1" selected="@(m.ParentAttendance == ParentMeetingAttendance.Present)">حاضر</option>
+                    <option value="2" selected="@(m.ParentAttendance == ParentMeetingAttendance.Absent)">غایب</option>
+                </select>
+            </div>
+            <div class="col-md-3">
+                <label class="form-label small">حضور دانش‌آموز (اختیاری)</label>
+                <select name="studentAttendance" class="form-select form-select-sm">
+                    <option value="0" selected="@(m.StudentAttendance == ParentMeetingAttendance.NotRecorded)">ثبت نشده</option>
+                    <option value="1" selected="@(m.StudentAttendance == ParentMeetingAttendance.Present)">حاضر</option>
+                    <option value="2" selected="@(m.StudentAttendance == ParentMeetingAttendance.Absent)">غایب</option>
+                </select>
+            </div>
+        </div>
+
+        <h6 class="mb-2"><i class="bi bi-journal-text"></i> صورت‌جلسه</h6>
+        <div class="row g-2 mb-3">
+            <div class="col-md-6">
+                <label class="form-label small">عنوان جلسه</label>
+                <input type="text" name="titleFa" class="form-control form-control-sm" value="@m.TitleFa" placeholder="مثلاً پیگیری وضعیت تحصیلی در ریاضی" />
+            </div>
+            <div class="col-md-12">
+                <label class="form-label small">موضوعات مطرح‌شده</label>
+                <textarea name="minutesTopicsFa" rows="2" class="form-control form-control-sm">@m.MinutesTopicsFa</textarea>
+            </div>
+            <div class="col-md-6">
+                <label class="form-label small">مشکلات شناسایی‌شده</label>
+                <textarea name="minutesIssuesFa" rows="2" class="form-control form-control-sm">@m.MinutesIssuesFa</textarea>
+            </div>
+            <div class="col-md-6">
+                <label class="form-label small">نتیجه و مصوبات</label>
+                <textarea name="minutesDecisionsFa" rows="2" class="form-control form-control-sm">@m.MinutesDecisionsFa</textarea>
+            </div>
+            <div class="col-md-6">
+                <label class="form-label small">پیشنهادهای معلم</label>
+                <textarea name="minutesSuggestionsFa" rows="2" class="form-control form-control-sm">@m.MinutesSuggestionsFa</textarea>
+            </div>
+            <div class="col-md-6">
+                <label class="form-label small">توافقات والدین و مدرسه</label>
+                <textarea name="minutesAgreementsFa" rows="2" class="form-control form-control-sm">@m.MinutesAgreementsFa</textarea>
+            </div>
+            <div class="col-md-6">
+                <label class="form-label small">خلاصه قابل انتشار برای خانواده</label>
+                <textarea name="sharedSummaryFa" rows="2" class="form-control form-control-sm">@m.SharedSummaryFa</textarea>
+            </div>
+            <div class="col-md-6">
+                <label class="form-label small">یادداشت محرمانه مدرسه (هرگز برای والد/دانش‌آموز)</label>
+                <textarea name="internalNoteFa" rows="2" class="form-control form-control-sm">@m.InternalNoteFa</textarea>
+            </div>
+            <div class="col-md-12">
+                <label class="form-label small">نتیجهٔ کلی جلسه (قابل انتشار)</label>
+                <textarea name="outcomeFa" rows="2" class="form-control form-control-sm">@m.OutcomeFa</textarea>
+            </div>
+        </div>
+
+        <h6 class="mb-2"><i class="bi bi-list-check"></i> اقدام پیگیری (اختیاری)</h6>
+        <div class="row g-2 mb-3">
+            <div class="col-md-8">
+                <label class="form-label small">اقدام پیگیری</label>
+                <input type="text" name="followUpActionsFa" class="form-control form-control-sm" value="@m.FollowUpActionsFa" />
+            </div>
+            <div class="col-md-4">
+                <label class="form-label small">مسئول پیگیری</label>
+                <select name="followUpOwnerStaffId" class="form-select form-select-sm">
+                    <option value="">—</option>
+                    @foreach (var o in ownerOptions)
+                    {
+                        <option value="@o.Value" selected="@(m.FollowUpOwnerStaffId?.ToString() == o.Value)">@o.Text</option>
+                    }
+                </select>
+            </div>
+            <div class="col-md-3">
+                <label class="form-label small">مهلت پیگیری (شمسی)</label>
+                <input type="text" name="followUpDueJalali" class="form-control form-control-sm" placeholder="1405/10/25" value="@(m.FollowUpDueUtc is DateTime fdu ? PersianDateHelper.ToJalaliString(fdu) : "")" />
+            </div>
+            <div class="col-md-3">
+                <label class="form-label small">ساعت مهلت</label>
+                <input type="text" name="followUpDueTime" class="form-control form-control-sm" placeholder="10:00" value="@(m.FollowUpDueUtc is DateTime fdu2 ? PersianDateHelper.UtcToLocal(fdu2).ToString("HH:mm") : "")" />
+            </div>
+        </div>
+
+        @if (isRevision)
+        {
+            <div class="mb-3">
+                <label class="form-label small text-danger">دلیل اصلاح صورت‌جلسه (ضروری برای جلسهٔ خاتمه‌یافته)</label>
+                <input type="text" name="revisionReasonFa" class="form-control form-control-sm" placeholder="مثلاً: اصلاح نمرهٔ مصوب یا افزودن یادداشت" />
+            </div>
+        }
+
+        <button class="btn btn-primary btn-sm"><i class="bi bi-check2"></i> @(isRevision ? "ثبت اصلاح صورت‌جلسه" : "ثبت برگزاری و خاتمهٔ جلسه")</button>
+    </form>
+}
