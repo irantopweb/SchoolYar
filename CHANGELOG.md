@@ -1,5 +1,53 @@
 ﻿# CHANGELOG
 
+## [0.12.32] — ۱۴۰۵/۱۰/۰۴
+### OR-07.1 (زیرفاز ۲) — مرکز جلسات اولیا و مربیان: گردش کار کامل + میز کار هر نقش
+
+**مدل و قواعد (Domain + Migration افزایشی `20261224123804_AddParentMeetingWorkflow`)**
+- `ParentMeetingStatus.TimeProposed = 7` (زمان پیشنهادی — در انتظار تأیید والد)؛ enumهای `ParentMeetingMode` (حضوری/آنلاین) و `ParentMeetingAttendance` (حضور/غایب/ثبت‌نشده).
+- فیلدهای افزایشی `ParentMeetingRequest`: `Mode`, `ReasonFa`, `RequestedByStaff`, `RequestedByUserId`, `InternalNoteFa` (محرمانه), `SharedSummaryFa` (قابل انتشار), `OutcomeFa`, `FollowUpActionsFa`, `FollowUpOwnerStaffId` (FK به `StaffMembers`، `NoAction`), `FollowUpDueUtc`, `Attendance`, `CancellationReasonFa` + ایندکس `(SchoolId, Status, FollowUpDueUtc)`. Migration روی Test و Dev اعمال شد (دادهٔ Dev دست‌نخورده).
+- ماشین حالت خالص `ParentMeetingWorkflow`: `CanTransition(from,to)`، `IsTerminal`، `IsOpen`، `NextStepFa(status)`.
+
+**جریان کامل (TASK 03)**
+- درخواست جلسه توسط والد (گسترش `RequestMeeting` با `mode`/`reasonFa` + Audit)، ثبت درخواست سمت مدرسه (`MeetingsAdminController.Create` با `RequestedByStaff=true`).
+- پیشنهاد زمان جایگزین توسط معلم (`MeetingRespond` action=`propose` → TimeProposed؛ الزام زمان شمسی معتبر با `FirstSlot` زیرساخت مشترک تاریخ). `reschedule` قدیمی برای سازگاری حفظ شد.
+- تأیید زمان توسط والد (`ParentPortalController.ConfirmMeetingTime` → Accepted؛ `ScheduledStartUtc/EndUtc` از `TeacherProposedSlotsFaCsv` یا `ProposedSlotsFaCsv`؛ همگام‌سازی تقویم با کلید Meeting.Id؛ Audit).
+- پیشنهاد زمان جایگزین توسط والد (`ParentProposeTime` → ثبت در `ProposedSlotsFaCsv` و → TimeProposed؛ زمان نامعتبر رد پیام‌دار).
+- لغو با ذکر دلیل (`CancelMeeting` با `reasonFa` → `CancellationReasonFa`).
+- ثبت نتیجه و خاتمه (`TeacherPortalController.MeetingResult`): حضور (`Attendance`)، نتیجه/صورتجلسه (`OutcomeFa`)، خلاصه قابل انتشار (`SharedSummaryFa`)، اقدام پیگیری (`FollowUpActionsFa`)، مسئول (`FollowUpOwnerStaffId`)، مهلت پیگیری شمسی (`FollowUpDueUtc`)، یادداشت داخلی محرمانه (`InternalNoteFa`) → Completed؛ گذار با `CanTransition` کنترل و Audit ثبت می‌شود.
+- گذارهای وضعیت در `MeetingRespond` از ماشین حالت `CanTransition` عبور می‌کنند (گذار نامعتبر رد پیام‌دار). حدّ کنترل تداخل با `TimeProposed` هم‌گام شد.
+
+**میز کار نقش‌ها (TASK 04) و محرمانگی (TASK 05)**
+- کنترلر جدید `MeetingsAdminController` (برای کادر با مجوز `ScheduleView`):
+  - `GET /MeetingsAdmin` — کارت‌های آماری واقعی و قابل‌کلیک + فیلتر سال تحصیلی، کلاس، معلم، دانش‌آموز، وضعیت، «فقط پیگیری معوق». دامنهٔ دسترسی: نقش معلم فقط جلسات خودش؛ کادر همه.
+  - `GET /MeetingsAdmin/Details/{id}` — جزئیات کامل + خط زمانی `AuditLogs` + فرم ثبت نتیجه؛ معلم غیرمرتبط → `AccessDenied`؛ «یادداشت داخلی مدرسه (محرمانه)» فقط برای کادر.
+  - `GET/POST /MeetingsAdmin/Create` — ثبت درخواست از سوی مدرسه (دانش‌آموز + معلم + نوع + زمان پیشنهادی شمسی؛ اعتبارسنجی و Audit).
+- والد (`ParentPortal/Child`): نوع برگزاری، موضوع، زمان‌های پیشنهادی معلم، گام بعدی، نتیجه/خلاصه/اقدام قابل انتشار، دلیل لغو؛ دکمهٔ «تأیید زمان جلسه»، فرم «پیشنهاد زمان جایگزین» و «لغو با دلیل»؛ فرم درخواست جلسه با «نوع برگزاری» و «موضوع».
+- دانش‌آموز (`StudentPortal/Meetings` — صفحهٔ جدید): فقط اطلاعات قابل انتشار (نتیجه/خلاصه/اقدام پس از Completed)؛ `InternalNoteFa`/`ParentNote`/`ResponseNote` واکشی/نمایش نمی‌شوند (پروژکشن جدا).
+- معلم (`TeacherPortal/Meetings` — موجود): همان `MeetingRespond` با گذارهای ماشین حالت و دامنهٔ «جلسات خودش».
+
+**تست‌ها:** `ParentMeetingWorkflowTests` (۱۷ تست جدید) → سوئیت فیلترشده **۳۶۸/۳۶۸ سبز**؛ Build تک‌کارگری ۰ خطا.
+
+**شواهد عملیاتی روی SchoolYar_Test (پورت ۵۰۹۹) — TASK 07:**
+1. والد (parent24) درخواست جلسه برای S1001 با نوع آنلاین → `status=0` (Requested)، `mode=1`، `HTTP 302`. ✅
+2. معلم (teacher1) `propose` با `1405/10/14 17:00` → `status=7` (TimeProposed)، `TeacherProposedSlotsFaCsv` ثبت شد. ✅
+3. والد `ConfirmMeetingTime` → `status=2` (Accepted)، `ScheduledStartUtc=2027-01-04T13:30:00Z` (تبدیل درست ۱۴۰۵/۱۰/۱۴ ۱۷:۰۰). ✅
+4. تقویم دو طرف: رویداد یکتا با `SourceId=Meeting.Id` (`count=1`, Audience=`Parent,StudentRole,Teacher,Staff`)؛ صفحهٔ `/SchoolCalendar` والد و معلم «جلسه والد–معلم: لنا چمرانی» را در ۱۴۰۵/۱۰/۱۵ نشان می‌دهند. ✅
+5. جلسهٔ دوم برای همان دانش‌آموز → `status=2`، `StartUtc=2027-01-07T12:30:00Z`. ✅
+6. استقلال: `meeting1 events=1`, `meeting2 events=1`, `distinct SourceIds=2`. ✅
+7. تغییر زمان (accept با `1405/10/15 16:00`) → `StartUtc=2027-01-05T12:30:00Z` و **همان 1 رویداد** (بدون تکرار). ✅
+8. `MeetingResult` توسط معلم (حاضر، صورتجلسه، خلاصه قابل انتشار، اقدام پیگیری، مسئول=teacher1، مهلت شمسی `1405/10/25 10:00` → `2027-01-15T06:30Z`، یادداشت داخلی محرمانه) → `status=5` (Completed)، `Attendance=1`. ✅
+9. مرکز مدیریت `/MeetingsAdmin` برای مدیر: اقدام پیگیری OR071-T7 و کارت‌های آماری نمایش داده می‌شود. ✅
+10. دسترسی: `teacher3` (معلم غیرمرتبط) روی `/MeetingsAdmin/Details/{id}` → **AccessDenied**؛ در `/MeetingsAdmin` و `/TeacherPortal/Meetings` لیک نمی‌شود — معلم فقط جلسات خودش را می‌بیند. ✅
+11. محرمانگی: صفحهٔ والد و صفحهٔ دانش‌آموز یادداشت محرمانه را نشان نمی‌دهند؛ دانش‌آموز نتیجه/خلاصه/اقدام قابل انتشار را می‌بیند. ✅
+12. Regression تکلیف/نمره: `/StudentPortal/Homework` فهرست OR062/OR063 را سالم نشان می‌دهد؛ `/TeacherPortal/Grading/{OR062-Acceptance}` باز می‌شود و دکمهٔ «انتشار نتایج (0)» در هدر مستقل از انتخاب دانش‌آموز است. ✅
+
+**صادقانه — تست‌نشده/محدودیت‌ها:**
+- «تغییر/لغو جلسه» از سمت والد با ثبت دلیل در سناریوی پذیرش اجرا نشد؛ `MeetingsAdmin/Create` (ثبت درخواست توسط مدیر/معلم) هم در این سناریو اجرا نشد.
+- «تداخل جلسات» در این زیرفاز فقط در Test قبلی (زنگ تدریس) اثبات شد؛ تداخل معلم/دانش‌آموز با جلسهٔ هم‌زمان تست نشد.
+- «یادآوری جلسه» (اعلان/پیام) و «حذف رویداد تقویمی هنگام رد شدن جلسه» جداگانه در این سناریو تست نشدند.
+- `MeetingsAdmin` صفحه‌بندی (Pagination) ندارد — فهرست کامل لود می‌شود (برای حجم دادهٔ مدرسه کافی است).
+
 ## [0.12.31] — ۱۴۰۵/۱۰/۰۴
 ### OR-07.1 (زیرفاز ۱) — رفع ایرادات تقویم/زمان‌بندی جلسات + چند ایراد تکلیف و DbSeeder
 

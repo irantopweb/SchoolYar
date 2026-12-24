@@ -1,0 +1,149 @@
+@using SchoolYar.Domain.Entities
+@using SchoolYar.Domain.Services
+@using SchoolYar.Web.Controllers
+@{
+    ViewData["Title"] = "جزئیات جلسه";
+    var m = ViewData["Meeting"] as ParentMeetingRequest;
+    var logs = ViewData["Logs"] as List<SchoolYar.Domain.Entities.AuditLog> ?? new();
+    if (m is null)
+    {
+        <div class="alert alert-danger">جلسه یافت نشد.</div>
+        return;
+    }
+    var staff = m.TeacherStaff is null ? "—" : m.TeacherStaff.FirstName + " " + m.TeacherStaff.LastName;
+    var student = m.Student is null ? "—" : m.Student.FirstName + " " + m.Student.LastName;
+    var guardian = m.Guardian is null ? "—" : m.Guardian.FirstName + " " + m.Guardian.LastName;
+}
+
+<div class="d-flex gap-2 mb-3">
+    <a class="btn btn-sm btn-outline-secondary" href="/MeetingsAdmin"><i class="bi bi-arrow-right"></i> بازگشت به مرکز مدیریت</a>
+    <a class="btn btn-sm btn-outline-info" href="/Students/Profile/@m.StudentId"><i class="bi bi-person-badge"></i> پروندهٔ ۳۶۰ دانش‌آموز</a>
+</div>
+
+<div class="row g-3">
+    <div class="col-lg-8">
+        <div class="card-sy p-3 mb-3">
+            <div class="d-flex flex-wrap gap-2 align-items-center mb-2">
+                <h6 class="mb-0"><i class="bi bi-people"></i> @student — @staff</h6>
+                <span class="status-badge @ParentMeetingRequest.BadgeClass(m.Status)">@ParentMeetingRequest.ToFa(m.Status)</span>
+                <span class="badge text-bg-light">@ParentMeetingRequest.ModeFa(m.Mode)</span>
+                <span class="badge text-bg-light">@(m.RequestedByStaff ? "درخواست مدرسه" : "درخواست والد")</span>
+            </div>
+            <div class="small text-muted mb-2">
+                کلاس: @(m.Student?.Classroom?.Name ?? "—") — سرپرست: @guardian — ثبت: @PersianDateHelper.ToJalaliDateTimeString(m.RequestedAtUtc)
+                @if (m.Subject is not null) { <span> — درس: @m.Subject.Name</span> }
+            </div>
+            <div class="small mb-1"><i class="bi bi-chat-left-text"></i> <strong>موضوع/علت:</strong> @(m.ReasonFa ?? m.ParentNote ?? "—")</div>
+            <div class="small mb-1"><i class="bi bi-clock"></i> <strong>زمان نهایی:</strong> @(m.ScheduledStartUtc is DateTime ss ? PersianDateHelper.ToJalaliDateTimeString(ss) : "—")</div>
+            <div class="small mb-1"><i class="bi bi-calendar-week"></i> <strong>زمان‌های پیشنهادی والد:</strong> @(string.IsNullOrWhiteSpace(m.ProposedSlotsFaCsv) ? "—" : m.ProposedSlotsFaCsv.Replace("\n", "، "))</div>
+            <div class="small mb-2"><i class="bi bi-calendar-week"></i> <strong>زمان‌های پیشنهادی معلم:</strong> @(string.IsNullOrWhiteSpace(m.TeacherProposedSlotsFaCsv) ? "—" : m.TeacherProposedSlotsFaCsv.Replace("\n", "، "))</div>
+            <div class="alert alert-light border small mb-2">
+                <strong>گام بعدی:</strong> @ParentMeetingWorkflow.NextStepFa(m.Status)
+            </div>
+            @if (!string.IsNullOrWhiteSpace(m.OutcomeFa))
+            {
+                <div class="p-2 border rounded mb-2">
+                    <div class="small fw-bold">نتیجه/صورتجلسه (قابل انتشار برای خانواده)</div>
+                    <div class="small">@m.OutcomeFa</div>
+                </div>
+            }
+            @if (!string.IsNullOrWhiteSpace(m.SharedSummaryFa))
+            {
+                <div class="p-2 border rounded mb-2">
+                    <div class="small fw-bold">خلاصهٔ قابل انتشار</div>
+                    <div class="small">@m.SharedSummaryFa</div>
+                </div>
+            }
+            @if (!string.IsNullOrWhiteSpace(m.FollowUpActionsFa))
+            {
+                <div class="p-2 border rounded mb-2">
+                    <div class="small fw-bold">اقدام پیگیری</div>
+                    <div class="small">@m.FollowUpActionsFa</div>
+                    <div class="small text-muted">
+                        مسئول: @(m.FollowUpOwnerStaff is null ? "—" : m.FollowUpOwnerStaff.FirstName + " " + m.FollowUpOwnerStaff.LastName)
+                        — مهلت: @(m.FollowUpDueUtc is DateTime fdu ? PersianDateHelper.ToJalaliDateTimeString(fdu) : "—")
+                        — حضور: @ParentMeetingRequest.AttendanceFa(m.Attendance)
+                    </div>
+                </div>
+            }
+            @if (!string.IsNullOrWhiteSpace(m.InternalNoteFa))
+            {
+                <div class="alert alert-warning small mb-0">
+                    <i class="bi bi-lock"></i> <strong>یادداشت داخلی مدرسه (محرمانه — هرگز برای والد/دانش‌آموز نمایش داده نمی‌شود):</strong>
+                    <div>@m.InternalNoteFa</div>
+                </div>
+            }
+        </div>
+
+        @if (ParentMeetingWorkflow.CanTransition(m.Status, ParentMeetingStatus.Completed))
+        {
+            <div class="card-sy p-3 mb-3">
+                <h6 class="mb-2"><i class="bi bi-journal-check"></i> ثبت نتیجه و خاتمهٔ جلسه</h6>
+                <form method="post" action="/TeacherPortal/MeetingResult" class="row g-2">
+                    @Html.AntiForgeryToken()
+                    <input type="hidden" name="id" value="@m.Id" />
+                    <div class="col-md-6">
+                        <label class="form-label small">نتیجه/صورتجلسه (قابل انتشار)</label>
+                        <textarea name="outcomeFa" rows="3" class="form-control form-control-sm">@m.OutcomeFa</textarea>
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label small">خلاصهٔ قابل انتشار برای خانواده</label>
+                        <textarea name="sharedSummaryFa" rows="3" class="form-control form-control-sm">@m.SharedSummaryFa</textarea>
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label small">اقدام پیگیری</label>
+                        <textarea name="followUpActionsFa" rows="2" class="form-control form-control-sm">@m.FollowUpActionsFa</textarea>
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label small">یادداشت داخلی (محرمانه)</label>
+                        <textarea name="internalNoteFa" rows="2" class="form-control form-control-sm">@m.InternalNoteFa</textarea>
+                    </div>
+                    <div class="col-md-3">
+                        <label class="form-label small">حضور</label>
+                        <select name="attendance" class="form-select form-select-sm">
+                            <option value="0">ثبت نشده</option>
+                            <option value="1">حاضر</option>
+                            <option value="2">غایب</option>
+                        </select>
+                    </div>
+                    <div class="col-md-3">
+                        <label class="form-label small">مسئول پیگیری</label>
+                        <select name="followUpOwnerStaffId" class="form-select form-select-sm">
+                            <option value="">—</option>
+                            @foreach (var o in (ViewData["FollowUpOwnerOptions"] as List<Microsoft.AspNetCore.Mvc.Rendering.SelectListItem>) ?? new())
+                            {
+                                <option value="@o.Value">@o.Text</option>
+                            }
+                        </select>
+                    </div>
+                    <div class="col-md-3">
+                        <label class="form-label small">مهلت پیگیری (شمسی)</label>
+                        <input type="text" name="followUpDueJalali" class="form-control form-control-sm" placeholder="1405/10/15" />
+                    </div>
+                    <div class="col-md-3">
+                        <label class="form-label small">ساعت مهلت</label>
+                        <input type="text" name="followUpDueTime" class="form-control form-control-sm" placeholder="10:00" />
+                    </div>
+                    <div class="col-12">
+                        <button class="btn btn-success btn-sm"><i class="bi bi-check2"></i> ثبت نتیجه و خاتمهٔ جلسه</button>
+                    </div>
+                </form>
+            </div>
+        }
+    </div>
+    <div class="col-lg-4">
+        <div class="card-sy p-3">
+            <h6 class="mb-2"><i class="bi bi-clock-history"></i> خط زمانی</h6>
+            @if (logs.Count == 0) { <div class="small text-muted">سابقه‌ای ثبت نشده است.</div> }
+            <ul class="list-unstyled small mb-0">
+                @foreach (var l in logs)
+                {
+                    <li class="border-bottom py-1">
+                        <div class="text-muted">@PersianDateHelper.ToJalaliDateTimeString(l.OccurredAt)</div>
+                        <div>@l.SummaryFa</div>
+                    </li>
+                }
+            </ul>
+        </div>
+    </div>
+</div>

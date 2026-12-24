@@ -1,0 +1,179 @@
+@using SchoolYar.Domain.Entities
+@using SchoolYar.Domain.Services
+@using SchoolYar.Web.Controllers
+@{
+    ViewData["Title"] = "مرکز مدیریت جلسات اولیا و مربیان";
+    var rows = ViewData["Meetings"] as List<MeetingsAdminController.MeetingRow> ?? new();
+    var stats = ViewData["Stats"] as MeetingsAdminController.Stats ?? new();
+    var statusOptions = ViewData["StatusOptions"] as List<Microsoft.AspNetCore.Mvc.Rendering.SelectListItem> ?? new();
+    var classroomOptions = ViewData["ClassroomOptions"] as List<Microsoft.AspNetCore.Mvc.Rendering.SelectListItem> ?? new();
+    var teacherOptions = ViewData["TeacherOptions"] as List<Microsoft.AspNetCore.Mvc.Rendering.SelectListItem> ?? new();
+    var yearOptions = ViewData["YearOptions"] as List<Microsoft.AspNetCore.Mvc.Rendering.SelectListItem> ?? new();
+    var isTeacherOnly = ViewData["TeacherOnly"] is bool dto && dto;
+    var q = Context.Request.Query;
+}
+
+<div class="d-flex flex-wrap gap-2 align-items-center mb-3">
+    <h6 class="mb-0"><i class="bi bi-people"></i> جلسات اولیا و مربیان</h6>
+    <div class="ms-auto d-flex gap-2">
+        <a href="/MeetingsAdmin/Create" class="btn btn-success btn-sm"><i class="bi bi-plus-lg"></i> ثبت درخواست از سوی مدرسه</a>
+        <a href="/MeetingsAdmin" class="btn btn-outline-secondary btn-sm"><i class="bi bi-arrow-counterclockwise"></i> پاک‌کردن فیلترها</a>
+    </div>
+</div>
+
+@* OR-07.1 TASK 06: کارت‌های آماری واقعی و قابل کلیک (لینک فیلترشده) *@
+<div class="row g-2 mb-3">
+    <div class="col-6 col-md-3 col-xl-2">
+        <a class="card-sy p-3 text-decoration-none d-block h-100" href="/MeetingsAdmin?status=Requested">
+            <div class="small text-muted">درخواست‌های باز</div>
+            <div class="fs-4 fw-bold text-warning">@stats.OpenCount</div>
+        </a>
+    </div>
+    <div class="col-6 col-md-3 col-xl-2">
+        <a class="card-sy p-3 text-decoration-none d-block h-100" href="/MeetingsAdmin?status=Accepted">
+            <div class="small text-muted">جلسات آینده (تأییدشده)</div>
+            <div class="fs-4 fw-bold text-success">@stats.UpcomingCount</div>
+        </a>
+    </div>
+    <div class="col-6 col-md-3 col-xl-2">
+        <a class="card-sy p-3 text-decoration-none d-block h-100" href="/MeetingsAdmin?status=Completed">
+            <div class="small text-muted">جلسات انجام‌شده</div>
+            <div class="fs-4 fw-bold text-primary">@stats.CompletedCount</div>
+        </a>
+    </div>
+    <div class="col-6 col-md-3 col-xl-2">
+        <a class="card-sy p-3 text-decoration-none d-block h-100" href="/MeetingsAdmin?overdueFollowUpsOnly=true">
+            <div class="small text-muted">پیگیری‌های معوق</div>
+            <div class="fs-4 fw-bold text-danger">@stats.FollowUpOverdueCount</div>
+        </a>
+    </div>
+    <div class="col-6 col-md-3 col-xl-2">
+        <div class="card-sy p-3 h-100">
+            <div class="small text-muted">ردشده / لغوشده</div>
+            <div class="fs-4 fw-bold text-muted">@stats.RejectedOrCancelledCount</div>
+        </div>
+    </div>
+</div>
+
+@if (isTeacherOnly)
+{
+    <div class="alert alert-info py-2 small"><i class="bi bi-info-circle"></i> شما در نقش معلم هستید؛ فقط جلسات مرتبط با خودتان نمایش داده می‌شود.</div>
+}
+
+<form method="get" class="card-sy p-3 mb-3 row g-2 align-items-end">
+    <div class="col-md-2">
+        <label class="form-label small mb-1">سال تحصیلی</label>
+        <select name="academicYearId" class="form-select form-select-sm">
+            <option value="">همه</option>
+            @foreach (var o in yearOptions)
+            {
+                <option value="@o.Value" selected="@(q["academicYearId"] == o.Value)">@o.Text</option>
+            }
+        </select>
+    </div>
+    <div class="col-md-2">
+        <label class="form-label small mb-1">کلاس</label>
+        <select name="classroomId" class="form-select form-select-sm">
+            <option value="">همه</option>
+            @foreach (var o in classroomOptions)
+            {
+                <option value="@o.Value" selected="@(q["classroomId"] == o.Value)">@o.Text</option>
+            }
+        </select>
+    </div>
+    <div class="col-md-2">
+        <label class="form-label small mb-1">معلم</label>
+        <select name="teacherStaffId" class="form-select form-select-sm">
+            <option value="">همه</option>
+            @foreach (var o in teacherOptions)
+            {
+                <option value="@o.Value" selected="@(q["teacherStaffId"] == o.Value)">@o.Text</option>
+            }
+        </select>
+    </div>
+    <div class="col-md-2">
+        <label class="form-label small mb-1">دانش‌آموز (نام/شماره پرونده)</label>
+        <input type="text" name="searchStudent" class="form-control form-control-sm" value="@q["searchStudent"]" />
+    </div>
+    <div class="col-md-2">
+        <label class="form-label small mb-1">وضعیت</label>
+        <select name="status" class="form-select form-select-sm">
+            <option value="">همه</option>
+            @foreach (var o in statusOptions)
+            {
+                <option value="@o.Value" selected="@(q["status"] == o.Value)">@o.Text</option>
+            }
+        </select>
+    </div>
+    <div class="col-md-2 d-flex gap-2 align-items-center">
+        <button class="btn btn-primary btn-sm"><i class="bi bi-funnel"></i> اعمال</button>
+        <label class="small d-inline-flex align-items-center gap-1">
+            <input type="checkbox" name="overdueFollowUpsOnly" value="true" @(q["overdueFollowUpsOnly"] == "true" ? "checked" : "") />
+            فقط پیگیری معوق
+        </label>
+    </div>
+</form>
+
+<div class="card-sy p-0">
+    <div class="table-responsive">
+        <table class="table table-hover table-sy align-middle mb-0">
+            <thead>
+                <tr>
+                    <th>دانش‌آموز / کلاس</th>
+                    <th>معلم</th>
+                    <th>موضوع</th>
+                    <th>نوع</th>
+                    <th>زمان جلسه</th>
+                    <th>وضعیت</th>
+                    <th>پیگیری</th>
+                    <th>درخواست‌کننده</th>
+                    <th></th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var m in rows)
+                {
+                    <tr>
+                        <td>
+                            <div class="fw-bold small">@m.StudentName</div>
+                            <div class="text-muted small">@m.ClassroomName</div>
+                        </td>
+                        <td class="small">@m.TeacherName</td>
+                        <td class="small">@m.ReasonFa</td>
+                        <td class="small">@m.ModeFa</td>
+                        <td class="small">@m.ScheduledStartFa</td>
+                        <td><span class="status-badge @m.Badge">@m.StatusFa</span></td>
+                        <td class="small">
+                            @if (m.FollowUpActionsFa is not null)
+                            {
+                                <div>@m.FollowUpActionsFa</div>
+                                <div class="text-muted">مسئول: @(m.FollowUpOwnerName ?? "—")</div>
+                                @if (m.FollowUpDueUtc is DateTime fd)
+                                {
+                                    <div class="text-muted">مهلت: @PersianDateHelper.ToJalaliDateTimeString(fd)</div>
+                                }
+                                @if (m.IsFollowUpOverdue)
+                                {
+                                    <span class="badge text-bg-danger">پیگیری معوق</span>
+                                }
+                            }
+                            else
+                            {
+                                <span class="text-muted">—</span>
+                            }
+                        </td>
+                        <td class="small">@m.RequestedByFa</td>
+                        <td>
+                            <a href="/MeetingsAdmin/Details/@m.Id" class="btn btn-outline-primary btn-sm">جزئیات</a>
+                        </td>
+                    </tr>
+                }
+                @if (rows.Count == 0)
+                {
+                    <tr><td colspan="9" class="text-center text-muted py-4">جلسه‌ای با این فیلترها یافت نشد.</td></tr>
+                }
+            </tbody>
+        </table>
+    </div>
+</div>
+

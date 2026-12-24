@@ -235,6 +235,17 @@
                             }
                         </select>
                     </div>
+                    <div class="col-md-6">
+                        <label class="form-label small mb-1">نوع برگزاری</label>
+                        <select name="mode" class="form-select form-select-sm">
+                            <option value="0">حضوری</option>
+                            <option value="1">آنلاین</option>
+                        </select>
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label small mb-1">موضوع جلسه (اختیاری)</label>
+                        <input type="text" name="reasonFa" class="form-control form-control-sm" placeholder="مثلاً: پیگیری وضعیت درسی" />
+                    </div>
                     <div class="col-12">
                         <label class="form-label small mb-1">زمان‌های پیشنهادی (هر خط یک زمان: 1405/09/28 17:00)</label>
                         <textarea name="slotsFa" rows="2" class="form-control form-control-sm" placeholder="1405/09/28 17:00"></textarea>
@@ -254,26 +265,73 @@
             @foreach (var m in myMeetings)
             {
                 <div class="border-bottom py-2 small">
-                    <div class="d-flex justify-content-between">
+                    <div class="d-flex justify-content-between flex-wrap gap-1">
                         <span class="badge @m.Badge">@m.StatusFa</span>
-                        <span class="text-muted">@m.RequestedAtJalali</span>
+                        <span class="text-muted">@m.RequestedAtJalali — @m.ModeFa</span>
                     </div>
+                    @if (!string.IsNullOrWhiteSpace(m.ReasonFa))
+                    {
+                        <div class="mt-1"><i class="bi bi-chat-left-text"></i> موضوع: @m.ReasonFa</div>
+                    }
                     @if (m.ScheduledStartJalali is not null)
                     {
                         <div class="mt-1"><i class="bi bi-calendar-check"></i> زمان نهایی: @m.ScheduledStartJalali</div>
+                    }
+                    @if (!string.IsNullOrWhiteSpace(m.TeacherProposedSlotsFa))
+                    {
+                        <div class="mt-1 text-primary"><i class="bi bi-calendar-event"></i> زمان پیشنهادی معلم: @m.TeacherProposedSlotsFa.Replace("\n", "، ")</div>
                     }
                     @if (!string.IsNullOrEmpty(m.ResponseNote))
                     {
                         <div class="text-muted">پاسخ معلم: @m.ResponseNote</div>
                     }
-                    @if (m.Status is not (SchoolYar.Domain.Entities.ParentMeetingStatus.Completed or SchoolYar.Domain.Entities.ParentMeetingStatus.Rejected or SchoolYar.Domain.Entities.ParentMeetingStatus.Cancelled))
+                    @if (!string.IsNullOrWhiteSpace(m.NextStepFa))
                     {
-                        <form method="post" action="/ParentPortal/CancelMeeting" class="mt-1">
+                        <div class="mt-1 text-muted"><i class="bi bi-arrow-left-circle"></i> گام بعدی: @m.NextStepFa</div>
+                    }
+
+                    @* OR-07.1 TASK 03: تأیید زمان پیشنهادی معلم توسط والد *@
+                    @if (m.CanConfirmTime)
+                    {
+                        <form method="post" action="/ParentPortal/ConfirmMeetingTime" class="mt-1">
                             @Html.AntiForgeryToken()
                             <input type="hidden" name="id" value="@m.Id" />
                             <input type="hidden" name="studentId" value="@childId" />
-                            <button class="btn btn-link btn-sm text-danger p-0">لغو درخواست</button>
+                            <button class="btn btn-sm btn-success"><i class="bi bi-check2"></i> تأیید زمان جلسه</button>
                         </form>
+                    }
+
+                    @if (m.CanChangeOrCancel)
+                    {
+                        @* OR-07.1 TASK 03: پیشنهاد زمان جایگزین توسط والد *@
+                        <form method="post" action="/ParentPortal/ParentProposeTime" class="mt-1 d-flex gap-1">
+                            @Html.AntiForgeryToken()
+                            <input type="hidden" name="id" value="@m.Id" />
+                            <input type="hidden" name="studentId" value="@childId" />
+                            <input type="text" name="slotsFa" class="form-control form-control-sm" placeholder="پیشنهاد زمان: 1405/10/12 14:30" />
+                            <button class="btn btn-sm btn-outline-primary">ارسال</button>
+                        </form>
+
+                        @* OR-07.1 TASK 03: لغو با ذکر دلیل *@
+                        <form method="post" action="/ParentPortal/CancelMeeting" class="mt-1 d-flex gap-1">
+                            @Html.AntiForgeryToken()
+                            <input type="hidden" name="id" value="@m.Id" />
+                            <input type="hidden" name="studentId" value="@childId" />
+                            <input type="text" name="reasonFa" class="form-control form-control-sm" placeholder="دلیل لغو (اختیاری)" />
+                            <button class="btn btn-sm btn-outline-danger">لغو جلسه</button>
+                        </form>
+                    }
+                    @if (!string.IsNullOrWhiteSpace(m.CancellationReasonFa))
+                    {
+                        <div class="text-muted mt-1">دلیل لغو: @m.CancellationReasonFa</div>
+                    }
+                    @if (!string.IsNullOrWhiteSpace(m.OutcomeFa))
+                    {
+                        <div class="mt-1 p-2 border rounded">
+                            <strong>نتیجه جلسه:</strong> @m.OutcomeFa
+                            @if (!string.IsNullOrWhiteSpace(m.SharedSummaryFa)) { <div class="text-muted">خلاصه: @m.SharedSummaryFa</div> }
+                            @if (!string.IsNullOrWhiteSpace(m.FollowUpActionsFa)) { <div class="mt-1"><i class="bi bi-list-check"></i> اقدام مورد انتظار از خانواده: @m.FollowUpActionsFa</div> }
+                        </div>
                     }
                 </div>
             }

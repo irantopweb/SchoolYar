@@ -3070,6 +3070,13 @@ namespace SchoolYar.Infrastructure.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uniqueidentifier");
 
+                    b.Property<int>("Attendance")
+                        .HasColumnType("int");
+
+                    b.Property<string>("CancellationReasonFa")
+                        .HasMaxLength(1000)
+                        .HasColumnType("nvarchar(1000)");
+
                     b.Property<DateTime?>("CompletedAtUtc")
                         .HasColumnType("datetime2");
 
@@ -3085,11 +3092,32 @@ namespace SchoolYar.Infrastructure.Migrations
                     b.Property<Guid?>("DeletedBy")
                         .HasColumnType("uniqueidentifier");
 
+                    b.Property<string>("FollowUpActionsFa")
+                        .HasMaxLength(2000)
+                        .HasColumnType("nvarchar(2000)");
+
+                    b.Property<DateTime?>("FollowUpDueUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<Guid?>("FollowUpOwnerStaffId")
+                        .HasColumnType("uniqueidentifier");
+
                     b.Property<Guid>("GuardianId")
                         .HasColumnType("uniqueidentifier");
 
+                    b.Property<string>("InternalNoteFa")
+                        .HasMaxLength(4000)
+                        .HasColumnType("nvarchar(4000)");
+
                     b.Property<bool>("IsDeleted")
                         .HasColumnType("bit");
+
+                    b.Property<int>("Mode")
+                        .HasColumnType("int");
+
+                    b.Property<string>("OutcomeFa")
+                        .HasMaxLength(4000)
+                        .HasColumnType("nvarchar(4000)");
 
                     b.Property<string>("ParentNote")
                         .HasMaxLength(1000)
@@ -3099,8 +3127,18 @@ namespace SchoolYar.Infrastructure.Migrations
                         .HasMaxLength(600)
                         .HasColumnType("nvarchar(600)");
 
+                    b.Property<string>("ReasonFa")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
                     b.Property<DateTime>("RequestedAtUtc")
                         .HasColumnType("datetime2");
+
+                    b.Property<bool>("RequestedByStaff")
+                        .HasColumnType("bit");
+
+                    b.Property<Guid?>("RequestedByUserId")
+                        .HasColumnType("uniqueidentifier");
 
                     b.Property<DateTime?>("RespondedAtUtc")
                         .HasColumnType("datetime2");
@@ -3126,6 +3164,10 @@ namespace SchoolYar.Infrastructure.Migrations
                     b.Property<Guid>("SchoolId")
                         .HasColumnType("uniqueidentifier");
 
+                    b.Property<string>("SharedSummaryFa")
+                        .HasMaxLength(2000)
+                        .HasColumnType("nvarchar(2000)");
+
                     b.Property<int>("Status")
                         .HasColumnType("int");
 
@@ -3150,6 +3192,8 @@ namespace SchoolYar.Infrastructure.Migrations
 
                     b.HasKey("Id");
 
+                    b.HasIndex("FollowUpOwnerStaffId");
+
                     b.HasIndex("GuardianId");
 
                     b.HasIndex("StudentId");
@@ -3157,6 +3201,8 @@ namespace SchoolYar.Infrastructure.Migrations
                     b.HasIndex("SubjectId");
 
                     b.HasIndex("TeacherStaffId");
+
+                    b.HasIndex("SchoolId", "Status", "FollowUpDueUtc");
 
                     b.HasIndex("SchoolId", "StudentId", "Status");
 
@@ -6455,6 +6501,11 @@ namespace SchoolYar.Infrastructure.Migrations
 
             modelBuilder.Entity("SchoolYar.Domain.Entities.ParentMeetingRequest", b =>
                 {
+                    b.HasOne("SchoolYar.Domain.Entities.StaffMember", "FollowUpOwnerStaff")
+                        .WithMany()
+                        .HasForeignKey("FollowUpOwnerStaffId")
+                        .OnDelete(DeleteBehavior.NoAction);
+
                     b.HasOne("SchoolYar.Domain.Entities.Guardian", "Guardian")
                         .WithMany()
                         .HasForeignKey("GuardianId")
@@ -6476,6 +6527,8 @@ namespace SchoolYar.Infrastructure.Migrations
                         .WithMany()
                         .HasForeignKey("TeacherStaffId")
                         .OnDelete(DeleteBehavior.SetNull);
+
+                    b.Navigation("FollowUpOwnerStaff");
 
                     b.Navigation("Guardian");
 

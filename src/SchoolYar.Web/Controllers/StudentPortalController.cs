@@ -296,6 +296,58 @@ public class StudentPortalController(SchoolYarDbContext db, SchoolYar.Web.Servic
     public sealed class GradeRow { public string Subject { get; set; } = string.Empty; public string Exam { get; set; } = string.Empty; public decimal Score { get; set; } public decimal Max { get; set; } public string? YearFa { get; set; } public string? TermFa { get; set; } }
     public sealed class VirtualRow { public Guid Id { get; set; } public string Title { get; set; } = string.Empty; public DateTime ScheduledStartUtc { get; set; } public VirtualSessionStatus Status { get; set; } public string StatusFa { get; set; } = string.Empty; }
 
+    // ===================== OR-07.1 TASK 04: جلسات اولیا–معلم (دیدهٔ دانش‌آموز — فقط محتوای قابل انتشار) =====================
+
+    public sealed class StudentMeetingRow
+    {
+        public Guid Id { get; set; }
+        public string StatusFa { get; set; } = string.Empty;
+        public string Badge { get; set; } = string.Empty;
+        public string ModeFa { get; set; } = string.Empty;
+        public DateTime? ScheduledStartUtc { get; set; }
+        public string ScheduledStartFa { get; set; } = "—";
+        public string TeacherNameFa { get; set; } = "—";
+        /// <summary>خلاصهٔ قابل انتشار برای خانواده (نه یادداشت داخلی مدرسه).</summary>
+        public string? SharedSummaryFa { get; set; }
+        public string? OutcomeFa { get; set; }
+        public string? FollowUpActionsFa { get; set; }
+    }
+
+    /// <summary>
+    /// OR-07.1 TASK 04: دانش‌آموز فقط اطلاعات قابل انتشار جلسات را می‌بیند.
+    /// یادداشت داخلی مدرسه (InternalNoteFa)، یادداشت والد (ParentNote) و یادداشت پاسخ (ResponseNote) هرگز نمایش داده نمی‌شوند.
+    /// </summary>
+    [HttpGet]
+    public async Task<IActionResult> Meetings()
+    {
+        var uid = UserId;
+        var student = uid is null ? null : await db.Students.AsNoTracking().FirstOrDefaultAsync(s => s.UserId == uid);
+        if (student is null) return View("NoProfile");
+
+        var raw = await db.ParentMeetingRequests.IgnoreQueryFilters().AsNoTracking()
+            .Include(m => m.TeacherStaff)
+            .Where(m => m.StudentId == student.Id && m.SchoolId == student.SchoolId && !m.IsDeleted)
+            .OrderByDescending(m => m.RequestedAtUtc)
+            .Take(30)
+            .ToListAsync();
+
+        ViewData["Meetings"] = raw.Select(m => new StudentMeetingRow
+        {
+            Id = m.Id,
+            StatusFa = ParentMeetingRequest.ToFa(m.Status),
+            Badge = ParentMeetingRequest.BadgeClass(m.Status),
+            ModeFa = ParentMeetingRequest.ModeFa(m.Mode),
+            ScheduledStartUtc = m.ScheduledStartUtc,
+            ScheduledStartFa = m.ScheduledStartUtc is DateTime d ? PersianDateHelper.ToJalaliDateTimeString(d) : "—",
+            TeacherNameFa = m.TeacherStaff is null ? "—" : m.TeacherStaff.FirstName + " " + m.TeacherStaff.LastName,
+            // فقط فیلدهای قابل انتشار — InternalNoteFa/ParentNote/ResponseNote هرگز
+            SharedSummaryFa = m.Status == ParentMeetingStatus.Completed ? m.SharedSummaryFa : null,
+            OutcomeFa = m.Status == ParentMeetingStatus.Completed ? m.OutcomeFa : null,
+            FollowUpActionsFa = m.Status == ParentMeetingStatus.Completed ? m.FollowUpActionsFa : null,
+        }).ToList();
+        return View();
+    }
+
     // ===================== تکالیف من =====================
 
     [HttpGet]

@@ -1,0 +1,47 @@
+@using SchoolYar.Domain.Entities
+@{
+    ViewData["Title"] = "جلسات اولیا و معلمان";
+    var meetings = ViewData["Meetings"] as List<SchoolYar.Web.Controllers.StudentPortalController.StudentMeetingRow> ?? new();
+}
+
+<h6 class="mb-3"><i class="bi bi-people"></i> جلسات اولیا و معلمان</h6>
+<div class="alert alert-light border small">
+    <i class="bi bi-shield-lock"></i> در این صفحه فقط اطلاعات قابل انتشار جلسات نمایش داده می‌شود؛ یادداشت‌های داخلی مدرسه و یادداشت‌های خصوصی والدین نمایش داده نمی‌شوند.
+</div>
+
+@if (meetings.Count == 0)
+{
+    <div class="card-sy p-3 text-muted small">هنوز جلسه‌ای برای شما ثبت نشده است.</div>
+}
+else
+{
+    <div class="row g-2">
+        @foreach (var m in meetings)
+        {
+            <div class="col-md-6">
+                <div class="card-sy p-3 h-100">
+                    <div class="d-flex flex-wrap gap-2 align-items-center mb-2">
+                        <span class="status-badge @m.Badge">@m.StatusFa</span>
+                        <span class="badge text-bg-light">@m.ModeFa</span>
+                        <span class="small text-muted">معلم: @m.TeacherNameFa</span>
+                    </div>
+                    <div class="small mb-1"><i class="bi bi-clock"></i> زمان جلسه: @m.ScheduledStartFa</div>
+                    @if (!string.IsNullOrWhiteSpace(m.OutcomeFa))
+                    {
+                        <div class="small mb-1"><strong>نتیجه/صورتجلسه:</strong> @m.OutcomeFa</div>
+                    }
+                    @if (!string.IsNullOrWhiteSpace(m.SharedSummaryFa))
+                    {
+                        <div class="small mb-1"><strong>خلاصه:</strong> @m.SharedSummaryFa</div>
+                    }
+                    @if (!string.IsNullOrWhiteSpace(m.FollowUpActionsFa))
+                    {
+                        <div class="alert alert-light border small mb-0">
+                            <i class="bi bi-list-check"></i> <strong>اقدام مورد انتظار:</strong> @m.FollowUpActionsFa
+                        </div>
+                    }
+                </div>
+            </div>
+        }
+    </div>
+}

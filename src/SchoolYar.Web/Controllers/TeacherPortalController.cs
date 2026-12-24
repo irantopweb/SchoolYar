@@ -732,16 +732,32 @@ public class TeacherPortalController(
         if (isTeacherOnly && staff is not null && meeting.TeacherStaffId is Guid own && own != staff.Id)
             return Forbid();
         var before = meeting.Status;
+        // OR-07.1 TASK 03: ماشین حالت واحد — هر اقدام باید گذار مجاز باشد
+        ParentMeetingStatus target;
+        switch (action)
+        {
+            case "review": target = ParentMeetingStatus.UnderReview; break;
+            case "accept": target = ParentMeetingStatus.Accepted; break;
+            case "propose": target = ParentMeetingStatus.TimeProposed; break;   // پیشنهاد زمان جایگزین
+            case "reschedule": target = ParentMeetingStatus.Rescheduled; break; // سازگاری با فرم قدیم
+            case "reject": target = ParentMeetingStatus.Rejected; break;
+            case "complete": target = ParentMeetingStatus.Completed; break;
+            case "cancel": target = ParentMeetingStatus.Cancelled; break;
+            default:
+                TempData["Error"] = "اقدام نامعتبر است.";
+                return RedirectToAction(nameof(Meetings));
+        }
+        if (!ParentMeetingWorkflow.CanTransition(before, target))
+        {
+            TempData["Error"] = $"این وضعیت ({ParentMeetingRequest.ToFa(before)}) اجازهٔ اقدام «{action}» را نمی‌دهد.";
+            return RedirectToAction(nameof(Meetings));
+        }
 
         switch (action)
         {
-            case "review":
-                meeting.Status = ParentMeetingStatus.UnderReview;
-                break;
             case "accept":
-                meeting.Status = ParentMeetingStatus.Accepted;
                 // زمان‌بندی با اولین زمان پیشنهادی معلم یا والد (با زیرساخت تاریخ مشترک)
-                var acceptedSlot = FirstSlot(teacherSlotsFa) ?? FirstSlot(meeting.ProposedSlotsFaCsv);
+                var acceptedSlot = FirstSlot(teacherSlotsFa) ?? FirstSlot(meeting.TeacherProposedSlotsFaCsv) ?? FirstSlot(meeting.ProposedSlotsFaCsv);
                 if (acceptedSlot is DateTime slotUtc)
                 {
                     // OR-07.1 TASK 02: کنترل تداخل با سایر جلسات معلم/دانش‌آموز و برنامهٔ تدریس معلم
@@ -759,14 +775,18 @@ public class TeacherPortalController(
                     TempData["Error"] = "زمان معتبری برای جلسه یافت نشد؛ لطفاً «زمان پیشنهادی معلم» را با قالب شمسی مانند 1405/10/12 14:30 وارد کنید.";
                     return RedirectToAction(nameof(Meetings));
                 }
+                meeting.Status = ParentMeetingStatus.Accepted;
                 break;
+            case "propose":
             case "reschedule":
-                meeting.Status = ParentMeetingStatus.Rescheduled;
-                if (!string.IsNullOrWhiteSpace(teacherSlotsFa))
-                    meeting.TeacherProposedSlotsFaCsv = teacherSlotsFa.Trim();
-                break;
-            case "reject":
-                meeting.Status = ParentMeetingStatus.Rejected;
+                // OR-07.1 TASK 03: پیشنهاد زمان جایگزین معلم — الزام زمان معتبر (شمسی)
+                if (string.IsNullOrWhiteSpace(teacherSlotsFa) || FirstSlot(teacherSlotsFa) is null)
+                {
+                    TempData["Error"] = "برای پیشنهاد زمان جایگزین، تاریخ و ساعت شمسی معتبر (مثل 1405/10/12 14:30) وارد کنید.";
+                    return RedirectToAction(nameof(Meetings));
+                }
+                meeting.TeacherProposedSlotsFaCsv = teacherSlotsFa.Trim();
+                meeting.Status = target; // TimeProposed (یا Rescheduled برای فرم قدیم)
                 break;
             case "complete":
                 meeting.Status = ParentMeetingStatus.Completed;
@@ -774,10 +794,11 @@ public class TeacherPortalController(
                 break;
             case "cancel":
                 meeting.Status = ParentMeetingStatus.Cancelled;
+                meeting.CancellationReasonFa = string.IsNullOrWhiteSpace(note) ? meeting.CancellationReasonFa : note.Trim();
                 break;
             default:
-                TempData["Error"] = "اقدام نامعتبر است.";
-                return RedirectToAction(nameof(Meetings));
+                meeting.Status = target;
+                break;
         }
         meeting.ResponseNote = string.IsNullOrWhiteSpace(note) ? meeting.ResponseNote : note.Trim();
         meeting.RespondedByUserId = UserId;
@@ -795,12 +816,70 @@ public class TeacherPortalController(
     }
 
     /// <summary>
+    /// OR-07.1 TASK 03: ثبت نتیجه جلسه (صورتجلسه، حضور، اقدام پیگیری، مسئول، مهلت، خلاصه قابل انتشار و یادداشت داخلی) و خاتمهٔ جلسه.
+    /// فقط برای معلم مربوط به جلسه یا کادر مجاز؛ وضعیت جلسه باید Accepted باشد (ماشین حالت).
+    /// </summary>
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> MeetingResult(Guid id, Guid? followUpOwnerStaffId, string? followUpDueJalali,
+        string? followUpDueTime, ParentMeetingAttendance attendance = ParentMeetingAttendance.NotRecorded,
+        string? outcomeFa = null, string? followUpActionsFa = null, string? sharedSummaryFa = null,
+        string? internalNoteFa = null, string? reason = null)
+    {
+        if (!IsStaffView()) return Forbid();
+        var meeting = await db.ParentMeetingRequests.IgnoreQueryFilters().Include(m => m.Student)
+            .FirstOrDefaultAsync(m => m.Id == id && !m.IsDeleted);
+        if (meeting is null) return NotFound();
+        var staff = await MyStaffAsync();
+        var isTeacherOnly = ActiveRole == AppRoles.Teacher;
+        if (isTeacherOnly && staff is not null && meeting.TeacherStaffId is Guid own && own != staff.Id)
+            return Forbid();
+        if (!ParentMeetingWorkflow.CanTransition(meeting.Status, ParentMeetingStatus.Completed))
+        {
+            TempData["Error"] = $"در وضعیت فعلی ({ParentMeetingRequest.ToFa(meeting.Status)}) ثبت نتیجه/خاتمه ممکن نیست؛ ابتدا زمان جلسه باید تأیید شود.";
+            return RedirectToAction(nameof(Meetings));
+        }
+        DateTime? followUpDueUtc = null;
+        if (!string.IsNullOrWhiteSpace(followUpDueJalali))
+        {
+            if (!PersianDateHelper.TryJalaliDateTimeToUtc(followUpDueJalali, followUpDueTime, out var fdue))
+            {
+                TempData["Error"] = "مهلت پیگیری معتبر نیست؛ لطفاً تاریخ شمسی مثل 1405/10/15 و ساعت مثل 10:00 وارد کنید.";
+                return RedirectToAction(nameof(Meetings));
+            }
+            followUpDueUtc = fdue;
+        }
+        var before = meeting.Status;
+        meeting.Attendance = attendance;
+        meeting.OutcomeFa = string.IsNullOrWhiteSpace(outcomeFa) ? meeting.OutcomeFa : outcomeFa.Trim();
+        meeting.SharedSummaryFa = string.IsNullOrWhiteSpace(sharedSummaryFa) ? meeting.SharedSummaryFa : sharedSummaryFa.Trim();
+        meeting.FollowUpActionsFa = string.IsNullOrWhiteSpace(followUpActionsFa) ? meeting.FollowUpActionsFa : followUpActionsFa.Trim();
+        meeting.FollowUpOwnerStaffId = followUpOwnerStaffId ?? meeting.FollowUpOwnerStaffId;
+        meeting.FollowUpDueUtc = followUpDueUtc ?? meeting.FollowUpDueUtc;
+        // یادداشت داخلی مدرسه (محرمانه — هرگز برای والد/دانش‌آموز نمایش داده نمی‌شود)
+        meeting.InternalNoteFa = string.IsNullOrWhiteSpace(internalNoteFa) ? meeting.InternalNoteFa : internalNoteFa.Trim();
+        meeting.Status = ParentMeetingStatus.Completed;
+        meeting.CompletedAtUtc = DateTime.UtcNow;
+        meeting.RespondedByUserId = UserId;
+        meeting.RespondedAtUtc = DateTime.UtcNow;
+        await db.SaveChangesAsync();
+        await UpsertMeetingCalendarEventAsync(meeting);
+        await auditService.LogAsync(nameof(ParentMeetingRequest), meeting.Id.ToString(), AuditAction.StatusChange,
+            summaryFa: $"ثبت نتیجه و خاتمهٔ جلسهٔ والد–معلم «{meeting.Student?.FirstName ?? "دانش‌آموز"}»: {ParentMeetingRequest.ToFa(before)} → {ParentMeetingRequest.ToFa(meeting.Status)}" +
+                       $" (حضور: {ParentMeetingRequest.AttendanceFa(attendance)}" +
+                       (string.IsNullOrWhiteSpace(reason) ? "" : $"، یادداشت: {reason.Trim()}") + ").",
+            schoolId: SchoolId);
+        TempData["Success"] = "نتیجهٔ جلسه و اقدامات پیگیری ثبت شد و جلسه خاتمه یافت.";
+        return RedirectToAction(nameof(Meetings));
+    }
+
+    /// <summary>
     /// OR-07.1 TASK 02: بررسی تداخل جلسه با سایر جلسات همان معلم/دانش‌آموز و با برنامهٔ تدریس معلم.
     /// خروجی: پیام فارسی در صورت تداخل، وگرنه null. جلسات لغو/تمام‌شده و همین جلسه استثنا هستند.
     /// </summary>
     private async Task<string?> MeetingConflictAsync(ParentMeetingRequest meeting, DateTime startUtc, DateTime endUtc)
     {
-        var otherActiveStatuses = new[] { ParentMeetingStatus.Accepted, ParentMeetingStatus.UnderReview, ParentMeetingStatus.Rescheduled };
+        var otherActiveStatuses = new[] { ParentMeetingStatus.Accepted, ParentMeetingStatus.UnderReview, ParentMeetingStatus.Rescheduled, ParentMeetingStatus.TimeProposed };
         if (meeting.TeacherStaffId is Guid tid)
         {
             var teacherConflict = await db.ParentMeetingRequests.IgnoreQueryFilters().AsNoTracking()

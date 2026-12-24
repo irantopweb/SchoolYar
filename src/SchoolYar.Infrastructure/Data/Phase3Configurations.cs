@@ -15,7 +15,16 @@ public class ParentMeetingRequestConfiguration : IEntityTypeConfiguration<Parent
         b.Property(x => x.TeacherProposedSlotsFaCsv).HasMaxLength(600);
         b.Property(x => x.ParentNote).HasMaxLength(1000);
         b.Property(x => x.ResponseNote).HasMaxLength(1000);
+        // OR-07.1 TASK 03: طول فیلدهای افزودهٔ گردش کار کامل
+        b.Property(x => x.ReasonFa).HasMaxLength(500);
+        b.Property(x => x.InternalNoteFa).HasMaxLength(4000);
+        b.Property(x => x.SharedSummaryFa).HasMaxLength(2000);
+        b.Property(x => x.OutcomeFa).HasMaxLength(4000);
+        b.Property(x => x.FollowUpActionsFa).HasMaxLength(2000);
+        b.Property(x => x.CancellationReasonFa).HasMaxLength(1000);
+        b.HasOne(x => x.FollowUpOwnerStaff).WithMany().HasForeignKey(x => x.FollowUpOwnerStaffId).OnDelete(DeleteBehavior.NoAction);
         b.HasIndex(x => new { x.SchoolId, x.StudentId, x.Status });
+        b.HasIndex(x => new { x.SchoolId, x.Status, x.FollowUpDueUtc });
         b.HasOne(x => x.Student).WithMany().HasForeignKey(x => x.StudentId).OnDelete(DeleteBehavior.Restrict);
         b.HasOne(x => x.Guardian).WithMany().HasForeignKey(x => x.GuardianId).OnDelete(DeleteBehavior.Restrict);
         b.HasOne(x => x.TeacherStaff).WithMany().HasForeignKey(x => x.TeacherStaffId).OnDelete(DeleteBehavior.SetNull);

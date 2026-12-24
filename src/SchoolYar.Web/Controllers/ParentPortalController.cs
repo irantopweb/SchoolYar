@@ -210,7 +210,7 @@ public class ParentPortalController(
         ViewData["MeetingTeachers"] = meetingTeachers;
         ViewData["MyMeetings"] = await db.ParentMeetingRequests.IgnoreQueryFilters().AsNoTracking()
             .Where(m => m.StudentId == id && m.GuardianId == guardian.Id && !m.IsDeleted)
-            .OrderByDescending(m => m.RequestedAtUtc).Take(6)
+            .OrderByDescending(m => m.RequestedAtUtc).Take(8)
             .Select(m => new ParentMeetingSummaryRow
             {
                 Id = m.Id, Status = m.Status,
@@ -219,6 +219,19 @@ public class ParentPortalController(
                 RequestedAtJalali = PersianDateHelper.ToJalaliDateTimeString(m.RequestedAtUtc),
                 ScheduledStartJalali = m.ScheduledStartUtc.HasValue ? PersianDateHelper.ToJalaliDateTimeString(m.ScheduledStartUtc.Value) : null,
                 ResponseNote = m.ResponseNote,
+                // OR-07.1 TASK 03: نمای والد با اطلاعات قابل انتشار (نه یادداشت داخلی)
+                ModeFa = ParentMeetingRequest.ModeFa(m.Mode),
+                ReasonFa = m.ReasonFa,
+                TeacherProposedSlotsFa = m.TeacherProposedSlotsFaCsv,
+                ProposedSlotsFa = m.ProposedSlotsFaCsv,
+                SharedSummaryFa = m.SharedSummaryFa,
+                OutcomeFa = m.OutcomeFa,
+                FollowUpActionsFa = m.FollowUpActionsFa,
+                CancellationReasonFa = m.CancellationReasonFa,
+                NextStepFa = ParentMeetingWorkflow.NextStepFa(m.Status),
+                CanConfirmTime = (m.Status == ParentMeetingStatus.TimeProposed || m.Status == ParentMeetingStatus.Rescheduled)
+                    && (m.TeacherProposedSlotsFaCsv != null || m.ProposedSlotsFaCsv != null),
+                CanChangeOrCancel = ParentMeetingWorkflow.IsOpen(m.Status),
             }).ToListAsync();
         // رفع ایراد TASK07: دروس بر اساس برنامهٔ واقعی کلاس فرزند (نه همهٔ دروس مدرسه)، با نوع Concrete.
         List<MeetingSubjectRow> subjectOptions = [];
@@ -268,7 +281,8 @@ public class ParentPortalController(
     /// <summary>والد درخواست جلسه ثبت می‌کند (با زمان‌های پیشنهادی و موضوع).</summary>
     [HttpPost]
     [ValidateAntiForgeryToken]
-    public async Task<IActionResult> RequestMeeting(Guid studentId, string? slotsFa, string? note, Guid? subjectId, Guid? teacherStaffId)
+    public async Task<IActionResult> RequestMeeting(Guid studentId, string? slotsFa, string? note, Guid? subjectId, Guid? teacherStaffId,
+        ParentMeetingMode mode = ParentMeetingMode.InPerson, string? reasonFa = null)
     {
         var guardian = await MyGuardianAsync();
         if (guardian is null) return View("NoProfile");
@@ -277,7 +291,7 @@ public class ParentPortalController(
         var student = await db.Students.FirstOrDefaultAsync(s => s.Id == studentId);
         if (student is null) return NotFound();
 
-        db.ParentMeetingRequests.Add(new ParentMeetingRequest
+        var entity = new ParentMeetingRequest
         {
             SchoolId = student.SchoolId,
             StudentId = studentId,
@@ -286,17 +300,117 @@ public class ParentPortalController(
             SubjectId = subjectId,
             ProposedSlotsFaCsv = string.IsNullOrWhiteSpace(slotsFa) ? null : slotsFa.Trim(),
             ParentNote = string.IsNullOrWhiteSpace(note) ? null : note.Trim(),
+            ReasonFa = string.IsNullOrWhiteSpace(reasonFa) ? null : reasonFa.Trim(),
+            Mode = mode,
+            RequestedByStaff = false,
+            RequestedByUserId = UserId,
             Status = ParentMeetingStatus.Requested,
-        });
+        };
+        db.ParentMeetingRequests.Add(entity);
         await db.SaveChangesAsync();
+        await auditService.LogAsync(nameof(ParentMeetingRequest), entity.Id.ToString(), AuditAction.Create,
+            summaryFa: $"درخواست جلسه توسط والد برای دانش‌آموز «{student.FirstName} {student.LastName}» ثبت شد (نوع: {ParentMeetingRequest.ModeFa(mode)}).",
+            schoolId: student.SchoolId);
         TempData["Success"] = "درخواست جلسه ثبت شد؛ معلم آن را بررسی می‌کند.";
         return RedirectToAction(nameof(Child), new { id = studentId });
     }
 
-    /// <summary>لغو درخواست توسط والد (در وضعیت‌های قابل لغو).</summary>
+    /// <summary>
+    /// OR-07.1 TASK 03: تأیید زمان پیشنهادی توسط والد (TimeProposed/Rescheduled → Accepted)
+    /// با ثبت زمان تأییدشده از پیشنهاد معلم و همگام‌سازی تقویم (کلید Meeting.Id).
+    /// </summary>
     [HttpPost]
     [ValidateAntiForgeryToken]
-    public async Task<IActionResult> CancelMeeting(Guid id, Guid studentId)
+    public async Task<IActionResult> ConfirmMeetingTime(Guid id, Guid studentId)
+    {
+        var guardian = await MyGuardianAsync();
+        if (guardian is null) return View("NoProfile");
+        var meeting = await db.ParentMeetingRequests.Include(m => m.Student).FirstOrDefaultAsync(m =>
+            m.Id == id && m.GuardianId == guardian!.Id && !m.IsDeleted);
+        if (meeting is null) return NotFound();
+        if (!ParentMeetingWorkflow.CanTransition(meeting.Status, ParentMeetingStatus.Accepted))
+        {
+            TempData["Error"] = "در وضعیت فعلی امکان تأیید زمان وجود ندارد.";
+            return RedirectToAction(nameof(Child), new { id = studentId });
+        }
+        var slot = FirstSlot(meeting.TeacherProposedSlotsFaCsv) ?? FirstSlot(meeting.ProposedSlotsFaCsv);
+        if (slot is null)
+        {
+            TempData["Error"] = "زمان پیشنهادی معتبری برای تأیید یافت نشد؛ لطفاً از معلم بخواهید زمان پیشنهادی ثبت کند.";
+            return RedirectToAction(nameof(Child), new { id = studentId });
+        }
+        var before = meeting.Status;
+        meeting.Status = ParentMeetingStatus.Accepted;
+        meeting.ScheduledStartUtc = slot;
+        meeting.ScheduledEndUtc = slot.Value.AddHours(1);
+        meeting.RespondedByUserId = UserId;
+        meeting.RespondedAtUtc = DateTime.UtcNow;
+        await db.SaveChangesAsync();
+        await calendarSync.SyncParentMeetingAsync(meeting.SchoolId, meeting.Id,
+            $"جلسه والد–معلم: {meeting.Student?.FirstName ?? "دانش‌آموز"} {meeting.Student?.LastName ?? ""}".Trim(),
+            meeting.TeacherStaffId, meeting.StudentId, meeting.ScheduledStartUtc, meeting.ScheduledEndUtc, active: true);
+        await auditService.LogAsync(nameof(ParentMeetingRequest), meeting.Id.ToString(), AuditAction.StatusChange,
+            summaryFa: $"تأیید زمان جلسه توسط والد: {ParentMeetingRequest.ToFa(before)} → {ParentMeetingRequest.ToFa(meeting.Status)} برای {PersianDateHelper.ToJalaliDateTimeString(slot.Value)}.",
+            schoolId: meeting.SchoolId);
+        TempData["Success"] = "زمان جلسه تأیید شد و در تقویم شما و معلم ثبت شد.";
+        return RedirectToAction(nameof(Child), new { id = studentId });
+    }
+
+    /// <summary>
+    /// OR-07.1 TASK 03: پیشنهاد زمان جایگزین توسط والد (ثبت در ProposedSlotsFaCsv و → TimeProposed برای بررسی معلم).
+    /// </summary>
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> ParentProposeTime(Guid id, Guid studentId, string? slotsFa)
+    {
+        var guardian = await MyGuardianAsync();
+        if (guardian is null) return View("NoProfile");
+        var meeting = await db.ParentMeetingRequests.FirstOrDefaultAsync(m =>
+            m.Id == id && m.GuardianId == guardian!.Id && !m.IsDeleted);
+        if (meeting is null) return NotFound();
+        if (meeting.Status is ParentMeetingStatus.Completed or ParentMeetingStatus.Rejected or ParentMeetingStatus.Cancelled)
+        {
+            TempData["Error"] = "این جلسه خاتمه یافته است.";
+            return RedirectToAction(nameof(Child), new { id = studentId });
+        }
+        if (string.IsNullOrWhiteSpace(slotsFa) || FirstSlot(slotsFa) is null)
+        {
+            TempData["Error"] = "زمان پیشنهادی نامعتبر است؛ لطفاً تاریخ شمسی معتبر مانند 1405/10/12 14:30 وارد کنید.";
+            return RedirectToAction(nameof(Child), new { id = studentId });
+        }
+        var before = meeting.Status;
+        meeting.ProposedSlotsFaCsv = slotsFa.Trim();
+        meeting.Status = ParentMeetingStatus.TimeProposed;
+        await db.SaveChangesAsync();
+        await auditService.LogAsync(nameof(ParentMeetingRequest), meeting.Id.ToString(), AuditAction.StatusChange,
+            summaryFa: $"پیشنهاد زمان جایگزین توسط والد ({slotsFa.Trim()}): {ParentMeetingRequest.ToFa(before)} → {ParentMeetingRequest.ToFa(meeting.Status)}.",
+            schoolId: meeting.SchoolId);
+        TempData["Success"] = "زمان پیشنهادی شما ثبت شد و برای تأیید معلم ارسال شد.";
+        return RedirectToAction(nameof(Child), new { id = studentId });
+    }
+
+    /// <summary>OR-07.1 TASK 03: اولین زمان پیشنهادی معتبر شمسی → UTC (زیرساخت مشترک تاریخ).</summary>
+    private static DateTime? FirstSlot(string? csv)
+    {
+        if (string.IsNullOrWhiteSpace(csv)) return null;
+        foreach (var raw in csv.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+        {
+            var line = raw.Trim();
+            var semi = line.IndexOf(';');
+            var part = semi >= 0 ? line[..semi].Trim() : line;
+            if (string.IsNullOrWhiteSpace(part)) continue;
+            var tokens = part.Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+            var datePart = tokens.Length > 0 ? tokens[0] : null;
+            var timePart = tokens.Length > 1 ? tokens[1] : null;
+            if (PersianDateHelper.TryJalaliDateTimeToUtc(datePart, timePart, out var utc)) return utc;
+        }
+        return null;
+    }
+
+    /// <summary>لغو درخواست توسط والد (در وضعیت‌های قابل لغو) + دلیل اختیاری (OR-07.1).</summary>
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> CancelMeeting(Guid id, Guid studentId, string? reasonFa = null)
     {
         var guardian = await MyGuardianAsync();
         if (guardian is null) return View("NoProfile");
@@ -310,7 +424,7 @@ public class ParentPortalController(
         }
         var beforeStatus = meeting.Status;
         meeting.Status = ParentMeetingStatus.Cancelled;
-        meeting.ResponseNote = meeting.ResponseNote;
+        meeting.CancellationReasonFa = string.IsNullOrWhiteSpace(reasonFa) ? meeting.CancellationReasonFa : reasonFa.Trim();
         meeting.RespondedAtUtc = DateTime.UtcNow;
         meeting.RespondedByUserId = UserId;
         await db.SaveChangesAsync();
@@ -350,6 +464,20 @@ public class ParentPortalController(
         public string RequestedAtJalali { get; set; } = string.Empty;
         public string? ScheduledStartJalali { get; set; }
         public string? ResponseNote { get; set; }
+        // OR-07.1 TASK 03: گردش کار کامل برای نمای والد
+        public string ModeFa { get; set; } = string.Empty;
+        public string? ReasonFa { get; set; }
+        public string? TeacherProposedSlotsFa { get; set; }
+        public string? ProposedSlotsFa { get; set; }
+        public string? SharedSummaryFa { get; set; }
+        public string? OutcomeFa { get; set; }
+        public string? FollowUpActionsFa { get; set; }
+        public string? CancellationReasonFa { get; set; }
+        public string NextStepFa { get; set; } = string.Empty;
+        /// <summary>آیا والد می‌تواند زمان پیشنهادی را تأیید کند؟</summary>
+        public bool CanConfirmTime { get; set; }
+        /// <summary>آیا والد می‌تواند زمان جایگزین پیشنهاد دهد/لغو کند؟</summary>
+        public bool CanChangeOrCancel { get; set; }
     }
 
     public sealed class HomeworkParentRow
